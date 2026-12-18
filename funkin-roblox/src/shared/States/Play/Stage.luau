@@ -7,6 +7,7 @@
 
 local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
+local AnimateSprite = require(Engine.AnimateSprite)
 local Assets = require(Engine.Assets)
 local Sprite = require(Engine.Sprite)
 local Character = require(script.Parent.Character)
@@ -56,7 +57,32 @@ local function makeProp(parent: Instance, lib: string, prop: any)
 	else
 		local path = plib .. "/" .. asset
 		local anims = prop.animations or {}
-		if #anims > 0 and Assets.hasData("Atlases", path) then
+		if prop.animType == "animateatlas" then
+			-- an Adobe Animate texture atlas (FlxAnimationUtil.addTextureAtlasAnimations)
+			s = AnimateSprite.new(parent, path, prop.name)
+			s.animOffsets = {}
+			for _, a in anims do
+				local fps = a.frameRate or 24
+				local looped = a.looped == true
+				local symbol = a.animType == "symbol"
+				if a.frameIndices and #a.frameIndices > 0 then
+					s:addByFrameLabelIndices(a.name, a.prefix or "", a.frameIndices, fps, looped, symbol)
+				else
+					s:addByFrameLabel(a.name, a.prefix or "", fps, looped, symbol)
+				end
+				local o = a.offsets or { 0, 0 }
+				s.animOffsets[a.name] = { o[1] or 0, o[2] or 0 }
+			end
+		elseif prop.animType == "packer" then
+			-- a packer sheet: animations are lists of frame numbers
+			s = Sprite.atlas(parent, path, prop.name)
+			s.animOffsets = {}
+			for _, a in anims do
+				s:addByFrameNumbers(a.name, a.frameIndices or {}, a.frameRate or 24, a.looped == true)
+				local o = a.offsets or { 0, 0 }
+				s.animOffsets[a.name] = { o[1] or 0, o[2] or 0 }
+			end
+		elseif #anims > 0 and Assets.hasData("Atlases", path) then
 			s = Sprite.atlas(parent, path, prop.name)
 			s.animOffsets = {}
 			for _, a in anims do
@@ -233,8 +259,10 @@ function Stage.new(parent: Instance, stageId: string, characters: { [string]: st
 		local ok, s = pcall(makeProp, parent, lib, prop)
 		if ok then
 			table.insert(self.props, s)
-			if s.kind == "atlas" then
-				if not playPropAnim(s, "idle", true) then
+			if s.kind == "atlas" or s.kind == "animate" then
+				-- Bopper.playAnimation(startingAnimation), else its idle
+				local start = prop.startingAnimation
+				if not (start and playPropAnim(s, start, true)) and not playPropAnim(s, "idle", true) then
 					playPropAnim(s, "danceLeft", true)
 				end
 			end
@@ -269,7 +297,7 @@ end
 
 function Stage:beatHit(beat: number)
 	for _, s in self.props do
-		if s.kind == "atlas" and s.danceEvery > 0 and beat % s.danceEvery == 0 then
+		if (s.kind == "atlas" or s.kind == "animate") and s.danceEvery > 0 and beat % s.danceEvery == 0 then
 			if s:hasAnimation("danceLeft") then
 				s.danceDir = not s.danceDir
 				playPropAnim(s, if s.danceDir then "danceRight" else "danceLeft", true)
@@ -297,7 +325,7 @@ end
 -- holdingNote / pressedNote: whether the player holds or just pressed a note key
 function Stage:update(dt: number, stepLengthMs: number?, holdingNote: boolean?, pressedNote: boolean?)
 	for _, s in self.props do
-		if s.kind == "atlas" then
+		if s.kind == "atlas" or s.kind == "animate" then
 			s:update(dt)
 		end
 	end

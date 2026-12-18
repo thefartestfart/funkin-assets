@@ -11,7 +11,9 @@
 --   MyState.persistentUpdate = true  -- keep updating while a wipe plays (optional)
 
 local Audio = require(script.Parent.Audio)
+local Assets = require(script.Parent.Assets)
 local Controls = require(script.Parent.Controls)
+local Loading = require(script.Parent.Loading)
 local Transition = require(script.Parent.Transition)
 
 local StateManager = {}
@@ -24,6 +26,8 @@ function StateManager.new(screen: Frame)
 	self.layer = nil :: Frame?
 	self.transition = nil :: any
 	self.switching = false
+	self.loading = nil :: any
+	self.firstSwitch = true
 	return self
 end
 
@@ -52,6 +56,10 @@ function StateManager:switch(stateModule: any, args: any?, opts: { skipTransOut:
 		layer.Parent = self.screen
 		self.layer = layer
 
+		if self.loading then
+			self.loading:destroy()
+			self.loading = nil
+		end
 		local state = stateModule.new(self, args)
 		self.current = state
 		state:create(layer)
@@ -60,11 +68,26 @@ function StateManager:switch(stateModule: any, args: any?, opts: { skipTransOut:
 			self.transition:destroy()
 			self.transition = nil
 		end
-		if not o.skipTransIn then
-			self.transition = Transition.new(self.screen, "in", function()
-				self.transition:destroy()
-				self.transition = nil
-			end)
+		local function startIn()
+			if not o.skipTransIn then
+				self.transition = Transition.new(self.screen, "in", function()
+					self.transition:destroy()
+					self.transition = nil
+				end)
+			end
+		end
+		-- the first screen also fetches every menu sound, so none plays late
+		if self.firstSwitch then
+			self.firstSwitch = false
+			Assets.prefetchAllEffects()
+		end
+		-- a loading screen until every picture and sound the new screen asked for has loaded
+		self.loading = Loading.maybe(self.screen, function()
+			self.loading = nil
+			startIn()
+		end)
+		if not self.loading then
+			startIn()
 		end
 		self.switching = false
 	end
@@ -82,7 +105,25 @@ function StateManager:switch(stateModule: any, args: any?, opts: { skipTransOut:
 	end
 end
 
+-- A screen can call this after asking for more pictures or sounds mid-way (a new song
+-- in the same screen); it shows the loading screen again if anything new needs fetching.
+function StateManager:loadPending()
+	if self.loading then
+		return
+	end
+	self.loading = Loading.maybe(self.screen, function()
+		self.loading = nil
+	end)
+end
+
 function StateManager:update(dt: number)
+	if self.loading then
+		-- the screen waits (frozen) until everything has loaded
+		self.loading:update(dt)
+		Audio.update(dt)
+		Controls.endFrame()
+		return
+	end
 	local state = self.current
 	if state and (self.transition == nil or state.persistentUpdate) then
 		state:update(dt)

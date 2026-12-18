@@ -11,6 +11,7 @@
 local States = script.Parent
 local Funkin = States.Parent
 local Engine = Funkin.Engine
+local Assets = require(Engine.Assets)
 local Audio = require(Engine.Audio)
 local Camera = require(Engine.Camera)
 local Canvas = require(Engine.Canvas)
@@ -26,6 +27,8 @@ local Hud = require(script.Hud)
 local Pause = require(script.Pause)
 local SongAudio = require(script.SongAudio)
 local Stage = require(script.Stage)
+local Scripts = require(script.Scripts)
+local NoteStyles = require(script.NoteStyles)
 local Strumline = require(script.Strumline)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
@@ -201,6 +204,7 @@ function Play:create(layer: Frame)
 
 	-- the stage and characters (camGame)
 	self.stage = Stage.new(self.gameLayer, playData.stage or "mainStage", self.characters)
+	self.scripts = Scripts.attach(self)
 	self.stageZoom = self.stage.cameraZoom
 	self.currentCameraZoom = self.stageZoom
 	self.cameraBopMultiplier = 1
@@ -215,13 +219,16 @@ function Play:create(layer: Frame)
 	local opponentNotes = ChartLoader.notesFor(chart, 1)
 	self.totalPlayerNotes = #playerNotes
 	local speed = chart.scrollSpeed
-	self.playerStrumline = Strumline.new(self.hudLayer, true, speed, playerNotes)
-	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes)
+	-- the note style: "pixel" for week 6, "funkin" otherwise (playData.noteStyle)
+	self.noteStyle = NoteStyles.get(playData.noteStyle)
+	self.playerStrumline = Strumline.new(self.hudLayer, true, speed, playerNotes, self.noteStyle.id)
+	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes, self.noteStyle.id)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
 	self.playerStrumline:setPosition(GAME_W / 2 + STRUMLINE_X_OFFSET, strumY)
 	self.opponentStrumline:setPosition(STRUMLINE_X_OFFSET, strumY)
 
-	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad)
+	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle)
+	self:prefetch()
 
 	-- the song's length when there's no audio yet: the last note plus two seconds
 	local lastMs = 0
@@ -237,6 +244,9 @@ end
 
 -- (re)start: everything back to the beginning of the song, then the countdown
 function Play:startCountdownFresh()
+	if self.scripts then
+		self.scripts:reset()
+	end
 	self.health = HEALTH_STARTING
 	self.songScore = 0
 	self.tallies = newTallies()
@@ -287,15 +297,44 @@ function Play:startCountdownFresh()
 	Controls.clearNoteEvents()
 end
 
+-- Ask for the pictures and sounds that only show up later in the song (splashes, hold
+-- covers, rating popups, the countdown, miss sounds, game over), so the loading screen
+-- fetches them before the song starts.
+function Play:prefetch()
+	local ns = self.noteStyle
+	Assets.prefetch("Atlases", ns.splash.atlas)
+	for _, color in { "Purple", "Blue", "Green", "Red" } do
+		Assets.prefetch("Atlases", ns.cover.atlas(color))
+	end
+	for _, rating in { "sick", "good", "bad", "shit" } do
+		Assets.prefetch("Images", ns.judgement.path .. rating)
+	end
+	for digit = 0, 9 do
+		Assets.prefetch("Images", ns.combo.path .. digit)
+	end
+	for _, name in { "ready", "set", "go" } do
+		Assets.prefetch("Images", ns.countdown.path .. name)
+	end
+	for _, sound in ns.countdown.sounds do
+		Assets.prefetchSound(sound)
+	end
+	for _, sound in { "missnote1", "missnote2", "missnote3", "fnf_loss_sfx", "gameOver", "gameOverEnd" } do
+		Assets.prefetchSound(sound)
+	end
+	if self.scripts then
+		self.scripts:prefetch()
+	end
+end
+
 ------------------------------------------------------------------------
 -- countdown
 ------------------------------------------------------------------------
 
 local COUNTDOWN_STEPS = {
-	{ sound = "introTHREE" },
-	{ sound = "introTWO", sprite = "ready" },
-	{ sound = "introONE", sprite = "set" },
-	{ sound = "introGO", sprite = "go" },
+	{ sound = 1 },
+	{ sound = 2, sprite = "ready" },
+	{ sound = 3, sprite = "set" },
+	{ sound = 4, sprite = "go" },
 }
 
 function Play:updateCountdown()
@@ -306,7 +345,7 @@ function Play:updateCountdown()
 		self.countdownStep += 1
 		local info = COUNTDOWN_STEPS[self.countdownStep + 1]
 		if info then
-			Audio.playOnce(info.sound, COUNTDOWN_VOLUME)
+			Audio.playOnce(self.noteStyle.countdown.sounds[info.sound], COUNTDOWN_VOLUME)
 			if info.sprite then
 				self.hud:countdownSprite(info.sprite, beatLen)
 			end
@@ -574,7 +613,7 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	self.songAudio:setPlayerVolume(1)
 	local boy = self.stage:getCharacter("boy")
 	if boy then
-		boy:playSingAnimation(n.direction, false)
+		boy:noteHit(n.direction, n.noteData and n.noteData.kind)
 	end
 	if n.scoreable then
 		self.tallies.totalNotesHit += 1
@@ -707,7 +746,7 @@ function Play:processNotes(dt: number)
 			self.songAudio:setOpponentVolume(1)
 			local dad = self.stage:getCharacter("dad")
 			if dad then
-				dad:playSingAnimation(n.direction, false)
+				dad:noteHit(n.direction, n.noteData and n.noteData.kind)
 			end
 		end
 	end
@@ -962,6 +1001,7 @@ function Play:openGameOver()
 		root.ZIndex = -100000
 		root.Parent = self.gameLayer
 		self.stage:setDeathMode(true)
+		self.scripts:setVisible(false)
 		self.hudLayer.Visible = false
 		boy.canPlayOtherAnims = true
 		boy.isDead = true
@@ -1214,6 +1254,7 @@ function Play:update(dt: number)
 		pressed = pressed or Controls.justPressed(action)
 	end
 	self.stage:update(dt, conductor:stepLengthMs(), holding, pressed)
+	self.scripts:update(dt, conductor.songPosition)
 	self.camGame:update(dt)
 
 	if not self.startingSong and self.songAudio.finished then
@@ -1224,6 +1265,9 @@ end
 
 function Play:render()
 	self.stage:render(self.camGame)
+	if not self.stage.deathMode then
+		self.scripts:render(self.camGame)
+	end
 	self.opponentStrumline:render(self.camHUD)
 	self.playerStrumline:render(self.camHUD)
 	self.hud:render(self.camHUD)
@@ -1244,6 +1288,7 @@ function Play:destroy()
 	self.playerStrumline:destroy()
 	self.opponentStrumline:destroy()
 	self.hud:destroy()
+	self.scripts:destroy()
 	self.stage:destroy()
 	self.fx:destroy()
 	Controls.clearNoteEvents()

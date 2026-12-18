@@ -10,9 +10,9 @@ local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
 local AtlasText = require(Engine.AtlasText)
 local Audio = require(Engine.Audio)
+local BitmapText = require(Engine.BitmapText)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
-local Config = require(Funkin.Config)
 local Controls = require(Engine.Controls)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
@@ -33,9 +33,8 @@ local function titleCase(s: string): string
 end
 
 local function metaText(parent: Instance, text: string, y: number)
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.Font = Config.WATERMARK_FONT
+	-- FlxText, VCR OSD Mono 32, right aligned
+	local t = BitmapText.label("vcr")
 	t.TextSize = 32
 	t.TextColor3 = Color3.new(1, 1, 1)
 	t.TextXAlignment = Enum.TextXAlignment.Right
@@ -209,7 +208,7 @@ end
 function Pause:render()
 	self.bg.gui.BackgroundTransparency = 1 - self.bg.alpha
 	for _, m in self.metadata do
-		local t = m.gui :: TextLabel
+		local t = m.gui
 		t.Position = UDim2.fromScale(20 / GAME_W, m.y / GAME_H)
 		t.Size = UDim2.fromScale((GAME_W - 40) / GAME_W, 32 / GAME_H)
 		t.TextTransparency = 1 - m.alpha

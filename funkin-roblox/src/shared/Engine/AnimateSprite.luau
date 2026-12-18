@@ -42,6 +42,8 @@ function AnimateSprite.new(parent: Instance, path: string, label: string?, fallb
 	self.paused = false
 	self.onFinish = nil :: ((string) -> ())? -- anim.onFinish
 	self._replaced = {} :: { [number]: string } -- tile -> image id (replaceSprite)
+	-- the colour for pieces the build tool marked as filled by a script (Lock.hx's "color" layer)
+	self.layerTint = nil :: Color3?
 
 	local data = Assets.getAnimate(path)
 	self.data = data
@@ -244,7 +246,10 @@ function AnimateSprite:replaceSprite(spriteName: string, imageKey: string?)
 	end
 	for _, tileIndex in self.data.sprites[spriteName] or {} do
 		if imageKey then
-			self._replaced[tileIndex] = Assets.imageId(imageKey) or ""
+			-- the new picture is one image (one tile, up to 1024 px); its key is the tile's
+			local img = Assets.getImage(imageKey)
+			local tile = img and img.tiles and img.tiles[1]
+			self._replaced[tileIndex] = (tile and Assets.imageId(tile.key)) or ""
 		else
 			self._replaced[tileIndex] = nil
 		end
@@ -391,8 +396,14 @@ function AnimateSprite:render(camera)
 		label.Rotation = angle
 		label.ImageTransparency = 1 - self.alpha * cmd[8]
 		local tint = self.color
-		label.ImageColor3 =
-			Color3.new(math.min(1, cmd[9]) * tint.R, math.min(1, cmd[10]) * tint.G, math.min(1, cmd[11]) * tint.B)
+		if cmd[12] == 1 and self.layerTint then
+			-- a piece a script fills with one colour (the build tool gave it a white picture)
+			local fill = self.layerTint :: Color3
+			label.ImageColor3 = Color3.new(fill.R * tint.R, fill.G * tint.G, fill.B * tint.B)
+		else
+			label.ImageColor3 =
+				Color3.new(math.min(1, cmd[9]) * tint.R, math.min(1, cmd[10]) * tint.G, math.min(1, cmd[11]) * tint.B)
+		end
 	end
 	for i = #cmds + 1, #labels do
 		labels[i].Visible = false

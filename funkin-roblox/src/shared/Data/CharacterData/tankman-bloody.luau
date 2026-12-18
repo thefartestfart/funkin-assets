@@ -79,13 +79,5 @@ return {
 			offsets = { 67, 110 },
 			renderType = "animate",
 		},
-		{
-			assetPath = "harder/cutscene/tankmanEnding",
-			name = "stressPicoEnding",
-			prefix = "tankman stress ending",
-			animType = "symbol",
-			offsets = { -87, 18 },
-			renderType = "animate",
-		},
 	},
 }

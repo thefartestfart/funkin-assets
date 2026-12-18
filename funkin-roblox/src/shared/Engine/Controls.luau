@@ -56,6 +56,7 @@ local function defaults(): { [string]: { Enum.KeyCode } }
 		FREEPLAY_FAVORITE = { Enum.KeyCode.F, Enum.KeyCode.ButtonY },
 		FREEPLAY_JUMP_TO_TOP = { Enum.KeyCode.Home },
 		FREEPLAY_JUMP_TO_BOTTOM = { Enum.KeyCode.End },
+		FREEPLAY_CHAR_SELECT = { Enum.KeyCode.Tab, Enum.KeyCode.ButtonX },
 	}
 end
 

@@ -58,6 +58,7 @@ local BASE_LEVELS =
 local rememberedSongId: string? = "tutorial"
 local rememberedDifficulty = DEFAULT_DIFFICULTY
 local rememberedVariation = DEFAULT_VARIATION
+local rememberedCharacterId = "boy"
 
 -- MathUtil.smoothLerpPrecision and MathUtil.snap
 local function smoothLerpPrecision(base: number, target: number, dt: number, duration: number): number
@@ -119,8 +120,18 @@ function Freeplay.new(manager, args: any?)
 	self.connections = {} :: { RBXScriptConnection }
 	self.z = 0
 
-	self.player = Assets.getData("Players/boy") or {}
-	self.styleData = Assets.getData("FreeplayStyles/boy") or {}
+	-- the character Freeplay is for (character select picks it; it's remembered after)
+	local charId = self.args.character or rememberedCharacterId
+	if not Assets.getData("Players/" .. charId) then
+		charId = "boy"
+	end
+	rememberedCharacterId = charId
+	self.characterId = charId
+	self.fromCharSelect = self.args.fromCharSelect == true
+	self.player = Assets.getData("Players/" .. charId) or {}
+	self.styleData = Assets.getData("FreeplayStyles/" .. (self.player.freeplayStyle or charId))
+		or Assets.getData("FreeplayStyles/boy")
+		or {}
 	self.currentDifficulty = rememberedDifficulty
 	self.rememberedDifficulty = rememberedDifficulty -- what the song list reads
 	self.currentVariation = rememberedVariation
@@ -136,6 +147,7 @@ function Freeplay.new(manager, args: any?)
 	self.spamming, self.spamTimer = false, 0
 	self.previewTimers = {} :: { any }
 	self.exitMovers = {} :: { { objects: { any }, data: any } }
+	self.charSelMovers = {} :: { { objects: { any }, data: any } }
 	return self
 end
 
@@ -152,29 +164,37 @@ function Freeplay:addExitMover(objects: { any }, data: any)
 	table.insert(self.exitMovers, { objects = objects, data = data })
 end
 
+-- exitMoversCharSel: how far things move up when leaving for character select
+function Freeplay:addCharSelMover(objects: { any }, data: any)
+	table.insert(self.charSelMovers, { objects = objects, data = data })
+end
+
 -- a FlxText stand-in that can be tweened like a sprite
-local function textObject(parent: Instance, text: string, size: number, font: Enum.Font, zIndex: number)
+local function textObject(parent: Instance, text: string, size: number, font: string, zIndex: number)
 	local label = Parts.makeLabel(parent, font, size, WHITE, zIndex)
 	label.Text = text
 	label.AutomaticSize = Enum.AutomaticSize.XY
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = WHITE
-	stroke.Thickness = 0
-	stroke.Parent = label
+	-- setBorderStyle(OUTLINE, WHITE, 2) flashes it; label.Outline turns that on and off
+	label.OutlineColor = WHITE
 	local obj = {
 		label = label,
-		stroke = stroke,
 		x = 0,
 		y = 0,
 		visible = true,
 		alpha = 1,
 		width = 0,
 		rightAlignWidth = nil :: number?,
+		centerWidth = nil :: number?,
 	}
 	function obj.render(o, _cam)
 		label.Visible = o.visible and o.alpha > 0
 		label.TextTransparency = 1 - o.alpha
-		if o.rightAlignWidth then
+		if o.centerWidth then
+			label.AutomaticSize = Enum.AutomaticSize.None
+			label.TextXAlignment = Enum.TextXAlignment.Center
+			label.Position = UDim2.fromScale(o.x / GAME_W, o.y / GAME_H)
+			label.Size = UDim2.fromScale(o.centerWidth / GAME_W, (size * 1.2) / GAME_H)
+		elseif o.rightAlignWidth then
 			label.AutomaticSize = Enum.AutomaticSize.None
 			label.TextXAlignment = Enum.TextXAlignment.Right
 			label.Position = UDim2.fromScale(o.x / GAME_W, o.y / GAME_H)
@@ -224,7 +244,10 @@ function Freeplay:create(layer: Frame)
 	self.allDifficulties = SongData.listAllDifficulties(allSongs, self.player)
 
 	-- the backing card (pink card, scrolling text, glows)
-	local card = Parts.BoyCard.new(self, self.player)
+	local cardClass = if self.characterId == "pico" or self.player.freeplayStyle == "pico"
+		then Parts.PicoCard
+		else Parts.BoyCard
+	local card = cardClass.new(self, self.player)
 	self.backingCard = card
 	-- confirm() tints the backing image, so it has to exist before the card is made
 	local style = self.styleData
@@ -233,6 +256,9 @@ function Freeplay:create(layer: Frame)
 	card:create()
 	card:exitMovers(function(objects, data)
 		self:addExitMover(objects, data)
+	end)
+	card:charSelMovers(function(objects, data)
+		self:addCharSelMover(objects, data)
 	end)
 
 	-- the DJ (createFreeplayDJ at (CUTOUT_WIDTH * DJ_POS_MULTI) + 640, 366; boy uses the atlas's own spot)
@@ -377,17 +403,17 @@ function Freeplay:create(layer: Frame)
 	self.freeplayTxtBg = Parts.box(root, "FreeplayTextBg", 1, 1, BLACK)
 	self.freeplayTxtBg.zIndex = self:nextZ()
 	self.freeplayTxtBg.visible = false
-	local topLeft = textObject(root, "FREEPLAY", 48, Config.WATERMARK_FONT, self:nextZ())
+	local topLeft = textObject(root, "FREEPLAY", 48, Parts.VCR_FONT, self:nextZ())
 	topLeft.x, topLeft.y = 8, 8
 	topLeft.visible = false
-	topLeft.stroke.Thickness = 2
+	topLeft.label.Outline = 2
 	self.topLeftCornerText = topLeft
-	local textW = Parts.measureText("FREEPLAY", 48, Config.WATERMARK_FONT)
+	local textW = Parts.measureText("FREEPLAY", 48, Parts.VCR_FONT)
 	self.freeplayTxtBg.width = math.floor(textW + 16 + 0.5)
 	self.freeplayTxtBg.height = math.floor(48 * 1.2 + 16 + 0.5)
 	self.freeplayTxtBg.x = topLeft.x - 8
 
-	local ostName = textObject(root, Parts.DEFAULT_OST_NAME, 48, Config.WATERMARK_FONT, self:nextZ())
+	local ostName = textObject(root, Parts.DEFAULT_OST_NAME, 48, Parts.VCR_FONT, self:nextZ())
 	ostName.x, ostName.y = 8, 8
 	ostName.rightAlignWidth = GAME_W - 16
 	ostName.visible = false
@@ -397,15 +423,49 @@ function Freeplay:create(layer: Frame)
 		{ y = -overhang.height, x = 0, speed = 0.2, wait = 0 }
 	)
 
+	-- "Press [ TAB ] to change characters", pulsing at the top
+	local hint = textObject(root, "Press [ TAB ] to change characters", 32, Parts.PIXEL_FONT, self:nextZ())
+	hint.label.TextColor3 = Parts.rgb(0x5F5F5F)
+	hint.label.Outline = 0
+	hint.x, hint.y = -40, 18
+	hint.centerWidth = GAME_W - 16
+	self.charSelectHint = hint
+	self.hintTime = 0
+	self:addCharSelMover(
+		{ overhang, topLeft, ostName, self.freeplayTxtBg, hint },
+		{ y = -300, speed = 0.8, wait = 0.1 }
+	)
+	self:addExitMover({ hint }, { y = -hint.y - 100, speed = 0.2, wait = 0 })
+
 	self.fx = ScreenFx.new(root, 900000)
 
+	-- the black gradient used when going to or from character select
+	local grad = Sprite.image(root, "freeplay/transitionGradient", BLACK, Vector2.new(1, 720))
+	grad.scaleX = GAME_W / math.max(grad.frameWidth, 1)
+	grad.scaleY = GAME_H / math.max(grad.frameHeight, 1)
+	grad:updateHitbox()
+	grad.x, grad.y = 0, GAME_H
+	grad.visible = false
+	grad.zIndex = 800000
+	self.transitionGradient = grad
+
 	-- the intro
-	clock:tweenProps(overhang, { y = -100 }, 0.3, Ease.quartOut)
-	clock:tweenProps(blackOverlay, { x = backingImage.x }, 0.7, Ease.quintOut)
+	if self.fromCharSelect then
+		self:enterFromCharSel()
+	else
+		clock:tweenProps(overhang, { y = -100 }, 0.3, Ease.quartOut)
+		clock:tweenProps(blackOverlay, { x = backingImage.x }, 0.7, Ease.quintOut)
+		hint.y -= 100
+		clock:tweenProps(hint, { y = 18 }, 0.8, Ease.quartOut)
+	end
 
 	self:generateSongList(nil, true)
 
-	if dj.sprite.data then
+	if self.fromCharSelect then
+		dj.onIntroDone = nil
+		self:onDJIntroDone()
+		albumRoll:skipIntro()
+	elseif dj.sprite.data then
 		dj.onIntroDone = function()
 			self:onDJIntroDone()
 		end
@@ -476,6 +536,10 @@ function Freeplay:onDJIntroDone()
 	local cur = self:currentCapsule()
 	local data = cur and cur.freeplayData
 	albumRoll:setAlbumId(data and data.data:getAlbumId(self.currentDifficulty, self.currentVariation))
+	-- no album for the random capsule: keep the roll hidden rather than show the placeholder
+	if albumRoll.albumId == nil then
+		albumRoll.visible = false
+	end
 
 	if self.parentMenu and self.parentMenu.setPersistentDraw then
 		self.parentMenu:setPersistentDraw(false)
@@ -509,7 +573,7 @@ function Freeplay:onDJIntroDone()
 		self.txtCompletion.visible = true
 		self.intendedCompletion = 0
 		clock:wait(1.5 / 24, function()
-			self.topLeftCornerText.stroke.Thickness = 0
+			self.topLeftCornerText.label.Outline = 0
 			self:changeSelection()
 		end)
 	end)
@@ -714,9 +778,9 @@ function Freeplay:updateOSTName(forceAnimation: boolean?)
 	local ost = self.ostName
 	if forceAnimation or ost.label.Text ~= newName then
 		ost.label.Text = newName
-		ost.stroke.Thickness = 2
+		ost.label.Outline = 2
 		self.clock:wait(1.5 / 24, function()
-			ost.stroke.Thickness = 0
+			ost.label.Outline = 0
 		end)
 	end
 end
@@ -1195,6 +1259,83 @@ function Freeplay:goBack()
 end
 
 ------------------------------------------------------------------------
+-- character select
+------------------------------------------------------------------------
+
+-- tryOpenCharSelect: needs at least two characters unlocked
+function Freeplay:tryOpenCharSelect()
+	local CharSelect = require(script.Parent.CharSelect) :: any
+	if CharSelect.countUnlocked() < 2 then
+		Audio.playOnce("cancelMenu")
+		return
+	end
+	self.uiState = "Exiting"
+	Audio.playOnce("confirmMenu")
+	local delay = (self.player.freeplayDJ and self.player.freeplayDJ.charSelect or {}).transitionDelay or 0.25
+	local started = false
+	local function go()
+		if started then
+			return
+		end
+		started = true
+		self.clock:wait(delay, function()
+			self:transitionToCharSelect()
+		end)
+	end
+	self.dj:toCharSelect(go)
+end
+
+function Freeplay:transitionToCharSelect()
+	local clock = self.clock
+	self:clearPreviews()
+	local grad = self.transitionGradient
+	grad.visible = true
+	grad.y = GAME_H
+	clock:tweenProps(grad, { y = 0 }, 0.8, Ease.backIn, nil, 0.1)
+	for i, cap in self.capsules do
+		if math.abs((i - 1) - self.curSelected) <= 5 then
+			cap.doLerp = false
+			clock:tweenProps(cap, { y = cap.y - 250 }, 0.8, Ease.backIn, nil, 0.1)
+		end
+	end
+	self:fadeDots(false)
+	Audio.fadeOut(0.9, 0)
+	for _, mover in self.charSelMovers do
+		local data = mover.data
+		for _, obj in mover.objects do
+			clock:tweenProps(obj, { y = obj.y + (data.y or 0) }, data.speed or 0.8, Ease.backIn, nil, data.wait)
+		end
+	end
+	self.backingCard:enterCharSel()
+	clock:wait(0.9, function()
+		local CharSelect = require(script.Parent.CharSelect) :: any
+		self.manager:switch(CharSelect, { character = self.characterId }, { skipTransOut = true, skipTransIn = true })
+	end)
+end
+
+-- enterFromCharSel: the black gradient slides away and everything moves back into place
+function Freeplay:enterFromCharSel()
+	local clock = self.clock
+	local grad = self.transitionGradient
+	grad.visible = true
+	grad.y = 0
+	clock:tweenProps(grad, { y = GAME_H }, 1, Ease.expoOut, function()
+		grad.visible = false
+	end)
+	self.overhang.y = -100
+	self.blackOverlay.visible = false
+	self.blackOverlay.x = self.backingImage.x
+	for _, mover in self.charSelMovers do
+		local data = mover.data
+		for _, obj in mover.objects do
+			local homeY = obj.y
+			obj.y = homeY + (data.y or 0)
+			clock:tweenProps(obj, { y = homeY }, (data.speed or 0.8) * 1.2, Ease.expoOut)
+		end
+	end
+end
+
+------------------------------------------------------------------------
 -- update()
 ------------------------------------------------------------------------
 
@@ -1213,6 +1354,22 @@ function Freeplay:update(dt: number)
 		end
 		if Controls.justPressed("FREEPLAY_JUMP_TO_BOTTOM") then
 			self:changeSelection(#self.capsules - self.curSelected - 1)
+		end
+		if Controls.justPressed("FREEPLAY_CHAR_SELECT") then
+			self:tryOpenCharSelect()
+		end
+	end
+
+	-- the hint fades between 0.3 and 0.9
+	self.hintTime += dt
+	self.charSelectHint.alpha = 0.3 + 0.6 * (math.sin(self.hintTime * 2) + 1) / 2
+
+	-- the card's beat glow follows the music
+	if self.picoBeatGlow and Audio.music and Audio.music.IsPlaying then
+		local Conductor = require(Funkin.Engine.Conductor) :: any
+		local _, beatHit = Conductor.instance:update(Audio.musicTime())
+		if beatHit then
+			self.backingCard:beatHit(Conductor.instance.currentBeat, Conductor.instance:getBpm())
 		end
 	end
 
@@ -1370,6 +1527,8 @@ function Freeplay:render()
 	self.freeplayTxtBg:render(cam)
 	self.topLeftCornerText:render(cam)
 	self.ostName:render(cam)
+	self.charSelectHint:render(cam)
+	self.transitionGradient:render(cam)
 end
 
 function Freeplay:destroy()

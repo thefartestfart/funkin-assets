@@ -17,6 +17,7 @@ local Engine = Funkin.Engine
 local AnimateSprite = require(Engine.AnimateSprite)
 local Assets = require(Engine.Assets)
 local Audio = require(Engine.Audio)
+local BitmapText = require(Engine.BitmapText)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Sprite = require(Engine.Sprite)
@@ -37,26 +38,20 @@ local function darkened(c: Color3, factor: number): Color3
 	return Color3.new(c.R * k, c.G * k, c.B * k)
 end
 
--- The 5by7 pixel font that freeplay's texts use isn't a Roblox font; Arcade is the closest.
-Parts.PIXEL_FONT = Enum.Font.Arcade
+-- Funkin's fonts (drawn from pictures by BitmapText): 5by7 is freeplay's pixel font
+Parts.PIXEL_FONT = "5by7"
+Parts.PIXEL_FONT_BOLD = "5by7_b"
+Parts.VCR_FONT = "vcr"
+Parts.WEEK_FONT = "youregone"
 
--- Width of a line of text in game pixels (TextService when there is one)
-function Parts.measureText(text: string, size: number, font: Enum.Font): number
-	local ok, result = pcall(function()
-		local ts = (game :: any):GetService("TextService")
-		return ts:GetTextSize(text, size, font, Vector2.new(100000, 1000)).X
-	end)
-	if ok and type(result) == "number" then
-		return result
-	end
-	return #text * size * 0.62
+-- Width of a line of text in game pixels
+function Parts.measureText(text: string, size: number, font: string): number
+	return BitmapText.measure(font, text, size).X
 end
 
-function Parts.makeLabel(parent: Instance, font: Enum.Font, size: number, color: Color3, zIndex: number): TextLabel
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.BorderSizePixel = 0
-	t.Font = font
+-- A FlxText in one of Funkin's fonts. It works like a TextLabel (see BitmapText).
+function Parts.makeLabel(parent: Instance, font: string, size: number, color: Color3, zIndex: number): any
+	local t = BitmapText.label(font)
 	t.TextSize = size
 	t.TextColor3 = color
 	t.TextXAlignment = Enum.TextXAlignment.Left
@@ -130,7 +125,7 @@ function ScrollingText.new(fp, x: number, y: number, text: string, widthMeh: num
 	holder.ZIndex = fp:nextZ()
 	holder.Parent = fp.root
 	self.gui = holder
-	self.labels = {} :: { TextLabel }
+	self.labels = {} :: { any }
 	self:updateText(text)
 	return self
 end
@@ -138,7 +133,8 @@ end
 function ScrollingText:updateText(newText: string)
 	self.text = newText
 	-- FlxText adds a 2 px gutter on each side
-	self.frameWidth = Parts.measureText(newText, self.size, Parts.PIXEL_FONT) + 4
+	local font = if self.bold then Parts.PIXEL_FONT_BOLD else Parts.PIXEL_FONT
+	self.frameWidth = Parts.measureText(newText, self.size, font) + 4
 	self.frameHeight = self.size * 1.2 + 4
 	self.width = self.frameWidth
 	local needed = math.ceil(self.widthMeh / self.frameWidth) + 1
@@ -151,7 +147,7 @@ function ScrollingText:updateText(newText: string)
 	end
 	self.labels = {}
 	for i = 1, needed do
-		local l = Parts.makeLabel(self.gui, Parts.PIXEL_FONT, self.size, self.color, i)
+		local l = Parts.makeLabel(self.gui, font, self.size, self.color, i)
 		l.Text = newText
 		l.TextXAlignment = Enum.TextXAlignment.Left
 		table.insert(self.labels, l)
@@ -395,6 +391,18 @@ function BoyCard:exitMovers(add: (objects: { any }, data: any) -> ())
 	add({ self.funnyScroll3 }, { x = -self.funnyScroll3.width * 2, speed = 0.3 })
 end
 
+-- exitMoversCharSel: Boy's card adds none of its own
+function BoyCard:charSelMovers(_add: (objects: { any }, data: any) -> ()) end
+
+-- enterCharSel: the scrolling texts stop
+function BoyCard:enterCharSel()
+	for _, s in self.scrollers do
+		s.speed = 0
+	end
+end
+
+function BoyCard:beatHit(_beat: number, _bpm: number) end
+
 function BoyCard:update(dt: number)
 	self.backingTextYeah:update(dt)
 	for _, s in self.scrollers do
@@ -416,6 +424,304 @@ function BoyCard:render(cam)
 		s:render(cam)
 	end
 	self.glow:render(cam)
+	self.cardGlow:render(cam)
+end
+
+------------------------------------------------------------------------
+-- Backdrop: FlxBackdrop repeating on X. Copies of one sprite side by side, `spacing` px
+-- apart, moving at `velocityX` px/s and wrapping round forever.
+------------------------------------------------------------------------
+
+local Backdrop = {}
+Backdrop.__index = Backdrop
+Parts.Backdrop = Backdrop
+
+function Backdrop.new(make: () -> any, spacing: number)
+	local self = setmetatable({}, Backdrop)
+	self.make = make
+	self.spacing = spacing
+	self.copies = {} :: { any }
+	self.x, self.y = 0, 0
+	self.velocityX = 0
+	self.alpha = 1
+	self.visible = true
+	self.flipX = false
+	self.zIndex = 1
+	local first = make()
+	table.insert(self.copies, first)
+	self.frameWidth = math.max(first.frameWidth, 1)
+	local step = self.frameWidth + spacing
+	for _ = 2, math.ceil(GAME_W / step) + 2 do
+		table.insert(self.copies, make())
+	end
+	return self
+end
+
+function Backdrop:update(dt: number)
+	self.x += self.velocityX * dt
+	for _, c in self.copies do
+		c:update(dt)
+	end
+end
+
+function Backdrop:render(cam)
+	local step = self.frameWidth + self.spacing
+	local start = self.x % step
+	if start > 0 then
+		start -= step
+	end
+	for i, c in self.copies do
+		c.x = start + (i - 1) * step
+		c.y = self.y
+		c.alpha = self.alpha
+		c.visible = self.visible
+		c.flipX = self.flipX
+		c.zIndex = self.zIndex
+		c:render(cam)
+	end
+end
+
+------------------------------------------------------------------------
+-- PicoCard (scripts/players/backcards/backcard-pico.hxc): the blue card with the
+-- scrolling weapon strips behind Pico.
+------------------------------------------------------------------------
+
+local PicoCard = {}
+PicoCard.__index = PicoCard
+Parts.PicoCard = PicoCard
+
+local PICO_DIR = "freeplay/backingCards/pico/"
+
+function PicoCard.new(fp, player: any)
+	local self = setmetatable({}, PicoCard)
+	self.fp = fp
+	self.player = player
+	self.beatFreq = 1
+	return self
+end
+
+function PicoCard:create()
+	local fp = self.fp
+	local root = fp.root
+	local clock = fp.clock
+	local function img(path: string, x: number, y: number, fallback: Color3, size: Vector2)
+		local s = Sprite.image(root, path, fallback, size)
+		s.x, s.y = x, y
+		s.zIndex = fp:nextZ()
+		return s
+	end
+
+	local pinkBack = img("freeplay/pinkBack", 0, 0, Color3.new(1, 1, 1), Vector2.new(524, 720))
+	pinkBack.color = rgb(0xFFD4E9)
+	pinkBack.x -= pinkBack.width
+	self.pinkBack = pinkBack
+	clock:tweenProps(pinkBack, { x = 0 }, 0.6, Ease.quartOut)
+
+	self.confirmGlow2 = img("freeplay/confirmGlow2", -30, 240, Color3.new(1, 1, 1), Vector2.new(449, 400))
+	self.confirmGlow = img("freeplay/confirmGlow", -30, 240, Color3.new(1, 1, 1), Vector2.new(504, 400))
+	self.confirmTextGlow = img("freeplay/glowingText", -8, 115, Color3.new(1, 1, 1), Vector2.new(448, 400))
+	self.confirmGlow.visible = false
+	self.confirmGlow2.visible = false
+	self.confirmTextGlow.visible = false
+
+	local function backdrop(path: string, spacing: number, x: number, y: number, z: number)
+		local b = Backdrop.new(function()
+			local s = Sprite.image(root, path, rgb(0x5A6BD8), Vector2.new(800, 40))
+			s.zIndex = z
+			return s
+		end, spacing)
+		b.x, b.y = x, y
+		b.zIndex = z
+		return b
+	end
+
+	local scrollBack = backdrop(PICO_DIR .. "lowerLoop", 20, 0, 200, fp:nextZ())
+	scrollBack.flipX = true
+	scrollBack.alpha = 0.39
+	scrollBack.velocityX = 110
+	self.scrollBack = scrollBack
+
+	local scrollLower = backdrop(PICO_DIR .. "lowerLoop", 20, 0, 406, fp:nextZ())
+	scrollLower.velocityX = -110
+	self.scrollLower = scrollLower
+
+	-- MULTIPLY in the original; drawn normally at the same alpha here
+	local blueBar = img(PICO_DIR .. "blueBar", 0, 239, rgb(0x2030A0), Vector2.new(524, 120))
+	blueBar.alpha = 0.4
+	self.blueBar = blueBar
+
+	local topZ = fp:nextZ()
+	local scrollTop = Backdrop.new(function()
+		local s = Sprite.atlas(root, PICO_DIR .. "topLoop", "", Vector2.new(800, 60))
+		s:addByPrefix("uzi", "uzi info", 24, false)
+		s:addByPrefix("sniper", "sniper info", 24, false)
+		s:addByPrefix("rocket launcher", "rocket launcher info", 24, false)
+		s:addByPrefix("rifle", "rifle info", 24, false)
+		s:addByPrefix("base", "base", 24, false)
+		s:play("base")
+		s.zIndex = topZ
+		return s
+	end, 20)
+	scrollTop.x, scrollTop.y = 0, 80
+	scrollTop.velocityX = -220
+	scrollTop.zIndex = topZ
+	self.scrollTop = scrollTop
+
+	local scrollMiddle = backdrop(PICO_DIR .. "middleLoop", 15, 0, 346, fp:nextZ())
+	scrollMiddle.velocityX = 220
+	self.scrollMiddle = scrollMiddle
+
+	-- glowDark is MULTIPLY in the original, which Roblox can't draw, so it's left out
+	self.glow = img(PICO_DIR .. "glow", -300, 330, Color3.new(1, 1, 1), Vector2.new(1, 1))
+
+	local confirmAtlas = AnimateSprite.new(root, PICO_DIR .. "pico-confirm", "", Vector2.new(1, 1))
+	if confirmAtlas.data then
+		confirmAtlas.x = -120 + confirmAtlas.data.bounds.x
+		confirmAtlas.y = 55 + confirmAtlas.data.bounds.y
+	end
+	confirmAtlas:addByTimeline("play", 24, false)
+	confirmAtlas.visible = false
+	confirmAtlas.zIndex = fp:nextZ()
+	self.confirmAtlas = confirmAtlas
+
+	self.cardGlow = img("freeplay/cardGlow", -30, -30, Color3.new(1, 1, 1), Vector2.new(538, 780))
+	self.cardGlow.visible = false
+
+	self.strips = { scrollBack, scrollLower, scrollTop, scrollMiddle }
+	self:setPiecesVisible(false)
+end
+
+function PicoCard:setPiecesVisible(value: boolean)
+	for _, s in self.strips do
+		s.visible = value
+	end
+	self.blueBar.visible = value
+	self.glow.visible = value
+end
+
+function PicoCard:introDone()
+	self.pinkBack.color = rgb(0x98A2F3)
+	self:setPiecesVisible(true)
+	local glow = self.cardGlow
+	glow.visible = true
+	self.fp.clock:tweenProps(glow, { alpha = 0, scaleX = 1.2, scaleY = 1.2 }, 0.45, Ease.sineOut)
+	self.fp.picoBeatGlow = true
+end
+
+function PicoCard:confirm()
+	local fp = self.fp
+	local clock = fp.clock
+	self.confirmAtlas.visible = true
+	self.confirmAtlas:play("play", true)
+	local bg = fp.backingImage
+	clock:tweenColor(bg, 10 / 24, rgb(0xFFFFFF), rgb(0x8A8A8A), Ease.expoOut)
+	for _, step in
+		{
+			{ 10, 0x343036, 0x696366 },
+			{ 14, 0x27292D, 0x686A6F },
+			{ 18, 0x2D282D, 0x676164 },
+			{ 21, 0x29292F, 0x62626B },
+			{ 24, 0x29232C, 0x808080 },
+		}
+	do
+		clock:wait(step[1] / 24, function()
+			clock:tweenColor(bg, 3 / 24, rgb(step[2]), rgb(step[3]), Ease.expoOut)
+		end)
+	end
+end
+
+function PicoCard:disappear()
+	local clock = self.fp.clock
+	clock:tweenColor(self.pinkBack, 0.25, rgb(0x98A2F3), rgb(0xFFD0D5), Ease.quadOut)
+	self:setPiecesVisible(false)
+	local glow = self.cardGlow
+	glow.visible = true
+	glow.alpha = 1
+	glow.scaleX, glow.scaleY = 1, 1
+	clock:tweenProps(glow, { alpha = 0, scaleX = 1.2, scaleY = 1.2 }, 0.25, Ease.sineOut)
+end
+
+-- enterCharSel: the strips slow to a stop
+function PicoCard:enterCharSel()
+	local clock = self.fp.clock
+	for _, s in self.strips do
+		clock:tweenProps(s, { velocityX = 0 }, 0.8, Ease.sineIn)
+	end
+end
+
+function PicoCard:onCapsuleSelected(_levelId: string?) end
+
+function PicoCard:exitMovers(add: (objects: { any }, data: any) -> ())
+	add({ self.pinkBack }, { x = -self.pinkBack.width, speed = 0.4 })
+end
+
+-- exitMoversCharSel: how far each strip moves up when leaving for character select
+function PicoCard:charSelMovers(add: (objects: { any }, data: any) -> ())
+	add({ self.scrollTop }, { y = -90, speed = 0.8, wait = 0.1 })
+	add({ self.scrollMiddle }, { y = -80, speed = 0.8, wait = 0.1 })
+	add({ self.blueBar }, { y = -70, speed = 0.8, wait = 0.1 })
+	add({ self.scrollLower }, { y = -60, speed = 0.8, wait = 0.1 })
+	add({ self.scrollBack }, { y = -50, speed = 0.8, wait = 0.1 })
+end
+
+-- beatHit: the glow flashes every 1, 2, 4 or 8 beats depending on the tempo
+function PicoCard:beatHit(beat: number, bpm: number)
+	local list = { 1, 2, 4, 8 }
+	self.beatFreq = list[math.clamp(math.floor(bpm / 140) + 1, 1, 4)]
+	if beat % self.beatFreq ~= 0 then
+		return
+	end
+	local glow = self.glow
+	glow.alpha = 1
+	self.fp.clock:cancelTweensOf(glow)
+	self.fp.clock:tweenProps(glow, { alpha = 0 }, 16 / 24, Ease.quartOut)
+end
+
+function PicoCard:update(dt: number)
+	self.confirmAtlas:update(dt)
+	for _, s in self.strips do
+		s:update(dt)
+	end
+	-- each weapon strip plays its animation once, then picks the next by how far it has scrolled
+	local top = self.scrollTop
+	local first = top.copies[1]
+	if first and first.curAnim and first.finished then
+		local progress = math.abs(math.fmod(top.x, top.frameWidth + 20))
+		local name = first.curAnim.name
+		local nextAnim: string? = nil
+		if progress >= 500 and progress <= 700 and name ~= "sniper" then
+			nextAnim = "sniper"
+		end
+		if progress >= 700 and progress <= 1300 and name ~= "rifle" then
+			nextAnim = "rifle"
+		end
+		if progress >= 1450 and progress <= 2000 and name ~= "rocket launcher" then
+			nextAnim = "rocket launcher"
+		end
+		if progress >= 0 and progress <= 300 and name ~= "uzi" then
+			nextAnim = "uzi"
+		end
+		if nextAnim then
+			for _, c in top.copies do
+				c:play(nextAnim, true)
+			end
+		end
+	end
+end
+
+function PicoCard:render(cam)
+	self.pinkBack:render(cam)
+	self.confirmGlow2:render(cam)
+	self.confirmGlow:render(cam)
+	self.confirmTextGlow:render(cam)
+	self.scrollBack:render(cam)
+	self.scrollLower:render(cam)
+	self.blueBar:render(cam)
+	self.scrollTop:render(cam)
+	self.scrollMiddle:render(cam)
+	self.glow:render(cam)
+	local c = self.confirmAtlas
+	c:render(cam)
 	self.cardGlow:render(cam)
 end
 
@@ -458,7 +764,10 @@ end
 function DJ:resetPosition()
 	local s = self.sprite
 	if s.data then
-		s.x, s.y = s.data.bounds.x, s.data.bounds.y
+		-- BaseFreeplayDJ.resetPosition with useAnimatePosition: the sprite sits at (0, 0) with
+		-- applyStageMatrix on, so the symbol lands where it sat on the Animate stage
+		local stage = s.data.stage or { x = 0, y = 0 }
+		s.x, s.y = stage.x + s.data.bounds.x, stage.y + s.data.bounds.y
 	else
 		s.x, s.y = 40, 180
 	end
@@ -498,6 +807,12 @@ function DJ:onFinishAnim(name: string)
 		end
 	elseif name == self:prefix("idleEasterEgg") or name == self:prefix("fistPump") or name == self:prefix("loss") then
 		self.state = "Idle"
+	elseif name == self:prefix("charSelect") then
+		local done = self.onCharSelectDone
+		self.onCharSelectDone = nil
+		if done then
+			done()
+		end
 	elseif name == self:prefix("cartoon") then
 		-- the original jumps around inside the TV symbol and plays cartoon sounds;
 		-- here Boy just keeps watching
@@ -515,6 +830,20 @@ end
 
 function DJ:onConfirm()
 	self.state = "Confirm"
+end
+
+-- toCharSelect: plays "To Character Select" once, then calls onDone; with no such
+-- animation it calls it straight away
+function DJ:toCharSelect(onDone: () -> ())
+	local p = self:prefix("charSelect")
+	if p and self.sprite.data and #(self.sprite.animations[p] or { frames = {} }).frames > 0 then
+		self.state = "CharSelect"
+		self.onCharSelectDone = onDone
+		self:playFlashAnimation(p, true, false)
+	else
+		self.state = "CharSelect"
+		onDone()
+	end
 end
 
 function DJ:update(dt: number)
@@ -1013,7 +1342,10 @@ function AlbumRoll:playIntro()
 end
 
 function AlbumRoll:skipIntro()
-	self.visible = true
+	-- the original leaves the roll hidden when no album is set (the random capsule)
+	if self.albumId ~= nil then
+		self.visible = true
+	end
 	self.newAlbumArt.animations.idle.looped = false
 	self.newAlbumArt:play("switch", true)
 	self.albumTitle:play("switch")

@@ -5,9 +5,9 @@
 local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
 local Assets = require(Engine.Assets)
+local BitmapText = require(Engine.BitmapText)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
-local Config = require(Funkin.Config)
 local Preferences = require(Engine.Preferences)
 local Sprite = require(Engine.Sprite)
 
@@ -75,8 +75,9 @@ local function newIcon(parent: Instance, charId: string, isPlayer: boolean)
 end
 
 -- player / opponent: character ids for the icons
-function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string)
+function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string, noteStyle: any)
 	local self = setmetatable({}, Hud) :: any
+	self.noteStyle = noteStyle or require(script.Parent.NoteStyles).get("funkin")
 	self.parent = parent
 	self.clock = clock
 	self.health = 1
@@ -113,19 +114,20 @@ function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar:
 	self.iconP1.bopTween = nil
 	self.iconP2.bopTween = nil
 
-	local text = Instance.new("TextLabel")
+	-- FlxBitmapText with the vcr-bmp font: black outline, letterSpacing -1, no gutter
+	local text = BitmapText.label("vcr-bmp")
 	text.Name = "ScoreText"
-	text.BackgroundTransparency = 1
-	text.Font = Config.WATERMARK_FONT
+	text.Gutter = 0
+	text.LetterSpacing = -1
+	text.Outline = 1
 	text.TextSize = 16
 	text.TextColor3 = Color3.new(1, 1, 1)
 	text.TextXAlignment = Enum.TextXAlignment.Left
 	text.TextYAlignment = Enum.TextYAlignment.Top
 	text.ZIndex = 802
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(0, 0, 0)
-	stroke.Thickness = 1
-	stroke.Parent = text
+	local zoom = Instance.new("UIScale")
+	zoom.Parent = text.Instance
+	self.scoreZoom = zoom
 	text.Parent = parent
 	self.scoreText = text
 	self.scoreX, self.scoreY = bg.x + bg.width - 190, bg.y + 30
@@ -227,8 +229,8 @@ function Hud:render(camera: any)
 	self.iconP2:render(camera)
 	-- score text (16px VCR font in the original), zoomed with the HUD
 	local z = if camera and camera.zoom then camera.zoom else 1
-	Sprite.place(self.scoreText, camera, self.scoreX, self.scoreY, 400, 20)
-	self.scoreText.TextSize = math.max(1, math.floor(16 * z + 0.5))
+	Sprite.place(self.scoreText, camera, self.scoreX, self.scoreY, 0, 0)
+	self.scoreZoom.Scale = z
 	for _, p in self.popups do
 		p.sprite:render(camera)
 	end
@@ -238,8 +240,16 @@ end
 -- PopUpStuff
 ------------------------------------------------------------------------
 
-local function popupSprite(parent: Instance, path: string, fallbackText: string)
+-- EaseUtil.stepped: pixel popups fade in a few hard steps
+local function stepped(steps: number)
+	return function(t: number): number
+		return math.floor(t * steps) / steps
+	end
+end
+
+local function popupSprite(parent: Instance, path: string, fallbackText: string, pixel: boolean?)
 	local s = Sprite.image(parent, path, Color3.new(0, 0, 0), Vector2.new(300, 120), fallbackText)
+	s.pixelated = pixel == true
 	if not s.data then
 		s.gui.BackgroundTransparency = 1
 	end
@@ -248,15 +258,16 @@ local function popupSprite(parent: Instance, path: string, fallbackText: string)
 end
 
 function Hud:displayRating(rating: string, beatLengthMs: number)
-	local s = popupSprite(self.parent, "ui/popup/funkin/" .. rating, string.upper(rating))
-	s.scaleX, s.scaleY = 0.65, 0.65
+	local style = self.noteStyle
+	local s = popupSprite(self.parent, style.judgement.path .. rating, string.upper(rating), style.pixel)
+	s.scaleX, s.scaleY = style.judgement.scale, style.judgement.scale
 	s:updateHitbox()
 	s.zIndex = 1000
 	s.x = GAME_W * 0.474 - s.width / 2
 	s.y = GAME_H * 0.45 - 60 - s.height / 2
 	local p = { sprite = s, vx = -math.random(0, 10), vy = -math.random(140, 175), ay = 550, dead = false }
 	table.insert(self.popups, p)
-	self.clock:tweenProps(s, { alpha = 0 }, 0.2, nil, function()
+	self.clock:tweenProps(s, { alpha = 0 }, 0.2, if style.pixel then stepped(2) else nil, function()
 		p.dead = true
 	end, beatLengthMs * 0.001)
 end
@@ -272,8 +283,9 @@ function Hud:displayCombo(combo: number, beatLengthMs: number)
 		table.insert(digits, 0)
 	end
 	for loop, digit in digits do
-		local s = popupSprite(self.parent, "ui/popup/funkin/num" .. digit, tostring(digit))
-		s.scaleX, s.scaleY = 0.45, 0.45
+		local style = self.noteStyle
+		local s = popupSprite(self.parent, style.combo.path .. digit, tostring(digit), style.pixel)
+		s.scaleX, s.scaleY = style.combo.scale, style.combo.scale
 		s:updateHitbox()
 		s.zIndex = 1000
 		s.x = GAME_W * 0.507 - 36 * loop - 65
@@ -286,7 +298,7 @@ function Hud:displayCombo(combo: number, beatLengthMs: number)
 			dead = false,
 		}
 		table.insert(self.popups, p)
-		self.clock:tweenProps(s, { alpha = 0 }, 0.2, nil, function()
+		self.clock:tweenProps(s, { alpha = 0 }, 0.2, if style.pixel then stepped(2) else nil, function()
 			p.dead = true
 		end, beatLengthMs * 0.002)
 	end
@@ -294,12 +306,16 @@ end
 
 -- Countdown picture ("ready", "set", "go"): centred, fades out over one beat
 function Hud:countdownSprite(name: string, beatLengthMs: number)
-	local s = popupSprite(self.parent, "ui/countdown/funkin/" .. name, string.upper(name))
+	local style = self.noteStyle
+	local s = popupSprite(self.parent, style.countdown.path .. name, string.upper(name), style.pixel)
+	s.scaleX, s.scaleY = style.countdown.scale, style.countdown.scale
+	s:updateHitbox()
 	s.zIndex = 1000
 	s:screenCenter()
 	local p = { sprite = s, vx = 0, vy = 0, ay = 0, dead = false }
 	table.insert(self.popups, p)
-	self.clock:tweenProps(s, { alpha = 0 }, beatLengthMs / 1000, Clock.Ease.cubeInOut, function()
+	local ease = if style.pixel then stepped(8) else Clock.Ease.cubeInOut
+	self.clock:tweenProps(s, { alpha = 0 }, beatLengthMs / 1000, ease, function()
 		p.dead = true
 	end)
 end

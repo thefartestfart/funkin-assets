@@ -38,6 +38,7 @@ local function newBase(parent: Instance)
 	self.frameWidth = 0
 	self.frameHeight = 0
 	self.zIndex = 1
+	self.angle = 0 -- degrees, clockwise, around the origin (FlxSprite.angle)
 	-- extras used by story menu props (Funkin's Bopper) and other screens
 	self.color = Color3.new(1, 1, 1) -- multiplies the picture, like FlxSprite.color
 	self.flipX = false
@@ -101,6 +102,10 @@ function Sprite.image(parent: Instance, path: string, fallbackColor: Color3, fal
 			label.Position = UDim2.fromScale(tile.x / data.width, tile.y / data.height)
 			label.Size = UDim2.fromScale(tile.w / data.width, tile.h / data.height)
 			label.Parent = container
+			label:SetAttribute("tx", tile.x)
+			label:SetAttribute("ty", tile.y)
+			label:SetAttribute("tw", tile.w)
+			label:SetAttribute("th", tile.h)
 			table.insert(self._tiles, label)
 		end
 	else
@@ -252,6 +257,23 @@ function Sprite:_fakeFrames(name: string, prefix: string, count: number)
 		table.insert(frames, { name = prefix, fake = true, fw = w, fh = h })
 	end
 	return frames
+end
+
+-- flixel's animation.add(name, frames): frames by their place in the sheet, counted from 0
+-- (packer sheets, whose frames have no useful names)
+function Sprite:addByFrameNumbers(name: string, numbers: { number }, fps: number?, looped: boolean?)
+	local anim = { name = name, fps = fps or 30, looped = if looped == nil then true else looped, frames = {} }
+	if self.data then
+		for _, n in numbers do
+			local frame = self.data.frames[n + 1]
+			if frame then
+				table.insert(anim.frames, frame)
+			end
+		end
+	else
+		anim.frames = self:_fakeFrames(name, name, 1)
+	end
+	self.animations[name] = anim
 end
 
 -- Same rule as flixel's animation.addByIndices: for each index, the frame named
@@ -424,6 +446,23 @@ function Sprite:render(camera)
 				t.ImageColor3 = self.color
 				t.ResampleMode = if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 			end
+			-- flipX / flipY on a plain picture: mirror each tile and its place
+			local flipKey = (if self.flipX then 1 else 0) + (if self.flipY then 2 else 0)
+			if flipKey ~= (self._flipKey or 0) then
+				self._flipKey = flipKey
+				local d = self.data
+				for _, t in self._tiles do
+					local tx, ty = t:GetAttribute("tx"), t:GetAttribute("ty")
+					local tw, th = t:GetAttribute("tw"), t:GetAttribute("th")
+					local x = if self.flipX then d.width - tx - tw else tx
+					local y = if self.flipY then d.height - ty - th else ty
+					t.Position = UDim2.fromScale(x / d.width, y / d.height)
+					t.ImageRectOffset = Vector2.new(if self.flipX then tw else 0, if self.flipY then th else 0)
+					t.ImageRectSize = if flipKey == 0
+						then Vector2.zero
+						else Vector2.new(if self.flipX then -tw else tw, if self.flipY then -th else th)
+				end
+			end
 		else
 			gui.BackgroundTransparency = 1 - self.alpha
 			if self._standInText then
@@ -459,7 +498,18 @@ function Sprite:render(camera)
 	local fy = if self.flipY then frame.fh - frame.oy - frame.oh else frame.oy
 	local left = px + self.originX + (fx - self.originX) * sx
 	local top = py + self.originY + (fy - self.originY) * sy
-	place(gui, camera, left, top, frame.ow * sx, frame.oh * sy)
+	local w, h = frame.ow * sx, frame.oh * sy
+	if self.angle ~= 0 then
+		-- Roblox turns a box around its own middle; flixel turns the sprite around its origin
+		local ox, oy = px + self.originX, py + self.originY
+		local dx, dy = left + w / 2 - ox, top + h / 2 - oy
+		local r = math.rad(self.angle)
+		local c, sn = math.cos(r), math.sin(r)
+		left += (dx * c - dy * sn) - dx
+		top += (dx * sn + dy * c) - dy
+	end
+	gui.Rotation = self.angle
+	place(gui, camera, left, top, w, h)
 	local id = self._pageIds[frame.page]
 	if gui.Image ~= id then
 		gui.Image = id

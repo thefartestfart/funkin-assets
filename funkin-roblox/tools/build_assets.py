@@ -322,10 +322,10 @@ def build_image(build, rel, ids_needed, img=None, source=None):
 
 # ---------------------------------------------------------------- grid spritesheets
 
-def build_grid(build, rel, frame_w, frame_h, ids_needed):
+def build_grid(build, rel, frame_w, frame_h, ids_needed, png=None):
     """An image cut into equal frames, like flixel's loadGraphic(path, true, w, h).
-    Frames are named "0", "1", ... left to right, top to bottom."""
-    png = find_in_build(build, rel, ".png")
+    Frames are named "0", "1", ... left to right, top to bottom. png: the file, when it isn't at rel."""
+    png = png or find_in_build(build, rel, ".png")
     if not png:
         print(f"!! MISSING image {rel}.png")
         return False
@@ -394,13 +394,25 @@ def timeline_length(tl):
     return n
 
 
-def flatten_timeline(tl, index, symbols, matrix, alpha, rgb, out, warnings):
-    """Appends (sprite_name, matrix, alpha, rgb) for everything drawn at frame `index`, bottom layer first."""
+# Roblox can't clip one picture by another's shape. For the atlases listed here the mask's shape is
+# drawn as a solid fill and whatever it clipped (TV static) is left out, so no square of static shows.
+MASK_AS_FILL_ATLASES = {"images/charSelect/lockedChill"}
+MASK_AS_FILL = {"on": False}
+
+
+def flatten_timeline(tl, index, symbols, matrix, alpha, rgb, out, warnings, tint_layers=None, tinted=False):
+    """Appends (sprite_name, matrix, alpha, rgb, tinted) for everything drawn at frame `index`, bottom layer first.
+    tinted: drawn inside a layer named in tint_layers (a script recolours those at run time)."""
     for layer in reversed(tl.get("L", [])):
+        layer_tinted = tinted or bool(tint_layers and layer.get("LN") in tint_layers)
         lt = layer.get("LT")
-        if lt in ("Clp", "Clipper", "Fld", "Folder"):
+        if lt in ("Clp", "Clipper") and MASK_AS_FILL["on"]:
+            pass  # the mask's own shape is drawn as a plain fill (see MASK_AS_FILL)
+        elif lt in ("Clp", "Clipper", "Fld", "Folder"):
             continue
         if "Clpb" in layer:
+            if MASK_AS_FILL["on"]:
+                continue
             warnings.add("masked layers are drawn without their mask")
         for fr in layer.get("FR", []):
             if not (fr["I"] <= index < fr["I"] + fr["DU"]):
@@ -408,7 +420,7 @@ def flatten_timeline(tl, index, symbols, matrix, alpha, rgb, out, warnings):
             for el in fr.get("E", []):
                 if "ASI" in el:
                     asi = el["ASI"]
-                    out.append((asi["N"], mat_mul(matrix, asi.get("MX", [1, 0, 0, 1, 0, 0])), alpha, rgb))
+                    out.append((asi["N"], mat_mul(matrix, asi.get("MX", [1, 0, 0, 1, 0, 0])), alpha, rgb, layer_tinted))
                 elif "SI" in el:
                     si = el["SI"]
                     sym = symbols.get(si["SN"])
@@ -446,18 +458,29 @@ def flatten_timeline(tl, index, symbols, matrix, alpha, rgb, out, warnings):
                     if si.get("F"):
                         warnings.add("filters (blur, glow) are ignored")
                     flatten_timeline(sym.get("TL", {}), child, symbols, mat_mul(matrix, si.get("MX", [1, 0, 0, 1, 0, 0])),
-                                     a2, rgb2, out, warnings)
+                                     a2, rgb2, out, warnings, tint_layers, layer_tinted)
 
 
-def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None):
+def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None, anim_path=None, tint_layers=None):
+    MASK_AS_FILL["on"] = rel in MASK_AS_FILL_ATLASES
     """element_scales: {symbol: (scale, offset)} does FunkinSprite.scaleElement(getFirstElement(symbol), scale, offset)
-    at build time (the results screen's flash symbols are drawn tiny in the FLA and scaled up by script)."""
-    anim_path = find_in_build(build, rel + "/Animation", ".json")
+    at build time (the results screen's flash symbols are drawn tiny in the FLA and scaled up by script).
+    anim_path: the Animation.json to use, when it isn't where rel says (a stage library's images folder).
+    tint_layers: layer names whose pictures a script fills with one colour (Lock.hx's "color" layer). Those
+    pictures get a white copy, and their pieces are marked with a 12th value of 1 so the game can tint them."""
+    anim_path = anim_path or find_in_build(build, rel + "/Animation", ".json")
     if not anim_path:
         print(f"!! MISSING texture atlas {rel}/Animation.json")
         return False
     folder = os.path.dirname(anim_path)
     anim = shorten_keys(load_json(anim_path))
+    try:
+        stage_mx = anim["AN"]["STI"]["SI"]["MX"]
+        if isinstance(stage_mx, dict):
+            stage_mx = [stage_mx.get(k, 0) for k in ("a", "b", "c", "d", "tx", "ty")]
+        stage_mx = [float(v) for v in stage_mx]
+    except (KeyError, TypeError, ValueError):
+        stage_mx = [1, 0, 0, 1, 0, 0]
 
     # the pictures: every spritemap*.json in the folder
     sprites = {}
@@ -518,13 +541,13 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
         g0 = len(raw_frames)
         for i in range(glen):
             out = []
-            flatten_timeline(gtl, i, symbols, [1, 0, 0, 1, 0, 0], 1.0, (1.0, 1.0, 1.0), out, warnings)
+            flatten_timeline(gtl, i, symbols, [1, 0, 0, 1, 0, 0], 1.0, (1.0, 1.0, 1.0), out, warnings, tint_layers)
             raw_frames.append(out)
         # whole bounds over every frame (what flixel-animate uses for the sprite's box)
         bx0 = by0 = math.inf
         bx1 = by1 = -math.inf
         for out in raw_frames[g0:]:
-            for name, m, _, _ in out:
+            for name, m, *_ in out:
                 img = sprites.get(name)
                 if img is None:
                     warnings.add(f"picture '{name}' is missing from the spritemap")
@@ -541,6 +564,20 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
     frame_shift = []
     for gname, g0, glen, gx0, gy0, _, _ in group_bounds:
         frame_shift += [(gx0, gy0)] * glen
+
+    # setColorTransform(0, 0, 0, 1, r, g, b, 0) fills a picture with one colour; Roblox can only
+    # multiply, so the tinted pieces use a white copy of their picture
+    if tint_layers:
+        for out in raw_frames:
+            for i, (name, m, alpha, rgb, tinted) in enumerate(out):
+                if tinted and name in sprites:
+                    wname = name + "#white"
+                    if wname not in sprites:
+                        img = sprites[name]
+                        white = Image.new("RGBA", img.size, (255, 255, 255, 0))
+                        white.putalpha(img.split()[3])
+                        sprites[wname] = white
+                    out[i] = (wname, m, alpha, rgb, tinted)
 
     # cut every picture into tiles that fit on a Roblox image
     limit = MAX_PAGE - PADDING
@@ -573,14 +610,15 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
     for fi, out in enumerate(raw_frames):
         cmds = []
         sx0, sy0 = frame_shift[fi]
-        for name, m, alpha, rgb in out:
+        for name, m, alpha, rgb, tinted in out:
             if name not in sprite_tiles or alpha <= 0:
                 continue
             for ci, x0, y0, w, h in sprite_tiles[name]:
                 tm = mat_mul(m, [1, 0, 0, 1, x0, y0])
                 tm[4] -= sx0
                 tm[5] -= sy0
-                cmds.append((ci, *[r4(v) for v in tm], r4(alpha), *[r4(v) for v in rgb]))
+                cmd = (ci, *[r4(v) for v in tm], r4(alpha), *[r4(v) for v in rgb])
+                cmds.append(cmd + (1,) if tinted else cmd)
         k = tuple(cmds)
         if k not in unique:
             unique[k] = len(frame_lists)
@@ -599,12 +637,15 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
         f"-- Generated by tools/build_assets.py from the Adobe Animate texture atlas {rel}. Don't edit by hand; run the tool again.",
         "-- tiles: where each piece of picture is on its page (page pixels)",
         "-- frames: what to draw on each distinct frame, bottom first:",
-        "--   { tile, a, b, c, d, tx, ty, alpha, red, green, blue }  (matrix from the tile's corner, relative to bounds)",
+        "--   { tile, a, b, c, d, tx, ty, alpha, red, green, blue [, 1 = filled with the sprite's layerTint] }",
+        "--   (matrix from the tile's corner, relative to bounds)",
         "-- timeline: which entry of `frames` each frame of the main timeline shows",
         "return {",
         f"\tsource = {lua_str(rel)},",
         f"\tfps = {fps},",
         f"\tbounds = {{ x = {r4(bx0)}, y = {r4(by0)}, w = {r4(bx1 - bx0)}, h = {r4(by1 - by0)} }},",
+        # the main symbol's place on the Animate stage (applyStageMatrix / useAnimatePosition)
+        f"\tstage = {{ x = {r4(stage_mx[4])}, y = {r4(stage_mx[5])} }},",
         "\tpages = {",
     ]
     for pk, (w, h) in page_keys:
@@ -811,6 +852,28 @@ def build_story(build, ids_needed):
     return ok
 
 
+def build_freeplay_bg(build, bg_rel, ids_needed, done):
+    """The song backdrop goes through the AngleMask shader in the original: everything left of a
+    line from its top-left corner to (90, bottom) is cut away. Roblox has no shaders, so cut it here."""
+    bg_path = find_in_build(build, "images/" + bg_rel, ".png")
+    if not bg_path:
+        return build_picture(build, bg_rel, ids_needed, done)
+    import tempfile
+    bg = Image.open(bg_path).convert("RGBA")
+    gen_root = tempfile.mkdtemp(prefix="funkin_gen_")
+    os.makedirs(os.path.join(gen_root, "images", os.path.dirname(bg_rel)))
+    alpha = bg.split()[3].load()
+    w, h = bg.size
+    for y in range(h):
+        cut = int(round(90 * y / max(h - 1, 1)))
+        for x in range(min(cut, w)):
+            alpha[x, y] = 0
+    bg.save(os.path.join(gen_root, "images", bg_rel + ".png"))
+    ok = build_image(gen_root, "images/" + bg_rel, ids_needed)
+    shutil.rmtree(gen_root, ignore_errors=True)
+    return ok
+
+
 def build_freeplay(build, ids_needed):
     """Freeplay: the DJ, the capsules, the album roll and the bits around them."""
     ok = True
@@ -829,11 +892,15 @@ def build_freeplay(build, ids_needed):
             ok &= build_picture(build, data["albumTitleAsset"], ids_needed, done)
     print(f"ok {len(albums)} albums")
 
-    style_path = find_in_build(build, "data/ui/freeplay/styles/bf", ".json")
-    style = load_json(style_path) if style_path else {}
-    write_module(os.path.join("Data", "FreeplayStyles", "bf.luau"),
-                 "-- Generated by tools/build_assets.py from data/ui/freeplay/styles/bf.json. Don't edit by hand.\n"
-                 f"return {to_luau(style)}\n")
+    styles = {}
+    for name, sp in sorted(list_in_build(build, "data/ui/freeplay/styles").items()):
+        if not name.endswith(".json"):
+            continue
+        styles[name[:-5]] = load_json(sp)
+        write_module(os.path.join("Data", "FreeplayStyles", name[:-5] + ".luau"),
+                     f"-- Generated by tools/build_assets.py from data/ui/freeplay/styles/{name}. Don't edit by hand.\n"
+                     f"return {to_luau(styles[name[:-5]])}\n")
+    style = styles.get("bf", {})
     player_path = find_in_build(build, "data/players/bf", ".json")
     player = load_json(player_path) if player_path else {}
     owned = {}
@@ -852,9 +919,14 @@ def build_freeplay(build, ids_needed):
                 "freeplay/freeplayeasy", "freeplay/freeplaynormal", "freeplay/freeplayhard", "freeplay/freeplayerect",
                 "freeplay/freeplaynightmare"):
         ok &= build_picture(build, rel, ids_needed, done)
-    for rel in (style.get("capsuleAsset", "freeplay/freeplayCapsule/capsule/freeplayCapsule"),
-                style.get("selectorAsset", "freeplay/freeplaySelector/freeplaySelector"),
-                style.get("numbersAsset", "digital_numbers"),
+    style_atlases = []
+    for st in (styles or {"bf": style}).values():
+        for rel in (st.get("capsuleAsset", "freeplay/freeplayCapsule/capsule/freeplayCapsule"),
+                    st.get("selectorAsset", "freeplay/freeplaySelector/freeplaySelector"),
+                    st.get("numbersAsset", "digital_numbers")):
+            if rel not in style_atlases:
+                style_atlases.append(rel)
+    for rel in (*style_atlases,
                 "freeplay/freeplayCapsule/bignumbers", "freeplay/freeplayCapsule/smallnumbers",
                 "freeplay/freeplayCapsule/new", "freeplay/highscore", "freeplay/favHeart", "freeplay/dotPulse",
                 "fonts/freeplay-clear"):
@@ -874,31 +946,32 @@ def build_freeplay(build, ids_needed):
         shutil.rmtree(gen_root, ignore_errors=True)
     # the song backdrop goes through the AngleMask shader in the original: everything left of a
     # line from its top-left corner to (90, bottom) is cut away. Roblox has no shaders, so cut it here.
-    bg_rel = style.get("bgAsset", "freeplay/freeplayBGweek1-bf")
-    bg_path = find_in_build(build, "images/" + bg_rel, ".png")
-    if bg_path:
-        import tempfile
-        bg = Image.open(bg_path).convert("RGBA")
-        gen_root = tempfile.mkdtemp(prefix="funkin_gen_")
-        os.makedirs(os.path.join(gen_root, "images", os.path.dirname(bg_rel)))
-        alpha = bg.split()[3].load()
-        w, h = bg.size
-        for y in range(h):
-            cut = int(round(90 * y / max(h - 1, 1)))
-            for x in range(min(cut, w)):
-                alpha[x, y] = 0
-        bg.save(os.path.join(gen_root, "images", bg_rel + ".png"))
-        ok &= build_image(gen_root, "images/" + bg_rel, ids_needed)
-        shutil.rmtree(gen_root, ignore_errors=True)
-    else:
-        ok &= build_picture(build, bg_rel, ids_needed, done)
+    for st in (styles or {"bf": style}).values():
+        ok &= build_freeplay_bg(build, st.get("bgAsset", "freeplay/freeplayBGweek1-bf"), ids_needed, done)
     icons = [n[:-4] for n in list_in_build(build, "images/freeplay/icons") if n.endswith(".png")]
     for name in icons:
         ok &= build_picture(build, "freeplay/icons/" + name, ids_needed, done)
     write_module(os.path.join("Data", "FreeplayIcons.luau"),
                  "-- Generated by tools/build_assets.py: the pixel icons found in images/freeplay/icons.\n"
                  "return { " + ", ".join(lua_str(n) for n in icons) + " }\n")
-    for rel in ("freeplay/freeplay-boyfriend", "freeplay/albumRoll/freeplayAlbum", "freeplay/sortedLetters",
+    djs = []
+    for name, pp in sorted(list_in_build(build, "data/players").items()):
+        if name.endswith(".json"):
+            dj = (load_json(pp).get("freeplayDJ") or {}).get("assetPath")
+            if dj and dj not in djs:
+                djs.append(dj)
+                ok &= build_animate(build, "images/" + dj, ids_needed)
+    # the pico backing card (scripts/players/backcards/backcard-pico.hxc)
+    if find_in_build(build, "images/freeplay/backingCards/pico/lowerLoop", ".png"):
+        for rel in ("freeplay/backingCards/pico/lowerLoop", "freeplay/backingCards/pico/middleLoop",
+                    "freeplay/backingCards/pico/blueBar", "freeplay/backingCards/pico/glow"):
+            ok &= build_picture(build, rel, ids_needed, done)
+        ok &= build_atlas(build, "images/freeplay/backingCards/pico/topLoop", ids_needed)
+        ok &= build_animate(build, "images/freeplay/backingCards/pico/pico-confirm", ids_needed,
+                            element_scales={n: (2, 100) for n in ("backplate flat blue", "pink back", "black flash",
+                                                                  "white flash", "blue flash", "blue flash 2",
+                                                                  "pink flash")})
+    for rel in ("freeplay/albumRoll/freeplayAlbum", "freeplay/sortedLetters",
                 "freeplay/backing-text-yeah", "freeplay/freeplayStars"):
         letters = None
         if rel.endswith("sortedLetters"):
@@ -908,6 +981,79 @@ def build_freeplay(build, ids_needed):
                       ("unfav", "sounds/unfav")):
         ok &= copy_audio(build, rel, name, ids_needed)
     return ok
+
+
+def build_charselect(build, ids_needed):
+    """Character select (funkin.ui.charSelect): its stage, the characters' "chill" atlases, the
+    lock, cursor and nametag pictures, the icon bop data, its sounds and its music."""
+    ok = True
+    done = {}
+    girls = set()
+    for rel in ("charSelect/charSelectBG", "charSelect/curtains", "charSelect/charLight",
+                "charSelect/foregroundBlur", "charSelect/chooseDipshit", "charSelect/charSelector",
+                "charSelect/lockedNametag", "freeplay/transitionGradient"):
+        ok &= build_picture(build, rel, ids_needed, done)
+    for rel in ("dipshitBlur", "dipshitBacking", "charSelectorConfirm", "charSelectorDenied"):
+        ok &= build_atlas(build, "images/charSelect/" + rel, ids_needed)
+    for rel in ("crowd", "charSelectStage", "charSelectSpeakers", "barThing", "lockedChill"):
+        ok &= build_animate(build, "images/charSelect/" + rel, ids_needed)
+    ok &= build_animate(build, "images/charSelect/lock", ids_needed, tint_layers=("color",))
+    # each player's chill atlas, nametag and girl
+    players = []
+    for name, pp in sorted(list_in_build(build, "data/players").items()):
+        if not name.endswith(".json"):
+            continue
+        pid = name[:-5]
+        cs = load_json(pp).get("charSelect")
+        if not cs:
+            continue
+        players.append(pid)
+        ok &= build_animate(build, f"images/charSelect/{pid}Chill", ids_needed)
+        # Nametag.switchChar: bf's picture is boyfriendNametag
+        ok &= build_picture(build, "charSelect/" + ("boyfriend" if pid == "bf" else pid) + "Nametag", ids_needed, done)
+        gf = (cs.get("gf") or {}).get("assetPath")
+        if gf and gf not in girls:
+            girls.add(gf)
+            ok &= build_animate(build, "images/" + gf, ids_needed)
+    # FramesJSFLParser reads the 5th number of each line as both scales
+    bop = find_in_build(build, "images/charSelect/iconBopInfo/iconBopInfo", ".txt")
+    scales = []
+    if bop:
+        with open(bop, encoding="utf-8") as f:
+            for line in f.read().split("\n"):
+                parts = line.split(" ")
+                try:
+                    scales.append(float(parts[4]) if len(parts) > 4 else 1.0)
+                except ValueError:
+                    pass
+    write_module(os.path.join("Data", "CharSelect.luau"),
+                 "-- Generated by tools/build_assets.py from images/charSelect/iconBopInfo. Don't edit by hand.\n"
+                 "return {\n"
+                 "\t-- the players that have a place on the grid\n"
+                 "\tplayers = { " + ", ".join(lua_str(p) for p in players) + " },\n"
+                 "\t-- iconBopInfo: the scale of the icon on each frame of its bop (24 fps)\n"
+                 "\tbopScales = { " + ", ".join(str(round(v, 4)) for v in scales) + " },\n"
+                 "}\n")
+    for name in ("CS_select", "CS_unlock", "CS_locked", "CS_confirm", "CS_Lights"):
+        ok &= copy_audio(build, "sounds/" + name, name, ids_needed)
+    ok &= copy_audio(build, "sounds/static loop", "CS_staticLoop", ids_needed)
+    ok &= copy_audio(build, "music/stayFunky/stayFunky", "stayFunky", ids_needed)
+    return ok
+
+
+def build_credits(build, ids_needed):
+    """The credits list. The original game builds it in (assets/exclude/data/credits.json in
+    FunkinCrew/Funkin.assets at the v0.8.7 commit), so a copy sits in tools/credits.json."""
+    path = find_in_build(build, "data/credits", ".json") or os.path.join(HERE, "credits.json")
+    if not os.path.isfile(path):
+        print("!! MISSING credits.json")
+        return False
+    data = load_json(path)
+    write_module(os.path.join("Data", "Credits.luau"),
+                 f"-- Generated by tools/build_assets.py from {os.path.basename(path)}. Don't edit by hand.\n"
+                 "return " + to_luau(data) + "\n")
+    print(f"ok credits: {len(data.get('entries', []))} entries")
+    return True
 
 
 # ---------------------------------------------------------------- audio
@@ -994,6 +1140,15 @@ def write_chart_modules(song_id, variation, chart):
     return count
 
 
+# Sparrow sheets that stage and song scripts load by hand (not listed in the stage JSON)
+# stress.hxc / TankmanSpriteGroup.hxc: the tankmen running across the battlefield
+STAGE_SCRIPT_SPRITES = {
+    "tankmanBattlefield": [("week7", "tankmanKilled1")],
+    "tankmanBattlefieldHarder": [("week7", "tankmanKilled1")],
+    "tankmanBattlefieldErect": [("week7", "tankmanKilled1")],
+}
+
+
 def build_gameplay(build, ids_needed, song_audio=True):
     """Gameplay: the note skin, the HUD, popups, countdown, icons, stages, charts and song audio."""
     ok = True
@@ -1002,10 +1157,28 @@ def build_gameplay(build, ids_needed, song_audio=True):
         ok &= build_atlas(build, rel, ids_needed)
     # 8 columns: hold body + end cap for purple, blue, green, red
     ok &= build_grid(build, "images/NOTE_hold_assets", 52, 87, ids_needed)
-    pics = ["images/healthBar"]
-    pics += [f"images/ui/countdown/funkin/{n}" for n in ("ready", "set", "go")]
-    pics += [f"images/ui/popup/funkin/{n}" for n in ("sick", "good", "bad", "shit", "combo")]
-    pics += [f"images/ui/popup/funkin/num{i}" for i in range(10)]
+    # the pixel note style (data/notestyles/pixel.json, week 6): arrows, splashes and hold covers
+    for asset in ("weeb/pixelUI/arrows-pixels", "pixelNoteSplash", "pixelNoteHoldCover"):
+        png = find_lib(build, "week6", "images/" + asset, ".png")
+        xml = find_lib(build, "week6", "images/" + asset, ".xml")
+        if png and xml:
+            ok &= build_atlas_from(png, xml, "images/week6/" + asset, ids_needed)
+        else:
+            print(f"!! MISSING pixel note picture week6:{asset}")
+            ok = False
+    # the pixel hold trail: 8 columns, each as wide as the picture / 8
+    png = find_lib(build, "week6", "images/weeb/pixelUI/arrowEndsNew", ".png")
+    if png:
+        W, H = Image.open(png).size
+        ok &= build_grid(build, "images/week6/weeb/pixelUI/arrowEndsNew", W // 8, H, ids_needed, png=png)
+    else:
+        print("!! MISSING pixel note picture week6:weeb/pixelUI/arrowEndsNew")
+        ok = False
+    pics = ["images/healthBar", "images/funkay"]  # funkay: the loading screen picture
+    for style in ("funkin", "pixel"):
+        pics += [f"images/ui/countdown/{style}/{n}" for n in ("ready", "set", "go")]
+        pics += [f"images/ui/popup/{style}/{n}" for n in ("sick", "good", "bad", "shit", "combo")]
+        pics += [f"images/ui/popup/{style}/num{i}" for i in range(10)]
     for rel in pics:
         ok &= build_image(build, rel, ids_needed)
 
@@ -1036,6 +1209,10 @@ def build_gameplay(build, ids_needed, song_audio=True):
         "introTWO": "sounds/gameplay/countdown/funkin/introTWO",
         "introONE": "sounds/gameplay/countdown/funkin/introONE",
         "introGO": "sounds/gameplay/countdown/funkin/introGO",
+        "pixel_introTHREE": "sounds/gameplay/countdown/pixel/introTHREE",
+        "pixel_introTWO": "sounds/gameplay/countdown/pixel/introTWO",
+        "pixel_introONE": "sounds/gameplay/countdown/pixel/introONE",
+        "pixel_introGO": "sounds/gameplay/countdown/pixel/introGO",
         "breakfast": "music/breakfast/breakfast",
         "gameOver": "music/gameplay/gameover/gameOver",
         "gameOverEnd": "music/gameplay/gameover/gameOverEnd",
@@ -1119,21 +1296,48 @@ def build_gameplay(build, ids_needed, song_audio=True):
             if not asset or asset.startswith("#") or rel in done:
                 continue
             kind = prop.get("animType") or "sparrow"
-            if kind != "sparrow" and prop.get("animations"):
-                print(f"   note: stage {stage_id} prop {asset} is a {kind} animation; not converted yet")
-                done[rel] = False
+            if kind == "animateatlas":
+                anim_path = find_lib(build, plib, "images/" + asset + "/Animation", ".json")
+                if not anim_path:
+                    print(f"!! MISSING stage texture atlas images/{asset}/Animation.json ({stage_id})")
+                    done[rel] = False
+                    ok = False
+                    continue
+                done[rel] = build_animate(build, rel, ids_needed, anim_path=anim_path)
+                ok &= done[rel]
+                continue
+            if kind == "packer":
+                png = find_lib(build, plib, "images/" + asset, ".png")
+                txt = find_lib(build, plib, "images/" + asset, ".txt")
+                done[rel] = build_packer(build, rel, ids_needed, png=png, txt=txt)
+                ok &= done[rel]
                 continue
             png = find_lib(build, plib, "images/" + asset, ".png")
             xml = find_lib(build, plib, "images/" + asset, ".xml")
             if not png:
                 print(f"!! MISSING stage picture images/{asset}.png ({stage_id})")
                 done[rel] = False
+                ok = False
                 continue
             if xml and prop.get("animations"):
                 done[rel] = build_atlas_from(png, xml, rel, ids_needed)
             else:
                 img = Image.open(png).convert("RGBA")
                 done[rel] = build_image(build, rel, ids_needed, img=img, source=os.path.relpath(png, build))
+        # sprites the stage's and songs' scripts add (scripts/stages, scripts/songs); the game's Play/Scripts uses them
+        for plib, asset in STAGE_SCRIPT_SPRITES.get(stage_id, []):
+            rel = f"images/{plib}/{asset}"
+            if rel in done:
+                continue
+            png = find_lib(build, plib, "images/" + asset, ".png")
+            xml = find_lib(build, plib, "images/" + asset, ".xml")
+            if not png or not xml:
+                print(f"!! MISSING script sprite images/{asset}.png / .xml ({stage_id})")
+                done[rel] = False
+                ok = False
+                continue
+            done[rel] = build_atlas_from(png, xml, rel, ids_needed)
+            ok &= done[rel]
         print(f"ok stage {stage_id}")
     return ok
 
@@ -1154,9 +1358,9 @@ def parse_packer(txt_path):
     return frames
 
 
-def build_packer(build, rel, ids_needed):
-    png = find_in_build(build, rel, ".png")
-    txt = find_in_build(build, rel, ".txt")
+def build_packer(build, rel, ids_needed, png=None, txt=None):
+    png = png or find_in_build(build, rel, ".png")
+    txt = txt or find_in_build(build, rel, ".txt")
     if not png or not txt:
         print(f"!! MISSING packer sheet {rel}.png / .txt")
         return False
@@ -1199,7 +1403,15 @@ def build_characters(build, ids_needed, only=None):
         # which file each animation draws from, and what kind it is
         wanted = {}  # rel -> (kind, set of symbol names)
         wanted[main] = ("animate" if animate else ("packer" if render == "packer" else "sparrow"), set())
+        kept = []
         for anim in data.get("animations", []):
+            if "/cutscene/" in (anim.get("assetPath") or ""):
+                # cutscene-only animations (like Tankman's Stress ending) wait until cutscenes are ported
+                print(f"   note: {char_id}: skipping cutscene animation {anim.get('name')} for now")
+                continue
+            kept.append(anim)
+        data["animations"] = kept
+        for anim in kept:
             rel = main
             kind = wanted[main][0]
             if anim.get("assetPath") and render.startswith("multi"):
@@ -1655,12 +1867,19 @@ def main():
         ok &= build_freeplay(build, ids_needed)
     if manifest.get("options"):
         ok &= build_options(build, ids_needed)
+    if manifest.get("charselect", True):
+        ok &= build_charselect(build, ids_needed)
+    if manifest.get("credits", True):
+        ok &= build_credits(build, ids_needed)
     if manifest.get("gameplay"):
         ok &= build_gameplay(build, ids_needed, song_audio="--no-song-audio" not in sys.argv[2:])
     if manifest.get("characters"):
         ok &= build_characters(build, ids_needed)
     if manifest.get("results"):
         ok &= build_results(build, ids_needed)
+    if manifest.get("fonts", True):
+        from build_fonts import build_fonts
+        ok &= build_fonts(build, ids_needed)
     args = sys.argv[2:]
     if "--import-charts" in args:
         i = args.index("--import-charts")
@@ -1679,12 +1898,19 @@ def main():
         for k in missing:
             print("   ", k)
     if not ok:
-        print("\nSome files were missing (marked !! above). The menu will show stand-ins for those.")
+        print("\nSome files were missing (marked !! above). Fix those before uploading: the game would show stand-ins.")
+
+    # every picture the game asks for must have its data, its file and its AssetIds line
+    from check_assets import main as check_assets
+    print()
+    ok &= check_assets()
 
     # Two files whose names differ only by capital letters can't both exist on Windows.
     from check_case import report as check_case_report
     print()
     if not check_case_report(os.path.dirname(HERE)):
+        sys.exit(1)
+    if not ok:
         sys.exit(1)
 
 

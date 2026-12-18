@@ -26,6 +26,7 @@ local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
 local Assets = require(Engine.Assets)
 local Audio = require(Engine.Audio)
+local BitmapText = require(Engine.BitmapText)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Conductor = require(Engine.Conductor)
@@ -520,13 +521,11 @@ local StoryMenu = {}
 StoryMenu.__index = StoryMenu
 StoryMenu.persistentUpdate = true
 
-local function makeText(parent: Instance, zIndex: number): TextLabel
+local function makeText(parent: Instance, zIndex: number): any
 	-- FlxText with the VCR OSD Mono font at size 32
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
+	local t = BitmapText.label("vcr")
 	t.AutomaticSize = Enum.AutomaticSize.XY
 	t.Size = UDim2.fromScale(0, 0)
-	t.Font = Config.WATERMARK_FONT
 	t.TextSize = 32
 	t.TextColor3 = Color3.new(1, 1, 1)
 	t.TextXAlignment = Enum.TextXAlignment.Left

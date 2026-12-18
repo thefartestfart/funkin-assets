@@ -114,7 +114,7 @@ function SongMenuItem.new(fp, zIndex: number)
 	self.difficultyText = add(difficultyText, 414, 87)
 
 	-- weekText: the level's name ("week 1") drawn in a 20 px font, 0xFF21242E
-	local week = Parts.makeLabel(frame, Enum.Font.GothamBlack, 18, Color3.fromRGB(0x21, 0x24, 0x2E), nextZ())
+	local week = Parts.makeLabel(frame, Parts.WEEK_FONT, 20, Color3.fromRGB(0x21, 0x24, 0x2E), nextZ())
 	week.Name = "WeekText"
 	week.Visible = false
 	week.AutomaticSize = Enum.AutomaticSize.XY
@@ -142,14 +142,12 @@ function SongMenuItem.new(fp, zIndex: number)
 	local songLabel = Parts.makeLabel(clip, Parts.PIXEL_FONT, math.floor(40 * REAL_SCALED), WHITE, 1)
 	songLabel.Name = "Text"
 	songLabel.Text = "Random"
-	local glow = Instance.new("UIStroke")
-	glow.Color = Parts.rgb(0x00CCFF)
-	glow.Thickness = 2
-	glow.Parent = songLabel
+	songLabel.Gutter = 0 -- the 2 px gutter is in the position below
+	songLabel.OutlineColor = Parts.rgb(0x00CCFF)
+	songLabel.Outline = 2
 	self.songText = {
 		clip = clip,
 		label = songLabel,
-		glow = glow,
 		uiScale = textScale,
 		rx = self.capsuleWidth * 0.26,
 		ry = 45,
@@ -694,10 +692,8 @@ function SongMenuItem:render(cam)
 		label.Size = UDim2.fromScale(t.width / w, 1)
 		label.TextColor3 = t.color
 		label.TextTransparency = 1 - t.alpha
-		local g = t.glow
-		g.Color = t.flickerGlow or t.glowColor
-		g.Thickness = if t.blurredVisible then 2.5 else 1.5
-		g.Transparency = 1 - t.alpha * (if t.blurredVisible then 0.9 else 0.6)
+		label.OutlineColor = t.flickerGlow or t.glowColor
+		label.Outline = if t.blurredVisible then 2.5 else 1.5
 	end
 end
 

@@ -62,11 +62,27 @@ function Save.unfavoriteSong(id: string)
 	favorites[id] = nil
 end
 
+-- Characters the player has seen in character select (Save.charactersSeen; Boy from the start)
+local charactersSeen: { [string]: boolean } = { boy = true }
+-- Save.oldChar: false until character select has been opened once (its first visit flashes)
+Save.oldChar = false
+
+function Save.isCharacterSeen(id: string): boolean
+	return charactersSeen[id] == true
+end
+
+function Save.addCharacterSeen(id: string)
+	charactersSeen[id] = true
+end
+
 -- Save.clearData: forget every score and favorite (the options menu's CLEAR SAVE DATA)
 function Save.clearData()
 	table.clear(levelScores)
 	table.clear(songScores)
 	table.clear(favorites)
+	table.clear(charactersSeen)
+	charactersSeen.boy = true
+	Save.oldChar = false
 end
 
 return Save

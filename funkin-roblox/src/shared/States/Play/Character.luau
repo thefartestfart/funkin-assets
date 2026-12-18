@@ -322,6 +322,24 @@ end
 
 ------------------------------------------------------------------------ every frame
 
+-- Character scripts (scripts/characters/*.hxc) that swap the sing animation for some note kinds.
+-- tankman.hxc and tankman-bloody.hxc: "ugh" and "hehPrettyGood" notes play those animations instead.
+local NOTE_KIND_ANIMS: { [string]: { [string]: string } } = {
+	tankman = { ugh = "ugh", hehPrettyGood = "hehPrettyGood" },
+	["tankman-bloody"] = { ugh = "ugh", hehPrettyGood = "hehPrettyGood" },
+}
+
+-- What the character does when one of its notes is hit (BaseCharacter.onNoteHit with the script's override)
+function Character:noteHit(direction: number, kind: string?, isHold: boolean?)
+	local special = kind and NOTE_KIND_ANIMS[self.charId] and NOTE_KIND_ANIMS[self.charId][kind]
+	if special and self:hasAnimation(special) then
+		self.holdTimer = 0
+		self:playAnimation(special, true, true)
+		return
+	end
+	self:playSingAnimation(direction, isHold == true)
+end
+
 -- holdingNote / pressedNote: the player's note keys (only used for the player's character)
 function Character:update(dt: number, stepLengthMs: number, holdingNote: boolean?, pressedNote: boolean?)
 	if pressedNote and self.slot == "boy" then

@@ -1,0 +1,252 @@
+--!strict
+-- The bits of Funkin's stage, song and character scripts (assets/scripts/*.hxc) that gameplay needs.
+-- Cutscenes are left out on purpose for now.
+--
+--   stages/tankmanBattlefield.hxc   the tank rolling across the back of the battlefield
+--   characters/pico-speaker.hxc     Pico on the speaker shoots in time with the "picospeaker" chart
+--   songs/stress.hxc + props/TankmanSpriteGroup.hxc + props/TankmanSprite.hxc
+--                                   tankmen run in from the sides and get shot (Stress)
+
+local Funkin = script.Parent.Parent.Parent
+local Sprite = require(Funkin.Engine.Sprite)
+local Assets = require(Funkin.Engine.Assets)
+local ChartLoader = require(script.Parent.ChartLoader)
+
+local GAME_W = 1280
+
+local Scripts = {}
+Scripts.__index = Scripts
+
+local function findProp(stage: any, name: string): any?
+	for _, p in stage.props do
+		if p.propName == name then
+			return p
+		end
+	end
+	return nil
+end
+
+local function randFloat(a: number, b: number): number
+	return a + math.random() * (b - a)
+end
+
+-- picospeaker chart notes (time, direction), sorted by time
+local function picoNotes(play: any): { { time: number, data: number } }
+	local chart = ChartLoader.load(play.songId, play.variation, "picospeaker")
+	local out = {}
+	if chart then
+		for _, n in chart.notes do
+			table.insert(out, { time = n.time, data = n.data % 4 })
+		end
+		table.sort(out, function(a, b)
+			return a.time < b.time
+		end)
+	end
+	return out
+end
+
+------------------------------------------------------------------------ TankmanSprite.hxc
+
+local TANKMAN_SHEET = "week7/tankmanKilled1"
+
+local function newTankman(parent: Instance, strumTime: number, goingRight: boolean, y: number, scale: number): any
+	local s = Sprite.atlas(parent, TANKMAN_SHEET, "TANKMAN")
+	s:addByPrefix("run", "tankman running", 24, true)
+	s:addByPrefix("shot", "John Shot " .. math.random(1, 2), 24, false)
+	s:play("run", true)
+	-- start the run on a random frame
+	local anim = s.animations and s.animations.run
+	if anim and #anim.frames > 0 then
+		s:play("run", true, false, math.random(1, #anim.frames) - 1)
+	end
+	-- the sprite sizes itself to 0.4 and sets its hitbox, then the group sets the scale back
+	-- to 1 (1.1 on the harder stage), so it draws full size with the 0.4 hitbox's offsets
+	s:setGraphicSize(s.frameWidth * 0.4)
+	s:updateHitbox()
+	s.scaleX, s.scaleY = scale, scale
+	s.x, s.y = 9999, y
+	s.flipX = not goingRight
+	s.zIndex = 30
+	return {
+		sprite = s,
+		strumTime = strumTime,
+		goingRight = goingRight,
+		endingOffset = randFloat(50, 200),
+		runSpeed = randFloat(0.6, 1),
+		flicker = nil :: number?, -- seconds into the death flicker
+		dead = false,
+	}
+end
+
+local function updateTankman(t: any, dt: number, songPos: number)
+	local s = t.sprite
+	s:update(dt)
+	local cur = s:getCurrentAnimation()
+	if cur == "shot" and t.flicker == nil and (s.animIndex or 1) - 1 >= 10 then
+		t.flicker = 0
+	end
+	if t.flicker then
+		-- FlxFlicker: 0.3 s blinking every 1/10 s, then 0.3 s every 1/20 s, then gone
+		t.flicker += dt
+		local f = t.flicker
+		if f >= 0.6 then
+			t.dead = true
+			s.visible = false
+			return
+		end
+		local interval = if f < 0.3 then 1 / 10 else 1 / 20
+		local start = if f < 0.3 then 0 else 0.3
+		s.visible = math.floor((f - start) / interval) % 2 == 1
+	end
+	if songPos >= t.strumTime and cur == "run" then
+		s:play("shot", true)
+		s.offsetX, s.offsetY = 300, 200
+		cur = "shot"
+	end
+	if cur == "run" then
+		local runFactor = (songPos - t.strumTime) * t.runSpeed
+		if not t.goingRight then
+			s.x = (GAME_W * 0.02 - t.endingOffset) + runFactor
+		else
+			s.x = (GAME_W * 0.74 + t.endingOffset) - runFactor
+		end
+	end
+end
+
+------------------------------------------------------------------------
+
+function Scripts.attach(play: any): any
+	local self = setmetatable({}, Scripts) :: any
+	self.play = play
+	self.stage = play.stage
+	self.parent = play.gameLayer
+	local stageId = string.gsub(play.stage.id or "", "Harder$", "")
+
+	-- tankmanBattlefield.hxc
+	if stageId == "tankmanBattlefield" then
+		self.tankRolling = findProp(play.stage, "tankRolling")
+		self.tankAngle = math.random(-90, 45)
+		self.tankSpeed = randFloat(5, 7)
+		self.tankX = 400
+		self:moveTank(0)
+	end
+
+	-- pico-speaker.hxc
+	local girl = play.stage:getCharacter("girl")
+	if girl and girl.charId == "pico-speaker" and girl.playAnimation then
+		self.pico = girl
+		self.picoNotes = picoNotes(play)
+		girl:playAnimation("idle", true, true)
+	end
+
+	-- stress.hxc: the running tankmen (not in "minimal mode"; this port has none)
+	if play.songId == "stress" and Assets.isReady("Atlases", TANKMAN_SHEET) then
+		self.tankmenEnabled = true
+		self.isHarder = string.find(play.stage.id or "", "Harder$") ~= nil
+	end
+	self:reset()
+	return self
+end
+
+-- the song starts over (onCountdownStart / onSongRetry)
+-- the running tankmen only appear mid-song, so ask for their pictures up front
+function Scripts:prefetch()
+	if self.tankmenEnabled then
+		Assets.prefetch("Atlases", TANKMAN_SHEET)
+	end
+end
+
+function Scripts:reset()
+	if self.pico then
+		self.picoQueue = table.clone(self.picoNotes)
+		self.picoIndex = 1
+	end
+	if self.tankmen then
+		for _, t in self.tankmen do
+			t.sprite:destroy()
+		end
+	end
+	self.tankmen = {}
+	self.tankmanQueue = {}
+	self.tankmanIndex = 1
+	if self.tankmenEnabled then
+		-- TankmanSpriteGroup.initTimemap: one picospeaker note in 16, on average, is a tankman
+		for _, n in picoNotes(self.play) do
+			if math.random() < 1 / 16 then
+				table.insert(self.tankmanQueue, { time = n.time, goingRight = not (n.data == 2 or n.data == 3) })
+			end
+		end
+	end
+	self:moveTank(0)
+end
+
+function Scripts:moveTank(dt: number)
+	local tank = self.tankRolling
+	if not tank then
+		return
+	end
+	self.tankAngle += dt * self.tankSpeed
+	local a = self.tankAngle
+	tank.angle = a - 90 + 15
+	tank.x = self.tankX + math.cos(math.rad(a + 180)) * 1500
+	tank.y = 1300 + math.sin(math.rad(a + 180)) * 1100
+end
+
+function Scripts:update(dt: number, songPos: number)
+	self:moveTank(dt)
+
+	local pico = self.pico
+	if pico and self.picoQueue then
+		while self.picoIndex <= #self.picoQueue and self.picoQueue[self.picoIndex].time <= songPos do
+			local n = self.picoQueue[self.picoIndex]
+			self.picoIndex += 1
+			local dir = n.data
+			if dir == 3 then
+				dir -= math.random(0, 1)
+			else
+				dir += math.random(0, 1)
+			end
+			pico:playAnimation("shoot" .. (dir + 1), true, true)
+		end
+	end
+
+	if self.tankmenEnabled then
+		-- TankmanSpriteGroup.update: make each tankman 3 seconds before it's shot
+		while self.tankmanIndex <= #self.tankmanQueue and self.tankmanQueue[self.tankmanIndex].time <= songPos + 3000 do
+			local q = self.tankmanQueue[self.tankmanIndex]
+			self.tankmanIndex += 1
+			local y = if self.isHarder then 350 else 200 + math.random(50, 100)
+			local scale = if self.isHarder then 1.1 else 1
+			table.insert(self.tankmen, newTankman(self.parent, q.time, q.goingRight, y, scale))
+		end
+		for i = #self.tankmen, 1, -1 do
+			local t = self.tankmen[i]
+			updateTankman(t, dt, songPos)
+			if t.dead then
+				t.sprite:destroy()
+				table.remove(self.tankmen, i)
+			end
+		end
+	end
+end
+
+function Scripts:render(camera: any)
+	for _, t in self.tankmen do
+		t.sprite:render(camera)
+	end
+end
+
+function Scripts:setVisible(on: boolean)
+	for _, t in self.tankmen do
+		t.sprite.gui.Visible = on and t.sprite.visible
+	end
+end
+
+function Scripts:destroy()
+	for _, t in self.tankmen do
+		t.sprite:destroy()
+	end
+	table.clear(self.tankmen)
+end
+
+return Scripts

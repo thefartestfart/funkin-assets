@@ -41,10 +41,16 @@ Config.SCREENS = {
 	storymode = "StoryMenu",
 	freeplay = "Freeplay", -- in the original, Freeplay opens on top of the menu with no wipe
 	options = "Options",
-	credits = nil,
+	credits = "Credits",
 	title = "Title",
 	-- Where story mode and Freeplay go when a song is picked (the song itself).
 	gameplay = "Play",
 } :: { [string]: string? }
+
+-- Character select (Tab in Freeplay). In the original, Pico unlocks once Weekend 1 is beaten
+-- (scripts/players/pico.hxc), and Tab does nothing until then. Scores here only last while the
+-- game is open, so with this on every character is unlocked from the start; set it to false
+-- for the original rule.
+Config.UNLOCK_ALL_CHARACTERS = true
 
 return Config

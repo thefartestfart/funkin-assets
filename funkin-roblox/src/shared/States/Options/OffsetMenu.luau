@@ -18,9 +18,9 @@ local Engine = Funkin.Engine
 local Strumline =
 	require((Funkin.States:FindFirstChild("Play") :: Instance):FindFirstChild("Strumline") :: ModuleScript)
 local Audio = require(Engine.Audio)
+local BitmapText = require(Engine.BitmapText)
 local Camera = require(Engine.Camera)
 local Canvas = require(Engine.Canvas)
-local Config = require(Funkin.Config)
 local Controls = require(Engine.Controls)
 local Preferences = require(Engine.Preferences)
 local Sprite = require(Engine.Sprite)
@@ -52,26 +52,21 @@ local function cubeInOut(t: number): number
 	return 1 + 4 * t * t * t
 end
 
-local function makeText(parent: Instance, zIndex: number): (TextLabel, UIStroke)
+local function makeText(parent: Instance, zIndex: number): any
 	-- FlxText: VCR font 32, centred, black outline 4
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
+	local t = BitmapText.label("vcr")
 	t.AutomaticSize = Enum.AutomaticSize.XY
 	t.Size = UDim2.fromScale(0, 0)
 	t.AnchorPoint = Vector2.new(0.5, 0)
-	t.Font = Config.WATERMARK_FONT
 	t.TextSize = 32
 	t.TextColor3 = Color3.new(1, 1, 1)
 	t.TextXAlignment = Enum.TextXAlignment.Center
 	t.TextYAlignment = Enum.TextYAlignment.Top
 	t.ZIndex = zIndex
 	t.Text = ""
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(0, 0, 0)
-	stroke.Thickness = 4
-	stroke.Parent = t
+	t.Outline = 4
 	t.Parent = parent
-	return t, stroke
+	return t
 end
 
 local OffsetMenu = {}
@@ -124,9 +119,9 @@ function OffsetMenu.new(state)
 	receptor.zIndex = 2
 	self.receptor = receptor
 
-	self.jumpInText, self.jumpInStroke = makeText(self.frame, 3)
+	self.jumpInText = makeText(self.frame, 3)
 	self.jumpInY = 150
-	self.countText, self.countStroke = makeText(self.frame, 4)
+	self.countText = makeText(self.frame, 4)
 	self.countY = 600
 
 	-- testStrumline: the player's strumline from gameplay, centred, hidden until Test
@@ -603,8 +598,6 @@ function OffsetMenu:updateLayout(dt: number)
 	else
 		self.testStrumline.alpha = lerp(0, 1, off)
 	end
-	self.jumpInStroke.Transparency = self.jumpInText.TextTransparency
-	self.countStroke.Transparency = self.countText.TextTransparency
 
 	if self.scaleModifier < 1 then
 		self.scaleModifier = math.min(1, self.scaleModifier + dt / 2)

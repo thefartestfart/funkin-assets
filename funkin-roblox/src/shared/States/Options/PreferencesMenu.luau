@@ -11,9 +11,9 @@
 local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
 local AtlasText = require(Engine.AtlasText)
+local BitmapText = require(Engine.BitmapText)
 local Camera = require(Engine.Camera)
 local Canvas = require(Engine.Canvas)
-local Config = require(Funkin.Config)
 local Controls = require(Engine.Controls)
 local Preferences = require(Engine.Preferences)
 local Sprite = require(Engine.Sprite)
@@ -351,24 +351,20 @@ function PreferencesMenu:createPrefDescription()
 	box.ZIndex = 1
 	box.Parent = hud
 
-	local text = Instance.new("TextLabel")
+	-- FlxText, VCR OSD Mono 32, centred, black outline 3, 1180 wide
+	local text = BitmapText.label("vcr")
 	text.Name = "DescText"
-	text.BackgroundTransparency = 1
 	text.Position = UDim2.fromScale(textX / GAME_W, textY / GAME_H)
 	text.Size = UDim2.fromScale(1180 / GAME_W, lineHeight / GAME_H)
 	text.AutomaticSize = Enum.AutomaticSize.Y
-	text.TextWrapped = true
-	text.Font = Config.WATERMARK_FONT
+	text.WrapWidth = 1180 - 4
 	text.TextSize = 32
 	text.TextColor3 = Color3.new(1, 1, 1)
 	text.TextXAlignment = Enum.TextXAlignment.Center
 	text.TextYAlignment = Enum.TextYAlignment.Top
 	text.ZIndex = 2
+	text.Outline = 3
 	text.Parent = hud
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(0, 0, 0)
-	stroke.Thickness = 3
-	stroke.Parent = text
 
 	self.itemDesc = text
 	self.itemDescBox = box

@@ -62,12 +62,71 @@ local function findModule(root: Instance?, path: string): any
 	return nil
 end
 
+-- Every picture and sound the game has asked for, so the loading screen can fetch the ones
+-- it hasn't fetched yet (Loading.luau). kind is "image" or "sound".
+local wanted: { [string]: string } = {}
+local fetched: { [string]: boolean } = {}
+
+local function want(id: string, kind: string)
+	if not fetched[id] then
+		wanted[id] = kind
+	end
+end
+
+-- The pictures and sounds asked for since the last call that haven't been fetched yet,
+-- as { id, kind } pairs; they count as fetched from now on.
+function Assets.takeWanted(): { { id: string, kind: string } }
+	local out = {}
+	for id, kind in wanted do
+		if not fetched[id] then
+			fetched[id] = true
+			table.insert(out, { id = id, kind = kind })
+		end
+	end
+	table.clear(wanted)
+	return out
+end
+
+-- Forget that a picture or sound was fetched (it failed), so a later loading screen tries again
+function Assets.forgetFetched(id: string)
+	fetched[id] = nil
+end
+
 function Assets.imageId(key: string): string?
 	local id = AssetIds.Images[Names.clean(key)]
 	if isRealId(id) then
+		want(id, "image")
 		return id
 	end
 	return nil
+end
+
+-- Ask for every page of a picture without showing it yet, so the loading screen fetches it
+-- before it's needed (a note splash, a countdown picture). kind is "Atlases", "Images" or "Animate".
+function Assets.prefetch(kind: string, path: string)
+	local data = findModule(Funkin:FindFirstChild(kind), path)
+	if data then
+		for _, page in data.pages or data.tiles or {} do
+			Assets.imageId(page.key)
+		end
+	end
+end
+
+-- Ask for a sound without playing it yet
+function Assets.prefetchSound(key: string)
+	local id = AssetIds.Sounds[Names.clean(key)]
+	if isRealId(id) then
+		want(id, "sound")
+	end
+end
+
+-- Every sound that isn't a song (menu music and sound effects), for the first loading screen
+function Assets.prefetchAllEffects()
+	for key, id in AssetIds.Sounds do
+		if isRealId(id) and string.sub(key, 1, 6) ~= "songs_" then
+			want(id, "sound")
+		end
+	end
 end
 
 -- Sparrow atlas (PNG + XML converted by tools/build_assets.py)
@@ -212,6 +271,7 @@ function Assets.getSound(key: string): string?
 	key = Names.clean(key)
 	local id = AssetIds.Sounds[key]
 	if isRealId(id) then
+		want(id, "sound")
 		return id
 	end
 	warnOnce("sound:" .. key, "Sound '" .. key .. "' has no asset ID in AssetIds.Sounds yet; it will be silent.")

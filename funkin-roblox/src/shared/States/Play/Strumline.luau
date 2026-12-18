@@ -13,6 +13,7 @@ local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Preferences = require(Engine.Preferences)
 local Sprite = require(Engine.Sprite)
+local NoteStyles = require(script.Parent.NoteStyles)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 
@@ -28,7 +29,6 @@ local PIXELS_PER_MS = 0.45
 local HIT_WINDOW_MS = 160
 local CONFIRM_HOLD_TIME = 0.15
 local BACKGROUND_PAD = 16
-local NOTE_SCALE = 0.7 -- the funkin note style's scale for notes, receptors and holds
 
 Strumline.NOTE_SPACING = NOTE_SPACING
 Strumline.STRUMLINE_SIZE = STRUMLINE_SIZE
@@ -38,19 +38,8 @@ Strumline.HIT_WINDOW_MS = HIT_WINDOW_MS
 
 local DIR_NAMES = { "Left", "Down", "Up", "Right" } -- NoteDirection.nameUpper (title case)
 local COLORS = { "Purple", "Blue", "Green", "Red" } -- NoteDirection.colorName
-local SPLASH_PREFIXES = {
-	{ "note impact 1 purple0", "note impact 2 purple0" },
-	{ "note impact 1  blue0", "note impact 2 blue0" },
-	{ "note impact 1 green0", "note impact 2 green0" },
-	{ "note impact 1 red0", "note impact 2 red0" },
-}
-local SPLASH_ALPHA = 0.8
-local SPLASH_OFFSETS = { 25, -5 }
-local SPLASH_FPS, SPLASH_FPS_VARIANCE = 24, 2
-
--- hold trail picture: 8 columns (body + end cap for each colour)
-local HOLD_END_OFFSET = 0.5
-local HOLD_BOTTOM_CLIP = 0.9
+-- The note style (NoteStyles) gives the pictures, scales and offsets. The hold trail
+-- picture has 8 columns: body + end cap for each colour.
 
 local Z_BACKGROUND, Z_STRUMS, Z_HOLDS, Z_NOTES, Z_COVERS, Z_SPLASHES = 0, 10, 20, 30, 40, 50
 
@@ -61,10 +50,12 @@ local Z_BACKGROUND, Z_STRUMS, Z_HOLDS, Z_NOTES, Z_COVERS, Z_SPLASHES = 0, 10, 20
 local Trail = {}
 Trail.__index = Trail
 
-local function newTrail(parent: Instance, zBase: number)
+local function newTrail(parent: Instance, zBase: number, style: any)
 	local self = setmetatable({}, Trail) :: any
-	local data = Assets.getAtlas("NOTE_hold_assets")
+	local data = Assets.getAtlas(style.hold.grid)
 	self.data = data
+	self.style = style.hold
+	self.pixel = style.pixel
 	local frame = Instance.new("Frame")
 	frame.Name = "Hold"
 	frame.BackgroundTransparency = 1
@@ -78,6 +69,7 @@ local function newTrail(parent: Instance, zBase: number)
 			img.Name = name
 			img.BackgroundTransparency = 1
 			img.BorderSizePixel = 0
+			img.ResampleMode = if style.pixel then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 			img.Parent = frame
 			return img
 		end
@@ -109,7 +101,7 @@ function Trail:setup(note: any, direction: number, scrollSpeed: number)
 	self.visible = true
 	self.alpha = 1
 	self.cover = nil
-	self.width = 52 * NOTE_SCALE -- graphic.width / 8 * zoom
+	self.width = self.style.frameW * self.style.scale -- graphic.width / 8 * zoom
 	self.x = 0
 	self.y = -9999
 end
@@ -138,8 +130,10 @@ function Trail:render(camera: any, downscroll: boolean)
 	if not gui.Visible then
 		return
 	end
-	local zoom = NOTE_SCALE
-	local graphicH = 87 -- the trail picture's height
+	local hs = self.style
+	local zoom = hs.scale
+	local graphicH = hs.frameH -- the trail picture's height
+	local HOLD_END_OFFSET, HOLD_BOTTOM_CLIP = hs.endOffset, hs.bottomClip
 	local H = self:height()
 	if H <= 0.1 then
 		gui.Visible = false
@@ -170,8 +164,9 @@ function Trail:render(camera: any, downscroll: boolean)
 	local capUvTop = if partHeight > 0 then 0 else (bottomHeight - H) / zoom / graphicH
 
 	-- strumlines are on the HUD camera (no scroll), so only the zoom applies
-	local left = self.x
-	local top = self.y
+	-- the style's offsets move the drawing (FlxSprite.offset)
+	local left = self.x - hs.offsets[1]
+	local top = self.y - hs.offsets[2]
 	gui.ZIndex = self.zBase
 	Sprite.place(
 		gui,
@@ -249,8 +244,10 @@ local function renderDistanceFor(scrollSpeed: number): number
 	return dist
 end
 
-function Strumline.new(parent: Instance, isPlayer: boolean, scrollSpeed: number, noteData: { any })
+function Strumline.new(parent: Instance, isPlayer: boolean, scrollSpeed: number, noteData: { any }, styleId: string?)
 	local self = setmetatable({}, Strumline) :: any
+	local style = NoteStyles.get(styleId)
+	self.style = style
 	self.parent = parent
 	self.isPlayer = isPlayer
 	self.scrollSpeed = scrollSpeed
@@ -286,19 +283,22 @@ function Strumline.new(parent: Instance, isPlayer: boolean, scrollSpeed: number,
 	self.strums = {}
 	for i = 1, 4 do
 		local name = DIR_NAMES[i]
-		local s = Sprite.atlas(parent, "noteStrumline", name, Vector2.new(157, 154))
-		s:addByPrefix("static", "static" .. name .. "0", 24, false)
-		s:addByPrefix("press", "press" .. name .. "0", 24, false)
-		s:addByPrefix("confirm", "confirm" .. name .. "0", 24, false)
-		s:addByPrefix("confirm-hold", "confirm" .. name .. "0", 24, true)
-		s.scaleX, s.scaleY = NOTE_SCALE, NOTE_SCALE
+		local st = style.strum
+		local s = Sprite.atlas(parent, st.atlas, name, Vector2.new(157, 154))
+		s:addByPrefix("static", st.static(i - 1), 24, false)
+		s:addByPrefix("press", st.press(i - 1), 24, false)
+		s:addByPrefix("confirm", st.confirm(i - 1), 24, false)
+		s:addByPrefix("confirm-hold", st.confirm(i - 1), 24, true)
+		s.scaleX, s.scaleY = st.scale, st.scale
+		s.pixelated = style.pixel
 		s:play("static", true)
 		s:updateHitbox()
 		s.scrollX, s.scrollY = 0, 0
 		s.zIndex = Z_STRUMS
 		s.direction = i - 1
-		s.relX = (i - 1) * NOTE_SPACING + INITIAL_OFFSET
-		s.relY = 0
+		-- NoteStyle.applyStrumlineOffsets
+		s.relX = (i - 1) * NOTE_SPACING + INITIAL_OFFSET + st.offsets[1]
+		s.relY = st.offsets[2]
 		s.confirmHoldTimer = -1
 		s.onFinish = function(animName: string)
 			if isPlayer and animName == "confirm" then
@@ -414,11 +414,13 @@ function Strumline:_newNoteSprite()
 	if n then
 		return n
 	end
-	local s = Sprite.atlas(self.parent, "notes", "", Vector2.new(157, 154))
+	local ns = self.style.note
+	local s = Sprite.atlas(self.parent, ns.atlas, "", Vector2.new(157, 154))
 	for i = 1, 4 do
-		s:addByPrefix(DIR_NAMES[i], "note" .. DIR_NAMES[i], 24, true)
+		s:addByPrefix(DIR_NAMES[i], ns.prefix(i - 1), 24, true)
 	end
-	s.scaleX, s.scaleY = NOTE_SCALE, NOTE_SCALE
+	s.scaleX, s.scaleY = ns.scale, ns.scale
+	s.pixelated = self.style.pixel
 	s:play("Left", true)
 	s:updateHitbox()
 	s.scrollX, s.scrollY = 0, 0
@@ -459,7 +461,7 @@ function Strumline:buildNote(note: any)
 end
 
 function Strumline:buildHoldNote(note: any)
-	local t = table.remove(self._trailPool) or newTrail(self.parent, Z_HOLDS)
+	local t = table.remove(self._trailPool) or newTrail(self.parent, Z_HOLDS, self.style)
 	t:setup(note, note.data, self.scrollSpeed)
 	t.x = self.x + note.data * NOTE_SPACING + STRUMLINE_SIZE / 2 - t.width / 2
 	t.scoreable = true
@@ -529,37 +531,41 @@ function Strumline:playNoteSplash(direction: number)
 	if not self.showNotesplash then
 		return
 	end
+	local ss = self.style.splash
 	local sp = table.remove(self._splashPool)
 	if not sp then
-		sp = Sprite.atlas(self.parent, "noteSplashes", "", Vector2.new(1, 1))
+		sp = Sprite.atlas(self.parent, ss.atlas, "", Vector2.new(1, 1))
 		for d = 1, 4 do
-			for v = 1, 2 do
-				sp:addByPrefix("splash" .. DIR_NAMES[d] .. (v - 1), SPLASH_PREFIXES[d][v], SPLASH_FPS, false)
+			for v, prefix in ss.prefixes[d] do
+				sp:addByPrefix("splash" .. DIR_NAMES[d] .. (v - 1), prefix, ss.fps, false)
 			end
 		end
 		sp.scrollX, sp.scrollY = 0, 0
 		sp.zIndex = Z_SPLASHES
-		sp.alpha = SPLASH_ALPHA
+		sp.alpha = ss.alpha
+		sp.scaleX, sp.scaleY = ss.scale, ss.scale
+		sp.pixelated = self.style.pixel
 		if not sp.data then
 			(sp.gui :: TextLabel).Text = ""
 		end
 	end
-	local variant = math.random(0, 1)
+	local variant = math.random(0, #ss.prefixes[direction + 1] - 1)
 	local name = "splash" .. DIR_NAMES[direction + 1] .. variant
 	sp:play(name, true)
 	-- vary the speed a little
 	if sp.curAnim then
-		sp.curAnim.fps = SPLASH_FPS + math.random(-SPLASH_FPS_VARIANCE, SPLASH_FPS_VARIANCE)
+		sp.curAnim.fps = ss.fps + math.random(-ss.fpsVariance, ss.fpsVariance)
 	end
 	sp.visible = true
 	sp.alive = true
 	-- width/height are the first frame's (FlxSprite hitbox); offset centres the animation
-	if sp.width == 0 then
-		sp.width, sp.height = sp.frameWidth, sp.frameHeight
+	if not sp.sized then
+		sp.sized = true
+		sp:updateHitbox()
 	end
 	sp.offsetX, sp.offsetY = sp.width * 0.3, sp.height * 0.3
-	sp.x = self.x + direction * NOTE_SPACING + INITIAL_OFFSET + SPLASH_OFFSETS[1]
-	sp.y = self.y - INITIAL_OFFSET + SPLASH_OFFSETS[2]
+	sp.x = self.x + direction * NOTE_SPACING + INITIAL_OFFSET + ss.offsets[1] * ss.scale
+	sp.y = self.y - INITIAL_OFFSET + ss.offsets[2] * ss.scale
 	sp.onFinish = function()
 		sp.alive = false
 		sp.visible = false
@@ -582,10 +588,13 @@ function Strumline:playNoteHoldCover(hold: any)
 		end
 	end
 	if not cover then
-		local s = Sprite.atlas(self.parent, "holdCover" .. color, "", Vector2.new(1, 1))
-		s:addByPrefix("start", "holdCoverStart" .. color, 24, false)
-		s:addByPrefix("hold", "holdCover" .. color .. "0", 24, true)
-		s:addByPrefix("end", "holdCoverEnd" .. color, 24, false)
+		local cs = self.style.cover
+		local s = Sprite.atlas(self.parent, cs.atlas(color), "", Vector2.new(1, 1))
+		s:addByPrefix("start", cs.start(color), 24, false)
+		s:addByPrefix("hold", cs.hold(color), 24, true)
+		s:addByPrefix("end", cs.finish(color), 24, false)
+		s.scaleX, s.scaleY = cs.scale, cs.scale
+		s.pixelated = self.style.pixel
 		s.scrollX, s.scrollY = 0, 0
 		s.zIndex = Z_COVERS
 		if not s.data then
@@ -607,9 +616,10 @@ function Strumline:playNoteHoldCover(hold: any)
 			self:killCover(cover)
 		end
 	end
-	local w = s.frameWidth
-	s.x = self.x + dir * NOTE_SPACING + STRUMLINE_SIZE / 2 - w / 2 - 12
-	s.y = self.y + INITIAL_OFFSET + STRUMLINE_SIZE / 2 - 96
+	local cs = self.style.cover
+	local w = s.frameWidth * cs.scale -- the hitbox after updateHitbox
+	s.x = self.x + dir * NOTE_SPACING + STRUMLINE_SIZE / 2 - w / 2 + cs.offsets[1] * cs.scale - 12
+	s.y = self.y + INITIAL_OFFSET + STRUMLINE_SIZE / 2 + cs.offsets[2] * cs.scale - 96
 	table.insert(self.covers, cover)
 end
 

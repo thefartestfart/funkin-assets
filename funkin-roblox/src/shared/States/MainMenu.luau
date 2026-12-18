@@ -20,6 +20,7 @@
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
 local Audio = require(Engine.Audio)
+local BitmapText = require(Engine.BitmapText)
 local Camera = require(Engine.Camera)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
@@ -58,6 +59,8 @@ function MainMenu.new(manager, args: any?)
 	self.overrideMusic = args and args.overrideMusic or false
 	-- after a Freeplay song, the menu opens with Freeplay already on top (FreeplayState.build)
 	self.openFreeplayOnStart = args and args.openFreeplay or false
+	-- coming back from character select: which character Freeplay opens with
+	self.freeplayArgs = args and args.freeplayArgs or nil
 	self.uiState = "Idle"
 	self:transitionUI("EnteringMainMenu") -- start in Entering state during screen fade in
 	self.clock = Clock.new()
@@ -158,22 +161,19 @@ function MainMenu:create(layer: Frame)
 	self:resetCamStuff(true)
 
 	-- version text, bottom left (MusicBeatState.leftWatermarkText)
-	local text = Instance.new("TextLabel")
+	-- FlxText, VCR OSD Mono 16, black outline
+	local text = BitmapText.label("vcr")
 	text.Name = "Watermark"
 	text.BackgroundTransparency = 1
 	text.Position = UDim2.fromScale(0, (GAME_H - 18) / GAME_H)
 	text.Size = UDim2.fromScale(1, 18 / GAME_H)
-	text.Font = Config.WATERMARK_FONT
 	text.TextSize = 16
 	text.TextColor3 = Color3.new(1, 1, 1)
 	text.TextXAlignment = Enum.TextXAlignment.Left
 	text.TextYAlignment = Enum.TextYAlignment.Top
 	text.Text = Config.VERSION_TEXT
 	text.ZIndex = 100000
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(0, 0, 0)
-	stroke.Thickness = 1
-	stroke.Parent = text
+	text.Outline = 1
 	text.Parent = layer
 	self.watermark = text
 
@@ -438,12 +438,17 @@ function MainMenu:openFreeplay()
 			self:closeSubState()
 		end)
 	else
-		sub = screen.new(self.manager, {
+		local fpArgs = {
 			parentMenu = self,
 			onClose = function()
 				self:closeSubState()
 			end,
-		})
+		}
+		for k, v in self.freeplayArgs or {} do
+			fpArgs[k] = v
+		end
+		self.freeplayArgs = nil
+		sub = screen.new(self.manager, fpArgs)
 		sub:create(self.layer)
 	end
 	self.subState = sub
