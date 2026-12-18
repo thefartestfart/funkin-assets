@@ -6,11 +6,13 @@
 --   characters/pico-speaker.hxc     Pico on the speaker shoots in time with the "picospeaker" chart
 --   songs/stress.hxc + props/TankmanSpriteGroup.hxc + props/TankmanSprite.hxc
 --                                   tankmen run in from the sides and get shot (Stress)
+--   Vs Hijinx: mods/hijinx/scripts/stages/hijinx.hxc, in Hijinx.luau
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
 local Assets = require(Funkin.Engine.Assets)
 local ChartLoader = require(script.Parent.ChartLoader)
+local Hijinx = require(script.Parent.Hijinx)
 
 local GAME_W = 1280
 
@@ -131,6 +133,12 @@ function Scripts.attach(play: any): any
 		self:moveTank(0)
 	end
 
+	-- Vs Hijinx's stage script
+	if stageId == "hijinx" then
+		self.hijinx = Hijinx.new(play)
+		self.skipCountdown = true
+	end
+
 	-- pico-speaker.hxc
 	local girl = play.stage:getCharacter("girl")
 	if girl and girl.charId == "pico-speaker" and girl.playAnimation then
@@ -154,9 +162,29 @@ function Scripts:prefetch()
 	if self.tankmenEnabled then
 		Assets.prefetch("Atlases", TANKMAN_SHEET)
 	end
+	if self.hijinx then
+		self.hijinx:prefetch()
+	end
+end
+
+-- the conductor's beat and step, every frame (stage scripts' onBeatHit / onStepHit)
+function Scripts:onTime(beat: number, step: number)
+	if self.hijinx then
+		self.hijinx:onTime(beat, step)
+	end
+end
+
+-- the opponent hit a note (onNoteHit for a note that isn't the player's)
+function Scripts:opponentNoteHit(n: any)
+	if self.hijinx then
+		self.hijinx:opponentNoteHit(n)
+	end
 end
 
 function Scripts:reset()
+	if self.hijinx then
+		self.hijinx:reset()
+	end
 	if self.pico then
 		self.picoQueue = table.clone(self.picoNotes)
 		self.picoIndex = 1
@@ -194,6 +222,9 @@ end
 
 function Scripts:update(dt: number, songPos: number)
 	self:moveTank(dt)
+	if self.hijinx then
+		self.hijinx:update(dt, songPos)
+	end
 
 	local pico = self.pico
 	if pico and self.picoQueue then
@@ -231,18 +262,28 @@ function Scripts:update(dt: number, songPos: number)
 end
 
 function Scripts:render(camera: any)
+	if self.hijinx then
+		self.hijinx:render(camera)
+	end
 	for _, t in self.tankmen do
 		t.sprite:render(camera)
 	end
 end
 
 function Scripts:setVisible(on: boolean)
+	if self.hijinx then
+		self.hijinx:setVisible(on)
+	end
 	for _, t in self.tankmen do
 		t.sprite.gui.Visible = on and t.sprite.visible
 	end
 end
 
 function Scripts:destroy()
+	if self.hijinx then
+		self.hijinx:destroy()
+		self.hijinx = nil
+	end
 	for _, t in self.tankmen do
 		t.sprite:destroy()
 	end

@@ -69,6 +69,10 @@ def key_for(rel):
     return clean("_".join(parts))
 
 
+# a V-Slice mod keeps the shared library's files in shared/ (and preload's in preload/)
+MOD_LIBS = ("", "shared", "preload")
+
+
 def find_in_build(build, rel, ext):
     """Return the path of rel+ext inside the build, preferring mods over base assets."""
     rel = rel.replace("\\", "/")
@@ -76,9 +80,10 @@ def find_in_build(build, rel, ext):
     mods = os.path.join(build, "mods")
     if os.path.isdir(mods):
         for mod in sorted(os.listdir(mods)):
-            p = os.path.join(mods, mod, rel + ext)
-            if os.path.isfile(p):
-                found.append(p)
+            for lib in MOD_LIBS:
+                p = os.path.join(mods, mod, lib, rel + ext)
+                if os.path.isfile(p):
+                    found.append(p)
     for base in ("assets", os.path.join("assets", "preload"), os.path.join("assets", "shared"), ""):
         p = os.path.join(build, base, rel + ext)
         if os.path.isfile(p):
@@ -208,6 +213,19 @@ def build_atlas_from(png, xml, rel, ids_needed):
     return write_packed_atlas(rel, crops, frames_out, ids_needed, f"{rel}.png + .xml")
 
 
+def save_png(img, path):
+    """Saves a picture for upload, but keeps the file already there when its pixels are the same,
+    so a rebuild doesn't change the bytes of pictures that were already uploaded."""
+    if os.path.isfile(path):
+        try:
+            old = Image.open(path)
+            if old.size == img.size and old.convert("RGBA").tobytes() == img.convert("RGBA").tobytes():
+                return
+        except Exception:
+            pass
+    img.save(path)
+
+
 def save_pages(key, crops, places, page_count, ids_needed):
     page_imgs = []
     for p in range(page_count):
@@ -221,7 +239,7 @@ def save_pages(key, crops, places, page_count, ids_needed):
     out = []
     for p, img in enumerate(page_imgs):
         pk = f"{key}_{p + 1}"
-        img.save(os.path.join(UPLOAD, "images", pk + ".png"))
+        save_png(img, os.path.join(UPLOAD, "images", pk + ".png"))
         out.append((pk, img.size))
         ids_needed["Images"].append(pk)
     return out
@@ -297,7 +315,7 @@ def build_image(build, rel, ids_needed, img=None, source=None):
             x1, y1 = min(W, x0 + tw), min(H, y0 + th)
             n += 1
             tk = f"{key}_{n}"
-            img.crop((x0, y0, x1, y1)).save(os.path.join(UPLOAD, "images", tk + ".png"))
+            save_png(img.crop((x0, y0, x1, y1)), os.path.join(UPLOAD, "images", tk + ".png"))
             tiles.append((tk, x0, y0, x1 - x0, y1 - y0))
             ids_needed["Images"].append(tk)
     lines = [
@@ -766,7 +784,7 @@ def list_in_build(build, rel_dir):
     roots = []
     mods = os.path.join(build, "mods")
     if os.path.isdir(mods):
-        roots += [os.path.join(mods, m) for m in sorted(os.listdir(mods))]
+        roots += [os.path.join(mods, m, lib) for m in sorted(os.listdir(mods)) for lib in MOD_LIBS]
     roots += [os.path.join(build, b) for b in ("assets", os.path.join("assets", "preload"),
                                                os.path.join("assets", "shared"), "")]
     for root in roots:
@@ -853,25 +871,8 @@ def build_story(build, ids_needed):
 
 
 def build_freeplay_bg(build, bg_rel, ids_needed, done):
-    """The song backdrop goes through the AngleMask shader in the original: everything left of a
-    line from its top-left corner to (90, bottom) is cut away. Roblox has no shaders, so cut it here."""
-    bg_path = find_in_build(build, "images/" + bg_rel, ".png")
-    if not bg_path:
-        return build_picture(build, bg_rel, ids_needed, done)
-    import tempfile
-    bg = Image.open(bg_path).convert("RGBA")
-    gen_root = tempfile.mkdtemp(prefix="funkin_gen_")
-    os.makedirs(os.path.join(gen_root, "images", os.path.dirname(bg_rel)))
-    alpha = bg.split()[3].load()
-    w, h = bg.size
-    for y in range(h):
-        cut = int(round(90 * y / max(h - 1, 1)))
-        for x in range(min(cut, w)):
-            alpha[x, y] = 0
-    bg.save(os.path.join(gen_root, "images", bg_rel + ".png"))
-    ok = build_image(gen_root, "images/" + bg_rel, ids_needed)
-    shutil.rmtree(gen_root, ignore_errors=True)
-    return ok
+    """The song backdrop. Its AngleMask cut is made later, by apply_angle_masks."""
+    return build_picture(build, bg_rel, ids_needed, done)
 
 
 def build_freeplay(build, ids_needed):
@@ -1146,6 +1147,9 @@ STAGE_SCRIPT_SPRITES = {
     "tankmanBattlefield": [("week7", "tankmanKilled1")],
     "tankmanBattlefieldHarder": [("week7", "tankmanKilled1")],
     "tankmanBattlefieldErect": [("week7", "tankmanKilled1")],
+    # Vs Hijinx (mods/hijinx/scripts/stages/hijinx.hxc): the HA / PU! / YEA! speech bubbles
+    "hijinx": [("shared", "backgrounds/hiStage/txt_HA"), ("shared", "backgrounds/hiStage/txt_PU"),
+               ("shared", "backgrounds/hiStage/txt_YEA")],
 }
 
 
@@ -1245,7 +1249,10 @@ def build_gameplay(build, ids_needed, song_audio=True):
                     pass
         if song_audio:
             audio_dir = None
-            for base in ("assets/songs", "assets/preload/songs", "songs"):
+            bases = ["assets/songs", "assets/preload/songs", "songs"]
+            if os.path.isdir(os.path.join(build, "mods")):
+                bases = [f"mods/{m}/songs" for m in sorted(os.listdir(os.path.join(build, "mods")))] + bases
+            for base in bases:
                 if os.path.isdir(os.path.join(build, base, song_id)):
                     audio_dir = os.path.join(build, base, song_id)
                     break
@@ -1280,6 +1287,10 @@ def build_gameplay(build, ids_needed, song_audio=True):
         except ValueError as e:
             print(f"!! could not read stage {stage_id}: {e}")
             continue
+        # some stage editors write junk here (Vs Hijinx: "Generated By: Nova Stage Editor v2.1.0");
+        # the game treats an unknown library as the default one, so do the same
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", str(data.get("directory") or "shared")):
+            data["directory"] = "shared"
         write_module(os.path.join("Data", "Stages", stage_id + ".luau"),
                      f"-- Generated by tools/build_assets.py from data/stages/{name}. Don't edit by hand.\n"
                      f"return {to_luau(data)}\n")
@@ -1396,6 +1407,13 @@ def build_characters(build, ids_needed, only=None):
         except ValueError as e:
             print(f"!! could not read character {char_id}: {e}")
             ok = False
+            continue
+        if char_id == "none":
+            # "none" is how a song says "nobody in this slot" (Vs Hijinx has no girl); the game never
+            # draws it, so only its data is kept and its blank picture isn't uploaded
+            write_module(os.path.join("Data", "CharacterData", char_id + ".luau"),
+                         f"-- Generated by tools/build_assets.py from data/characters/{name}. Don't edit by hand.\n"
+                         f"return {to_luau(data)}\n")
             continue
         render = data.get("renderType") or "sparrow"
         main = character_asset(data.get("assetPath") or "")
@@ -1892,6 +1910,49 @@ def apply_angle_masks():
     print(f"ok angle mask cut into {len(ANGLE_MASK_KEYS)} freeplay backdrop(s)")
 
 
+def snapshot_upload_images():
+    """Copies the pictures already in upload/images aside before a rebuild (see restore_unchanged_images)."""
+    import tempfile
+
+    src = os.path.join(UPLOAD, "images")
+    if not os.path.isdir(src):
+        return None
+    tmp = tempfile.mkdtemp(prefix="funkin_upload_")
+    for name in os.listdir(src):
+        if name.endswith(".png"):
+            shutil.copyfile(os.path.join(src, name), os.path.join(tmp, name))
+    return tmp
+
+
+def restore_unchanged_images(tmp):
+    """After a rebuild, a picture whose pixels didn't change gets its old file back, byte for byte.
+    Renames (dipshit -> dummy), masks and overrides rewrite files; without this the uploader would
+    send pictures it already sent."""
+    if not tmp:
+        return
+    n = 0
+    for name in os.listdir(tmp):
+        old_path = os.path.join(tmp, name)
+        new_path = os.path.join(UPLOAD, "images", name)
+        if not os.path.isfile(new_path):
+            continue
+        with open(old_path, "rb") as a, open(new_path, "rb") as b:
+            if a.read() == b.read():
+                continue
+        try:
+            old = Image.open(old_path)
+            new = Image.open(new_path)
+            same = old.size == new.size and old.convert("RGBA").tobytes() == new.convert("RGBA").tobytes()
+        except Exception:
+            same = False
+        if same:
+            shutil.copyfile(old_path, new_path)
+            n += 1
+    shutil.rmtree(tmp, ignore_errors=True)
+    if n:
+        print(f"ok {n} rebuilt picture(s) were the same as before; kept the old files so they don't upload again")
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -1903,6 +1964,7 @@ def main():
 
     ids_needed = {"Images": [], "Sounds": []}
     ok = True
+    kept = snapshot_upload_images()
     for rel in manifest.get("atlases", []):
         ok &= build_atlas(build, rel, ids_needed)
     for rel in manifest.get("images", []):
@@ -1946,6 +2008,7 @@ def main():
     clean_upload_names(ids_needed)
     apply_overrides()
     apply_angle_masks()
+    restore_unchanged_images(kept)
     missing = write_asset_ids(ids_needed)
     print()
     print(f"Files to upload are in {UPLOAD}")

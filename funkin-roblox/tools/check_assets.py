@@ -82,6 +82,8 @@ def data_refs():
             refs.append((kind, plib + "/" + a, "Data/Stages/" + f))
     chars = os.path.join(SHARED, "Data", "CharacterData")
     for f in sorted(os.listdir(chars)) if os.path.isdir(chars) else []:
+        if f == "none.luau":
+            continue  # "nobody in this slot": never drawn, so it has no pictures (see build_characters)
         text = open(os.path.join(chars, f), encoding="utf-8").read()
         render = (luau_strings(text, "renderType") or ["sparrow"])[0]
         main = (luau_strings(text, r"\n\tassetPath") or [""])

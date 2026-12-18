@@ -90,7 +90,8 @@ def write_font(name, source, size, ascent, descent, line_height, glyphs, ids_nee
     keys = []
     for p, img in enumerate(pages):
         key = f"textfont_{name.replace('-', '_')}_{p + 1}"
-        img.save(os.path.join(UPLOAD, "images", key + ".png"))
+        from build_assets import save_png
+        save_png(img, os.path.join(UPLOAD, "images", key + ".png"))
         ids_needed["Images"].append(key)
         keys.append((key, img.size))
 

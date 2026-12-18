@@ -295,6 +295,13 @@ function Play:startCountdownFresh()
 	self.playerStrumline:fadeInArrows(self.clock)
 	self.opponentStrumline:fadeInArrows(self.clock)
 	Controls.clearNoteEvents()
+
+	-- a stage script can cancel the countdown (Vs Hijinx): the song starts right away,
+	-- so the next frame crosses beat 0
+	if self.scripts and self.scripts.skipCountdown then
+		conductor:update(self.startTimestamp - 1, false)
+		self.countdownStep = 4 -- past the last countdown step: no sounds or pictures
+	end
 end
 
 -- Ask for the pictures and sounds that only show up later in the song (splashes, hold
@@ -518,6 +525,16 @@ function Play:handleEvent(e: any)
 				)
 			end
 		end
+	elseif kind == "CameraBop" then
+		-- Vs Hijinx's scripts/bopEvent.hxc: one bop of the cameras, intensity times the usual
+		local intensity = 1
+		if type(v) == "table" then
+			intensity = tonumber(v.intensity) or 1
+		elseif type(v) == "number" then
+			intensity = v
+		end
+		self.cameraBopMultiplier = 1 + (DEFAULT_BOP_INTENSITY - 1) * intensity
+		self.camHUD.zoom += (DEFAULT_BOP_INTENSITY - 1) * intensity * 2
 	elseif kind == "AddCameraZoom" then
 		-- Psych and Codename "Add Camera Zoom": one extra bop of the cameras
 		if type(v) ~= "table" or not Preferences.zoomCamera then
@@ -748,6 +765,7 @@ function Play:processNotes(dt: number)
 			if dad then
 				dad:noteHit(n.direction, n.noteData and n.noteData.kind)
 			end
+			self.scripts:opponentNoteHit(n)
 		end
 	end
 	for _, h in opp.holdNotes do
@@ -1233,6 +1251,7 @@ function Play:update(dt: number)
 	if beatHit then
 		self.stage:beatHit(conductor.currentBeat)
 	end
+	self.scripts:onTime(conductor.currentBeat, conductor.currentStep)
 
 	-- notes and input
 	self.playerStrumline:update(dt, songPos)

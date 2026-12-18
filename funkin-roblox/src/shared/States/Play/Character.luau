@@ -61,6 +61,7 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 	self.scale = 1
 	self.scrollX, self.scrollY = 1, 1
 	self.alpha = 1
+	self.angle = 0 -- degrees (FlxSprite.angle), turned around the frame's middle
 	self.visible = true
 	self.zIndex = 0
 	self.isPixel = data.isPixel == true
@@ -414,6 +415,7 @@ function Character:render(camera: any)
 	part.scrollX, part.scrollY = self.scrollX, self.scrollY
 	part.flipX = self.flipX
 	part.alpha = self.alpha
+	part.angle = self.angle or 0
 	part.visible = self.visible
 	part.zIndex = self.zIndex
 	part:render(camera)
