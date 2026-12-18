@@ -1838,6 +1838,29 @@ def import_charts(src, ids_needed, song_audio=True):
     return True
 
 
+OVERRIDES = os.path.join(HERE, "overrides")
+
+
+def apply_overrides():
+    """Copies tools/overrides/images and tools/overrides/audio over the built files of the same name.
+    They hold the user's own edited (censored) pictures and the already-uploaded song mixes, so a
+    rebuild never undoes those edits or makes the uploader send identical files again."""
+    n = 0
+    for kind in ("images", "audio"):
+        src = os.path.join(OVERRIDES, kind)
+        if not os.path.isdir(src):
+            continue
+        for name in sorted(os.listdir(src)):
+            dst = os.path.join(UPLOAD, kind, name)
+            if not os.path.exists(dst):
+                print(f"   note: override {kind}/{name} has no built file of that name (kept out)")
+                continue
+            shutil.copyfile(os.path.join(src, name), dst)
+            n += 1
+    if n:
+        print(f"ok {n} edited file(s) from tools/overrides kept in place of the rebuilt ones")
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -1890,6 +1913,7 @@ def main():
             ok = False
 
     clean_upload_names(ids_needed)
+    apply_overrides()
     missing = write_asset_ids(ids_needed)
     print()
     print(f"Files to upload are in {UPLOAD}")

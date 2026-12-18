@@ -55688,25 +55688,28 @@ function CharSelect:create(layer: Frame)
 	local bg = self:image("charSelect/charSelectBG", -153, -140, rgb(0x2B2B4B), Vector2.new(1586, 1000))
 	bg.scrollX, bg.scrollY = 0.1, 0.1
 
-	local crowd = self:animate("charSelect/crowd", 0, 0, false)
+	local crowd = self:animate("charSelect/crowd", 0, 0, true)
 	crowd:addByTimeline("loop", 24, true)
 	crowd:play("loop")
 	crowd.scrollX, crowd.scrollY = 0.3, 0.3
 
-	local stage = self:animate("charSelect/charSelectStage", -2, 1, false)
+	local stage = self:animate("charSelect/charSelectStage", -2, 1, true)
 	stage:addByTimeline("loop", 24, true)
 	stage:play("loop")
 
 	local curtains = self:image("charSelect/curtains", -212, -99, rgb(0x5A1020), Vector2.new(1700, 900))
 	curtains.scrollX, curtains.scrollY = 1.4, 1.4
 
-	local barthing = self:animate("charSelect/barThing", 0, 0, false)
+	local barthing = self:animate("charSelect/barThing", 0, 0, true)
 	barthing:addByTimeline("loop", 24, true)
 	barthing:play("loop")
 	barthing.scaleX = 2.5
 	barthing.scrollX, barthing.scrollY = 0, 0
 	-- drawn with MULTIPLY in the original; Roblox draws it normally, a little see-through
 	barthing.alpha = 0.6
+	-- the original draws it with MULTIPLY, which darkens what is under it; Roblox has no
+	-- multiply, so it is drawn black at the same alpha, which matches the look closely
+	barthing.color = Color3.new(0, 0, 0)
 	local barY = barthing.y
 	barthing.y += 80
 	clock:tweenProps(barthing, { y = barY }, 1.3, Ease.expoOut)
@@ -55769,7 +55772,7 @@ function CharSelect:create(layer: Frame)
 		end
 	end
 
-	local speakers = self:animate("charSelect/charSelectSpeakers", -10, 0, false)
+	local speakers = self:animate("charSelect/charSelectSpeakers", -10, 0, true)
 	speakers:addByTimeline("loop", 24, true)
 	speakers:play("loop")
 	speakers.scrollX, speakers.scrollY = 1.8, 1.8
@@ -55950,9 +55953,9 @@ local function setMemberPos(member: any, x: number, y: number)
 		-- Lock: offset (230, 110), no stage matrix
 		local d = member.data
 		if d then
-			local st = d.stage or { x = 0, y = 0 }
-			member.x = x - 230 + st.x + d.bounds.x
-			member.y = y - 110 + st.y + d.bounds.y
+			-- the lock is made in swf mode: its own drawing box, no stage offset
+			member.x = x + d.bounds.x
+			member.y = y + d.bounds.y
 		else
 			member.x, member.y = x, y
 		end
