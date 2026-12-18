@@ -1,0 +1,336 @@
+--!strict
+-- Controls: Funkin's default bindings (funkin.input.Controls, the "Solo" keyboard scheme),
+-- as "just pressed this frame" and "held" checks. The options menu can rebind them.
+--
+--   NOTE_LEFT/DOWN/UP/RIGHT   A / S / W / D and the arrow keys (the four note lanes)
+--   UI_UP     W, Up arrow, gamepad D-pad up, left stick up
+--   UI_DOWN   S, Down arrow, gamepad D-pad down, left stick down
+--   UI_LEFT   A, Left arrow, D-pad left, left stick left
+--   UI_RIGHT  D, Right arrow, D-pad right, left stick right
+--   ACCEPT    Z, Space, Enter, gamepad A
+--   BACK      X, Backspace, gamepad B   (Escape is kept by Roblox for its own menu)
+--   PAUSE     P, Enter, gamepad Start
+--   RESET     R
+--   CUTSCENE_ADVANCE   Z, Enter
+--   ENTER     Enter, gamepad A          (the title screen only listens to Enter, like the original)
+--   TAP       a finger lifted off the screen (mobile)
+--   FREEPLAY_LEFT / FREEPLAY_RIGHT   Q / E, shoulder buttons (freeplay's letter filter)
+--   FREEPLAY_FAVORITE                F, gamepad Y
+--   FREEPLAY_JUMP_TO_TOP / _BOTTOM   Home / End
+--
+-- The keys are "sunk", so the player's character doesn't walk around while
+-- you're in the menus.
+
+local ContextActionService = game:GetService("ContextActionService")
+local UserInputService = game:GetService("UserInputService")
+
+local Controls = {}
+
+-- Controls.getDefaultKeybinds (Solo), with Roblox's key names. Escape isn't here
+-- because Roblox keeps it for its own menu.
+local function defaults(): { [string]: { Enum.KeyCode } }
+	return {
+		NOTE_LEFT = { Enum.KeyCode.A, Enum.KeyCode.Left, Enum.KeyCode.DPadLeft, Enum.KeyCode.ButtonX },
+		NOTE_DOWN = { Enum.KeyCode.S, Enum.KeyCode.Down, Enum.KeyCode.DPadDown, Enum.KeyCode.ButtonA },
+		NOTE_UP = { Enum.KeyCode.W, Enum.KeyCode.Up, Enum.KeyCode.DPadUp, Enum.KeyCode.ButtonY },
+		NOTE_RIGHT = { Enum.KeyCode.D, Enum.KeyCode.Right, Enum.KeyCode.DPadRight, Enum.KeyCode.ButtonB },
+		UI_UP = { Enum.KeyCode.W, Enum.KeyCode.Up, Enum.KeyCode.DPadUp },
+		UI_DOWN = { Enum.KeyCode.S, Enum.KeyCode.Down, Enum.KeyCode.DPadDown },
+		UI_LEFT = { Enum.KeyCode.A, Enum.KeyCode.Left, Enum.KeyCode.DPadLeft },
+		UI_RIGHT = { Enum.KeyCode.D, Enum.KeyCode.Right, Enum.KeyCode.DPadRight },
+		ACCEPT = {
+			Enum.KeyCode.Z,
+			Enum.KeyCode.Space,
+			Enum.KeyCode.Return,
+			Enum.KeyCode.KeypadEnter,
+			Enum.KeyCode.ButtonA,
+		},
+		BACK = { Enum.KeyCode.X, Enum.KeyCode.Backspace, Enum.KeyCode.ButtonB },
+		PAUSE = { Enum.KeyCode.P, Enum.KeyCode.Return, Enum.KeyCode.ButtonStart },
+		RESET = { Enum.KeyCode.R },
+		CUTSCENE_ADVANCE = { Enum.KeyCode.Z, Enum.KeyCode.Return, Enum.KeyCode.ButtonA },
+		ENTER = { Enum.KeyCode.Return, Enum.KeyCode.KeypadEnter, Enum.KeyCode.ButtonA },
+		-- freeplay's own keys (Funkin's defaults)
+		FREEPLAY_LEFT = { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 },
+		FREEPLAY_RIGHT = { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 },
+		FREEPLAY_FAVORITE = { Enum.KeyCode.F, Enum.KeyCode.ButtonY },
+		FREEPLAY_JUMP_TO_TOP = { Enum.KeyCode.Home },
+		FREEPLAY_JUMP_TO_BOTTOM = { Enum.KeyCode.End },
+	}
+end
+
+local BINDINGS: { [string]: { Enum.KeyCode } } = defaults()
+
+local STICK_THRESHOLD = 0.5
+
+local justPressed: { [string]: boolean } = {}
+local held: { [string]: boolean } = {}
+local stickState = { UI_UP = false, UI_DOWN = false, UI_LEFT = false, UI_RIGHT = false }
+local initialized = false
+
+local function press(action: string)
+	if not held[action] then
+		justPressed[action] = true
+	end
+	held[action] = true
+end
+
+local function release(action: string)
+	held[action] = false
+end
+
+-- Note key presses and releases, one per key, with the time they happened, like
+-- PreciseInputManager: gameplay reads them with Controls.takeNoteEvents().
+export type NoteEvent = { action: string, key: Enum.KeyCode, down: boolean, time: number }
+local NOTE_ACTIONS = { NOTE_LEFT = true, NOTE_DOWN = true, NOTE_UP = true, NOTE_RIGHT = true }
+local noteEvents: { NoteEvent } = {}
+local noteKeysDown: { [Enum.KeyCode]: boolean } = {}
+
+local function noteEvent(action: string, key: Enum.KeyCode, down: boolean)
+	if not NOTE_ACTIONS[action] then
+		return
+	end
+	-- a key only counts once while held (no key repeat)
+	local id = key
+	if down and noteKeysDown[id] then
+		return
+	end
+	if not down and not noteKeysDown[id] then
+		return
+	end
+	noteKeysDown[id] = if down then true else nil
+	table.insert(noteEvents, { action = action, key = key, down = down, time = os.clock() })
+end
+
+local function isGamepadKey(key: Enum.KeyCode): boolean
+	local name = key.Name
+	return string.sub(name, 1, 6) == "Button"
+		or string.sub(name, 1, 4) == "DPad"
+		or string.sub(name, 1, 10) == "Thumbstick"
+end
+Controls.isGamepadKey = isGamepadKey
+
+-- One binding for every key: a key can belong to more than one action (Enter is
+-- both ACCEPT and ENTER), and two bindings on the same key would steal it from each other.
+local keyActions: { [Enum.KeyCode]: { string } } = {}
+
+local function rebind()
+	table.clear(keyActions)
+	local allKeys: { Enum.KeyCode } = {}
+	for action, keys in BINDINGS do
+		for _, key in keys do
+			if not keyActions[key] then
+				keyActions[key] = {}
+				table.insert(allKeys, key)
+			end
+			table.insert(keyActions[key], action)
+		end
+	end
+	ContextActionService:UnbindAction("Funkin_Keys")
+	ContextActionService:BindActionAtPriority("Funkin_Keys", function(_, state, input)
+		local actions = keyActions[input.KeyCode]
+		if actions then
+			for _, action in actions do
+				if state == Enum.UserInputState.Begin then
+					press(action)
+					noteEvent(action, input.KeyCode, true)
+				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+					release(action)
+					noteEvent(action, input.KeyCode, false)
+				end
+			end
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.ContextActionPriority.High.Value, table.unpack(allKeys))
+	-- a key that was taken away mid-press shouldn't stay held
+	for action in held do
+		held[action] = false
+	end
+end
+
+-- any keyboard key, for the rebinding prompt and "press any key" screens
+local keysJustPressed: { Enum.KeyCode } = {}
+local keysJustReleased: { Enum.KeyCode } = {}
+
+function Controls.init()
+	if initialized then
+		return
+	end
+	initialized = true
+	rebind()
+
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Keyboard then
+			table.insert(keysJustPressed, input.KeyCode)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Keyboard then
+			table.insert(keysJustReleased, input.KeyCode)
+		end
+	end)
+
+	-- finger lifted (not sunk, so buttons on screen still get their taps)
+	if UserInputService.InputEnded then
+		UserInputService.InputEnded:Connect(function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				justPressed.TAP = true
+			end
+		end)
+	end
+
+	-- left stick as four digital directions
+	ContextActionService:BindActionAtPriority("Funkin_Stick", function(_, _, input)
+		local p = input.Position
+		local now = {
+			UI_UP = p.Y > STICK_THRESHOLD,
+			UI_DOWN = p.Y < -STICK_THRESHOLD,
+			UI_LEFT = p.X < -STICK_THRESHOLD,
+			UI_RIGHT = p.X > STICK_THRESHOLD,
+		}
+		for action, isDown in now do
+			if isDown and not stickState[action] then
+				justPressed[action] = true
+			end
+			stickState[action] = isDown
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.Thumbstick1)
+end
+
+-- true only on the frame the button went down
+function Controls.justPressed(action: string): boolean
+	return justPressed[action] == true
+end
+
+-- held down right now
+function Controls.pressed(action: string): boolean
+	return held[action] == true or (stickState :: any)[action] == true
+end
+
+-- For tests: acts as if the action's button was pressed and let go.
+function Controls.simulate(action: string)
+	press(action)
+	release(action)
+end
+
+-- For tests: acts as if a keyboard key was pressed and let go this frame.
+function Controls.simulateKey(key: Enum.KeyCode)
+	table.insert(keysJustPressed, key)
+	table.insert(keysJustReleased, key)
+	local actions = keyActions[key]
+	if actions then
+		for _, action in actions do
+			press(action)
+			release(action)
+		end
+	end
+end
+
+-- Every note key pressed or let go since the last call, oldest first.
+function Controls.takeNoteEvents(): { NoteEvent }
+	local list = noteEvents
+	noteEvents = {}
+	return list
+end
+
+-- Forget note keys that are held (when gameplay starts or the game pauses).
+function Controls.clearNoteEvents()
+	table.clear(noteEvents)
+end
+
+-- For tests: a note key going down or up, as if the player did it now.
+function Controls.simulateNote(action: string, down: boolean, key: Enum.KeyCode?)
+	local k = key or (BINDINGS[action] and BINDINGS[action][1]) or Enum.KeyCode.Unknown
+	if down then
+		press(action)
+	else
+		release(action)
+	end
+	noteEvent(action, k, down)
+end
+
+-- FlxG.keys.firstJustPressed() / firstJustReleased(): the first keyboard key this frame, or nil
+function Controls.firstJustPressedKey(): Enum.KeyCode?
+	return keysJustPressed[1]
+end
+
+function Controls.firstJustReleasedKey(): Enum.KeyCode?
+	return keysJustReleased[1]
+end
+
+-- FlxG.keys.justPressed.ANY
+function Controls.anyKeyJustPressed(): boolean
+	return #keysJustPressed > 0
+end
+
+-- Controls.getInputsFor(control, Keys): the keyboard keys of an action, in order
+function Controls.getKeysFor(action: string): { Enum.KeyCode }
+	local list = {}
+	for _, key in BINDINGS[action] or {} do
+		if not isGamepadKey(key) and not table.find(list, key) then
+			table.insert(list, key)
+		end
+	end
+	return list
+end
+
+-- Controls.replaceKey: swaps toRemove for toAdd in place (nil toAdd unbinds,
+-- nil toRemove adds), like the original so the key keeps its column.
+function Controls.replaceBinding(action: string, toAdd: Enum.KeyCode?, toRemove: Enum.KeyCode?)
+	if toAdd == toRemove then
+		return
+	end
+	local list = BINDINGS[action]
+	if not list then
+		list = {}
+		BINDINGS[action] = list
+	end
+	local hasReplaced = false
+	local i = 1
+	while i <= #list do
+		local key = list[i]
+		if toRemove ~= nil and key == toRemove then
+			if toAdd == nil then
+				table.remove(list, i)
+				i -= 1
+			else
+				list[i] = toAdd
+			end
+			hasReplaced = true
+		elseif toAdd ~= nil and key == toAdd then
+			if hasReplaced then
+				table.remove(list, i)
+				i -= 1
+			else
+				hasReplaced = true
+			end
+		end
+		i += 1
+	end
+	if not hasReplaced and toAdd ~= nil then
+		table.insert(list, toAdd)
+	end
+	if initialized then
+		rebind()
+	end
+end
+
+-- PlayerSettings.reset: back to the default keys
+function Controls.resetBindings()
+	BINDINGS = defaults()
+	if initialized then
+		rebind()
+	end
+end
+
+-- call once at the very end of each frame
+function Controls.endFrame()
+	table.clear(justPressed)
+	table.clear(keysJustPressed)
+	table.clear(keysJustReleased)
+	-- note keys nobody read this frame (a menu, not gameplay) are dropped
+	table.clear(noteEvents)
+end
+
+return Controls

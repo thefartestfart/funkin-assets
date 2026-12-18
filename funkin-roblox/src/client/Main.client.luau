@@ -1,0 +1,55 @@
+--!strict
+-- Starts the game's menus on the player's screen.
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+
+local Funkin = ReplicatedStorage:WaitForChild("Funkin")
+local Engine = Funkin:WaitForChild("Engine")
+local Canvas = require(Engine:WaitForChild("Canvas"))
+local Controls = require(Engine:WaitForChild("Controls"))
+local StateManager = require(Engine:WaitForChild("StateManager"))
+local Config = require(Funkin:WaitForChild("Config"))
+local Title = require(Funkin:WaitForChild("States"):WaitForChild("Title"))
+
+local player = Players.LocalPlayer
+
+-- Stop the character from walking around while in the menus.
+task.spawn(function()
+	local ok, playerModule = pcall(function()
+		return require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: any) :: any
+	end)
+	if ok and playerModule then
+		playerModule:GetControls():Disable()
+	end
+end)
+pcall(function()
+	GuiService.TouchControlsEnabled = false
+end)
+
+if Config.HIDE_ROBLOX_UI then
+	-- SetCoreGuiEnabled can fail if called too early, so retry for a few seconds
+	task.spawn(function()
+		for _ = 1, 20 do
+			if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.All, false) then
+				break
+			end
+			task.wait(0.25)
+		end
+	end)
+end
+
+local _, screen = Canvas.create()
+Controls.init()
+
+local manager = StateManager.new(screen)
+-- First screen: the title screen, with no wipe (Funkin's InitState skips it too).
+manager:switch(Title, nil, { skipTransOut = true, skipTransIn = true })
+
+RunService.RenderStepped:Connect(function(dt: number)
+	-- flixel caps a frame's step at 0.1 s
+	manager:update(math.min(dt, 0.1))
+end)

@@ -1,0 +1,1252 @@
+--!strict
+-- Play: the song itself (funkin.play.PlayState).
+--
+-- args (from Freeplay or the story menu):
+--   { isStoryMode, songId?, playlist = { song ids }, campaignId, campaignTitle?, difficulty, variation,
+--     campaignScore?, campaignTallies?, deaths? }
+--
+-- Pieces: Stage (props and character stand-ins), two Strumlines, Hud (health bar, icons,
+-- score, rating popups, countdown pictures), Pause, SongAudio and ChartLoader.
+
+local States = script.Parent
+local Funkin = States.Parent
+local Engine = Funkin.Engine
+local Audio = require(Engine.Audio)
+local Camera = require(Engine.Camera)
+local Canvas = require(Engine.Canvas)
+local Clock = require(Engine.Clock)
+local Conductor = require(Engine.Conductor)
+local Controls = require(Engine.Controls)
+local Preferences = require(Engine.Preferences)
+local Save = require(Engine.Save)
+local ScreenFx = require(Engine.ScreenFx)
+
+local ChartLoader = require(script.ChartLoader)
+local Hud = require(script.Hud)
+local Pause = require(script.Pause)
+local SongAudio = require(script.SongAudio)
+local Stage = require(script.Stage)
+local Strumline = require(script.Strumline)
+
+local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
+
+-- Constants
+local HEALTH_MAX, HEALTH_MIN, HEALTH_STARTING = 2, 0, 1
+local HEALTH_SICK_BONUS = 1.5 / 100 * HEALTH_MAX
+local HEALTH_GOOD_BONUS = 0.75 / 100 * HEALTH_MAX
+local HEALTH_BAD_BONUS = 0
+local HEALTH_MEH_BONUS = -1 / 100 * HEALTH_MAX
+local HEALTH_MISS_PENALTY = -4 / 100 * HEALTH_MAX
+local HEALTH_GHOST_MISS_PENALTY = -4 / 100 * HEALTH_MAX
+local HEALTH_HOLD_BONUS_PER_SECOND = 6 / 100 * HEALTH_MAX
+local SCORE_GHOST_MISS_PENALTY = -10
+local SCORE_HOLD_BONUS_PER_SECOND = 250
+local SCORE_HOLD_DROP_PENALTY_PER_SECOND = -125
+local HOLD_DROP_PENALTY_THRESHOLD_MS = 160
+local STRUMLINE_X_OFFSET, STRUMLINE_Y_OFFSET = 48, 24
+local DEFAULT_BOP_INTENSITY = 1.015
+local DEFAULT_ZOOM_RATE = 4
+local MAX_RELATIVE_CAM_ZOOM = 1.35
+-- PlayAnimationSongEvent's targets
+local PLAY_ANIMATION_TARGETS: { [string]: string } = {
+	boy = "boy",
+	boy = "boy",
+	player = "boy",
+	dad = "dad",
+	opponent = "dad",
+	girl = "girl",
+	girl = "girl",
+}
+local CAMERA_FOLLOW_RATE = 0.04
+local COUNTDOWN_VOLUME = 0.6
+local CONDUCTOR_DRIFT_THRESHOLD = 65
+local MUSIC_EASE_RATIO = 42
+
+-- Scoring (PBOT1)
+local function scoreNote(msTiming: number): number
+	local t = math.abs(msTiming)
+	if t > 160 then
+		return -100
+	elseif t < 5 then
+		return 500
+	end
+	local factor = 1 - 1 / (1 + math.exp(-0.08 * (t - 54.99)))
+	return math.floor(500 * factor + 9)
+end
+
+local function judgeNote(msTiming: number): string
+	local t = math.abs(msTiming)
+	if t <= 45 then
+		return "sick"
+	elseif t <= 90 then
+		return "good"
+	elseif t <= 135 then
+		return "bad"
+	elseif t <= 160 then
+		return "meh"
+	end
+	return "miss"
+end
+
+local NOTE_ACTIONS = { "NOTE_LEFT", "NOTE_DOWN", "NOTE_UP", "NOTE_RIGHT" }
+local DIRECTION_OF: { [string]: number } = { NOTE_LEFT = 0, NOTE_DOWN = 1, NOTE_UP = 2, NOTE_RIGHT = 3 }
+
+local function newTallies()
+	return {
+		sick = 0,
+		good = 0,
+		bad = 0,
+		meh = 0,
+		missed = 0,
+		combo = 0,
+		maxCombo = 0,
+		totalNotesHit = 0,
+		totalNotes = 0,
+	}
+end
+
+local function easeByName(name: string?): ((number) -> number)?
+	if not name or name == "" then
+		return nil
+	end
+	return (Clock.Ease :: any)[name]
+end
+
+-- SongEvent: the ease's name and its direction ("quad" + "InOut"). A name that already ends in
+-- In, Out or InOut (as older charts write it), or linear, takes no direction.
+local function songEventEase(ease: string, easeDir: string?): ((number) -> number)?
+	local lower = string.lower(ease)
+	if ease == "linear" or string.match(lower, "in$") or string.match(lower, "out$") then
+		return easeByName(ease)
+	end
+	return easeByName(ease .. (easeDir or "In"))
+end
+
+local Play = {}
+Play.__index = Play
+
+function Play.new(manager, args: any?)
+	local self = setmetatable({}, Play) :: any
+	local a = args or {}
+	self.manager = manager
+	self.args = a
+	self.isStoryMode = a.isStoryMode == true
+	self.playlist = a.playlist or { a.songId }
+	self.songId = a.songId or self.playlist[1]
+	self.difficulty = a.difficulty or "normal"
+	self.variation = a.variation or "default"
+	self.campaignId = a.campaignId
+	self.campaignScore = a.campaignScore or 0
+	self.campaignTallies = a.campaignTallies or newTallies()
+	self.deathCounter = a.deaths or 0
+	self.isPracticeMode = a.practice == true
+	self.clock = Clock.new()
+	self.camGame = Camera.new()
+	self.camHUD = Camera.new()
+	self.leaving = false
+	return self
+end
+
+------------------------------------------------------------------------
+-- setup
+------------------------------------------------------------------------
+
+function Play:create(layer: Frame)
+	self.layer = layer
+	Audio.stopMusic()
+	Controls.clearNoteEvents()
+
+	local bg = Instance.new("Frame")
+	bg.Name = "Black"
+	bg.BackgroundColor3 = Color3.new(0, 0, 0)
+	bg.BorderSizePixel = 0
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.ZIndex = 0
+	bg.Parent = layer
+
+	local function sub(name: string, z: number): Frame
+		local f = Instance.new("Frame")
+		f.Name = name
+		f.BackgroundTransparency = 1
+		f.Size = UDim2.fromScale(1, 1)
+		f.ZIndex = z
+		f.Parent = layer
+		return f
+	end
+	self.gameLayer = sub("Game", 1)
+	self.hudLayer = sub("HUD", 2)
+	self.overlayLayer = sub("Overlay", 3)
+	self.fx = ScreenFx.new(layer, 10)
+
+	local meta = ChartLoader.metadata(self.songId, self.variation)
+	local chart = ChartLoader.load(self.songId, self.variation, self.difficulty)
+	if not chart then
+		warn("[Funkin] No chart for " .. tostring(self.songId) .. " " .. self.variation .. " " .. self.difficulty)
+		chart = { scrollSpeed = 1, notes = {}, events = {}, format = "vslice" }
+	end
+	-- a Psych or Codename chart brings its own characters, stage and tempo
+	meta = meta or chart.meta
+	self.meta = meta
+	self.chart = chart
+	local playData = (meta and meta.playData) or {}
+	local chars = playData.characters or {}
+	self.characters = {
+		boy = chars.player or "boy",
+		dad = chars.opponent or "dad",
+		-- no girl in the chart means none on stage (tutorial: she is the opponent)
+		girl = chars.girl or "",
+	}
+	self.songName = (meta and meta.songName) or self.songId
+	self.difficulties = playData.difficulties or { self.difficulty }
+
+	-- the stage and characters (camGame)
+	self.stage = Stage.new(self.gameLayer, playData.stage or "mainStage", self.characters)
+	self.stageZoom = self.stage.cameraZoom
+	self.currentCameraZoom = self.stageZoom
+	self.cameraBopMultiplier = 1
+	self.cameraBopIntensity = DEFAULT_BOP_INTENSITY
+	self.hudCameraZoomIntensity = 0.015 * 2
+	self.cameraZoomRate = DEFAULT_ZOOM_RATE
+	self.camGame.zoom = self.stageZoom
+	self.camHUD.zoom = 1
+
+	-- strumlines (camHUD)
+	local playerNotes = ChartLoader.notesFor(chart, 0)
+	local opponentNotes = ChartLoader.notesFor(chart, 1)
+	self.totalPlayerNotes = #playerNotes
+	local speed = chart.scrollSpeed
+	self.playerStrumline = Strumline.new(self.hudLayer, true, speed, playerNotes)
+	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes)
+	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
+	self.playerStrumline:setPosition(GAME_W / 2 + STRUMLINE_X_OFFSET, strumY)
+	self.opponentStrumline:setPosition(STRUMLINE_X_OFFSET, strumY)
+
+	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad)
+
+	-- the song's length when there's no audio yet: the last note plus two seconds
+	local lastMs = 0
+	for _, n in chart.notes do
+		lastMs = math.max(lastMs, n.time + n.length)
+	end
+	self.songAudio = SongAudio.new(self.songId, self.variation, meta, lastMs + 2000)
+
+	self:startCountdownFresh()
+	self.fx:fade(Color3.new(0, 0, 0), 0.3, true)
+	self:render()
+end
+
+-- (re)start: everything back to the beginning of the song, then the countdown
+function Play:startCountdownFresh()
+	self.health = HEALTH_STARTING
+	self.songScore = 0
+	self.tallies = newTallies()
+	self.tallies.totalNotes = self.totalPlayerNotes
+	self.isPlayerDying = false
+	self.songEnded = false
+	self.eventIndex = 1
+	self.playerStrumline:clean()
+	self.opponentStrumline:clean()
+	self.hud:clearPopups()
+	self.hud:setScore(0)
+	self.songAudio:pause()
+	self.songAudio.started = false
+	self.songAudio.finished = false
+	self.songAudio:setTime(0)
+	self.songAudio:setPlayerVolume(1)
+	self.songAudio:setOpponentVolume(1)
+
+	local conductor = Conductor.instance
+	conductor:forceBpm(nil)
+	conductor:mapTimeChanges(ChartLoader.timeChanges(if self.chart.timeChanges then self.chart else self.meta))
+	-- a ScrollSpeed event may have changed the speed on the last try
+	self:cancelScrollTweens()
+	self.playerStrumline:setScrollSpeed(self.chart.scrollSpeed)
+	self.opponentStrumline:setScrollSpeed(self.chart.scrollSpeed)
+	conductor.instrumentalOffset = 0
+	-- Countdown.performCountdown: start five beats before the song
+	self.startTimestamp = 0
+	conductor:update(self.startTimestamp - conductor:beatLengthMs() * 5, false)
+	self.startingSong = true
+	self.countdownStep = -1
+
+	-- camera: start on girl (or the middle), snapped
+	local girl = self.stage:getCharacter("girl") or self.stage:getCharacter("dad")
+	if girl then
+		local x, y = girl:focusPoint()
+		self.camGame:follow(x, y, CAMERA_FOLLOW_RATE)
+	else
+		self.camGame:follow(GAME_W / 2, GAME_H / 2, CAMERA_FOLLOW_RATE)
+	end
+	self.camGame:snapToTarget()
+	self.currentCameraZoom = self.stageZoom
+	self.cameraBopMultiplier = 1
+	self.camHUD.zoom = 1
+
+	self.playerStrumline:fadeInArrows(self.clock)
+	self.opponentStrumline:fadeInArrows(self.clock)
+	Controls.clearNoteEvents()
+end
+
+------------------------------------------------------------------------
+-- countdown
+------------------------------------------------------------------------
+
+local COUNTDOWN_STEPS = {
+	{ sound = "introTHREE" },
+	{ sound = "introTWO", sprite = "ready" },
+	{ sound = "introONE", sprite = "set" },
+	{ sound = "introGO", sprite = "go" },
+}
+
+function Play:updateCountdown()
+	local conductor = Conductor.instance
+	local beatLen = conductor:beatLengthMs()
+	local step = math.floor((conductor.songPosition - (self.startTimestamp - beatLen * 5)) / beatLen + 1e-6)
+	while self.countdownStep < step and self.countdownStep < 4 do
+		self.countdownStep += 1
+		local info = COUNTDOWN_STEPS[self.countdownStep + 1]
+		if info then
+			Audio.playOnce(info.sound, COUNTDOWN_VOLUME)
+			if info.sprite then
+				self.hud:countdownSprite(info.sprite, beatLen)
+			end
+		end
+	end
+	if conductor.songPosition >= self.startTimestamp + conductor:combinedOffset() then
+		self:startSong()
+	end
+end
+
+function Play:startSong()
+	self.startingSong = false
+	self.songAudio:play(self.startTimestamp)
+end
+
+------------------------------------------------------------------------
+-- events (FocusCamera, ZoomCamera, SetCameraBop; others wait for characters)
+------------------------------------------------------------------------
+
+function Play:tweenCameraTo(x: number, y: number, duration: number, ease: ((number) -> number)?)
+	local cam = self.camGame
+	if self.cameraTween then
+		self.cameraTween:cancel()
+		self.cameraTween = nil
+	end
+	if duration <= 0 then
+		cam:follow(x, y, CAMERA_FOLLOW_RATE)
+		cam:snapToTarget()
+		return
+	end
+	local sx = cam.scrollX + (GAME_W - 1) / 2
+	local sy = cam.scrollY + (GAME_H - 1) / 2 - 0.25
+	cam.followLerp = 1
+	self.cameraTween = self.clock:tween(duration, 0, 1, ease, function(v)
+		cam.followX = sx + (x - sx) * v
+		cam.followY = sy + (y - sy) * v
+	end, function()
+		cam:follow(x, y, CAMERA_FOLLOW_RATE)
+		self.cameraTween = nil
+	end)
+end
+
+function Play:handleEvent(e: any)
+	local kind = e.kind
+	local v = e.value
+	local conductor = Conductor.instance
+	if kind == "FocusCamera" then
+		local char, ox, oy, duration, ease, easeDir = 0, 0, 0, 4, "CLASSIC", "In"
+		if type(v) == "number" then
+			char = v
+		elseif type(v) == "table" then
+			char = tonumber(v.char) or 0
+			ox, oy = tonumber(v.x) or 0, tonumber(v.y) or 0
+			duration = tonumber(v.duration) or 4
+			ease = v.ease or "CLASSIC"
+			easeDir = v.easeDir or "In"
+		end
+		local slot = if char == 0 then "boy" elseif char == 1 then "dad" elseif char == 2 then "girl" else nil
+		local x, y = ox, oy
+		if slot then
+			local c = self.stage:getCharacter(slot)
+			if not c then
+				return
+			end
+			local fx, fy = c:focusPoint()
+			x += fx
+			y += fy
+		end
+		if ease == "CLASSIC" then
+			if self.cameraTween then
+				self.cameraTween:cancel()
+				self.cameraTween = nil
+			end
+			self.camGame:follow(x, y, CAMERA_FOLLOW_RATE)
+		elseif ease == "INSTANT" then
+			self:tweenCameraTo(x, y, 0)
+		else
+			self:tweenCameraTo(x, y, conductor:stepLengthMs() * duration / 1000, songEventEase(ease, easeDir))
+		end
+	elseif kind == "ZoomCamera" then
+		local zoom, duration, mode, ease, easeDir = 1, 4, "direct", "linear", "In"
+		if type(v) == "number" then
+			zoom = v
+		elseif type(v) == "table" then
+			zoom = tonumber(v.zoom) or 1
+			duration = tonumber(v.duration) or 4
+			mode = v.mode or "direct"
+			ease = v.ease or "linear"
+			easeDir = v.easeDir or "In"
+		end
+		local target = if mode == "stage" then zoom * self.stageZoom else zoom
+		if self.zoomTween then
+			self.zoomTween:cancel()
+			self.zoomTween = nil
+		end
+		if ease == "INSTANT" then
+			self.currentCameraZoom = target
+		else
+			self.zoomTween = self.clock:tween(
+				conductor:stepLengthMs() * duration / 1000,
+				self.currentCameraZoom,
+				target,
+				songEventEase(ease, easeDir),
+				function(z)
+					self.currentCameraZoom = z
+				end
+			)
+		end
+	elseif kind == "SetCameraBop" then
+		local rate, intensity = DEFAULT_ZOOM_RATE, 1
+		if type(v) == "table" then
+			rate = tonumber(v.rate) or DEFAULT_ZOOM_RATE
+			intensity = tonumber(v.intensity) or 1
+		end
+		self.cameraBopIntensity = (DEFAULT_BOP_INTENSITY - 1) * intensity + 1
+		self.hudCameraZoomIntensity = (DEFAULT_BOP_INTENSITY - 1) * intensity * 2
+		self.cameraZoomRate = rate
+	elseif kind == "PlayAnimation" then
+		-- PlayAnimationSongEvent: target is a character slot (or "boy"/"dad"/"girl")
+		if type(v) ~= "table" or v.anim == nil then
+			return
+		end
+		local target = string.lower(tostring(v.target or "boy"))
+		local slot = PLAY_ANIMATION_TARGETS[target]
+		local c = if slot then self.stage:getCharacter(slot) else nil
+		if c then
+			local force = v.force == true
+			c:playAnimation(tostring(v.anim), force, force)
+		end
+	elseif kind == "ScrollSpeed" then
+		-- ScrollSpeedEvent: scroll is a multiplier of the chart's speed unless absolute
+		if type(v) ~= "table" then
+			return
+		end
+		local scroll = tonumber(v.scroll) or 1
+		local target = if v.absolute == true then scroll else scroll * self.chart.scrollSpeed
+		local which = string.lower(tostring(v.strumline or "both"))
+		local lines = {}
+		if which == "both" or which == "player" then
+			table.insert(lines, self.playerStrumline)
+		end
+		if which == "both" or which == "opponent" then
+			table.insert(lines, self.opponentStrumline)
+		end
+		local ease = tostring(v.ease or "linear")
+		local seconds = tonumber(v.durationSeconds)
+		if seconds == nil then
+			seconds = conductor:stepLengthMs() * (tonumber(v.duration) or 4) / 1000
+		end
+		for _, line in lines do
+			local old = self.scrollTweens[line]
+			if old then
+				old:cancel()
+				self.scrollTweens[line] = nil
+			end
+			if ease == "INSTANT" or seconds <= 0 then
+				line:setScrollSpeed(target)
+			else
+				self.scrollTweens[line] = self.clock:tween(
+					seconds,
+					line.scrollSpeed,
+					target,
+					songEventEase(ease, v.easeDir),
+					function(s)
+						line:setScrollSpeed(s)
+					end,
+					function()
+						self.scrollTweens[line] = nil
+					end
+				)
+			end
+		end
+	elseif kind == "AddCameraZoom" then
+		-- Psych and Codename "Add Camera Zoom": one extra bop of the cameras
+		if type(v) ~= "table" or not Preferences.zoomCamera then
+			return
+		end
+		local gameAdd = tonumber(v.game) or 0.015
+		local hudAdd = tonumber(v.hud) or 0.03
+		if self.camHUD.zoom < MAX_RELATIVE_CAM_ZOOM then
+			self.cameraBopMultiplier += gameAdd / math.max(self.currentCameraZoom, 0.01)
+			self.camHUD.zoom += hudAdd
+		end
+	end
+end
+
+function Play:cancelScrollTweens()
+	for line, t in self.scrollTweens or {} do
+		t:cancel()
+		self.scrollTweens[line] = nil
+	end
+	self.scrollTweens = {}
+end
+
+function Play:processSongEvents(songPos: number)
+	local events = self.chart.events
+	while self.eventIndex <= #events and events[self.eventIndex].time <= songPos do
+		self:handleEvent(events[self.eventIndex])
+		self.eventIndex += 1
+	end
+end
+
+------------------------------------------------------------------------
+-- scoring
+------------------------------------------------------------------------
+
+function Play:applyScore(score: number, rating: string, healthChange: number, isComboBreak: boolean)
+	local t = self.tallies
+	if rating == "sick" or rating == "good" or rating == "bad" or rating == "meh" then
+		t[rating] += 1
+	elseif rating == "miss" then
+		t.missed += 1
+	end
+	self.health += healthChange
+	if isComboBreak then
+		if t.combo >= 10 then
+			self.hud:displayCombo(0, Conductor.instance:beatLengthMs())
+		end
+		t.combo = 0
+	else
+		t.combo += 1
+		if t.combo > t.maxCombo then
+			t.maxCombo = t.combo
+		end
+	end
+	self.songScore += score
+end
+
+function Play:popUpScore(rating: string)
+	if rating == "miss" then
+		return
+	end
+	local beatLen = Conductor.instance:beatLengthMs()
+	self.hud:displayRating(rating, beatLen)
+	if self.tallies.combo >= 10 then
+		self.hud:displayCombo(self.tallies.combo, beatLen)
+	end
+	self.songAudio:setPlayerVolume(1)
+end
+
+function Play:goodNoteHit(n: any, eventTime: number)
+	local conductor = Conductor.instance
+	local latencyMs = (os.clock() - eventTime) * 1000
+	local noteDiff = math.floor(conductor.songPosition - n.strumTime - latencyMs)
+	local score = scoreNote(noteDiff)
+	local rating = judgeNote(noteDiff)
+	local healthChange, isComboBreak = 0, false
+	if rating == "sick" then
+		healthChange = HEALTH_SICK_BONUS
+	elseif rating == "good" then
+		healthChange = HEALTH_GOOD_BONUS
+	elseif rating == "bad" then
+		healthChange, isComboBreak = HEALTH_BAD_BONUS, true
+	elseif rating == "meh" then
+		healthChange, isComboBreak = HEALTH_MEH_BONUS, true
+	end
+	local line = self.playerStrumline
+	line:hitNote(n, not isComboBreak, conductor.songPosition)
+	if rating == "sick" then
+		line:playNoteSplash(n.direction)
+	end
+	if n.holdNoteSprite then
+		line:playNoteHoldCover(n.holdNoteSprite)
+	end
+	self.songAudio:setPlayerVolume(1)
+	local boy = self.stage:getCharacter("boy")
+	if boy then
+		boy:playSingAnimation(n.direction, false)
+	end
+	if n.scoreable then
+		self.tallies.totalNotesHit += 1
+		self:applyScore(score, rating, healthChange, isComboBreak)
+		self:popUpScore(rating)
+	end
+	-- girl cheers at combo milestones and is let down when a big combo breaks
+	if rating == "sick" or rating == "good" then
+		self:playComboAnimation(self.tallies.combo)
+	else
+		self:playComboDropAnimation(self.tallies.combo)
+	end
+	self.lastRating = rating
+end
+
+-- BaseCharacter.playComboAnimation (girl only)
+function Play:playComboAnimation(comboCount: number)
+	local girl = self.stage:getCharacter("girl")
+	local anim = "combo" .. comboCount
+	if girl and girl:hasAnimation(anim) then
+		girl:playAnimation(anim, true, true)
+	end
+end
+
+-- BaseCharacter.playComboDropAnimation: the biggest dropN the combo reached
+function Play:playComboDropAnimation(comboCount: number)
+	local girl = self.stage:getCharacter("girl")
+	if not girl or not girl.animations then
+		return
+	end
+	local best = nil
+	for name in girl.animations do
+		local n = tonumber(string.match(name, "^drop(%d+)$"))
+		if n and comboCount >= n and (best == nil or n > best) then
+			best = n
+		end
+	end
+	if best then
+		girl:playAnimation("drop" .. best, true, true)
+	end
+end
+
+function Play:onNoteMiss(n: any)
+	local comboBefore = self.tallies.combo
+	self:applyScore(-100, "miss", HEALTH_MISS_PENALTY, true)
+	self:playComboDropAnimation(comboBefore)
+	self.songAudio:setPlayerVolume(0)
+	Audio.playOnce("missnote" .. math.random(1, 3), 0.5 + math.random() * 0.1)
+	local boy = self.stage:getCharacter("boy")
+	if boy then
+		boy:playSingAnimation(n.direction, true)
+	end
+end
+
+function Play:ghostNoteMiss(direction: number)
+	self.health += HEALTH_GHOST_MISS_PENALTY
+	self.songScore += SCORE_GHOST_MISS_PENALTY
+	self.songAudio:setPlayerVolume(0)
+	Audio.playOnce("missnote" .. math.random(1, 3), 0.1 + math.random() * 0.1)
+	local boy = self.stage:getCharacter("boy")
+	if boy then
+		boy:playSingAnimation(direction, true)
+	end
+end
+
+------------------------------------------------------------------------
+-- input and notes
+------------------------------------------------------------------------
+
+-- PlayState.processInputQueue
+function Play:processInputQueue()
+	local events = Controls.takeNoteEvents()
+	if #events == 0 then
+		return
+	end
+	local line = self.playerStrumline
+	local byDirection = { {}, {}, {}, {} }
+	local inRange = line:getNotesMayHit()
+	table.sort(inRange, function(a, b)
+		return a.strumTime < b.strumTime
+	end)
+	for _, n in inRange do
+		table.insert(byDirection[n.direction + 1], n)
+	end
+	for _, ev in events do
+		local dir = DIRECTION_OF[ev.action]
+		if dir == nil then
+			continue
+		end
+		if ev.down then
+			line:pressKey(dir, ev.key)
+			local list = byDirection[dir + 1]
+			if #list == 0 then
+				self:ghostNoteMiss(dir)
+				line:playPress(dir)
+			else
+				local target
+				for _, n in list do
+					if not n.lowPriority then
+						target = n
+						break
+					end
+				end
+				target = target or list[1]
+				self:goodNoteHit(target, ev.time)
+				table.remove(list, table.find(list, target) :: number)
+				line:playConfirm(dir)
+			end
+		else
+			line:playStatic(dir)
+			line:releaseKey(dir, ev.key)
+		end
+	end
+end
+
+-- PlayState.processNotes
+function Play:processNotes(dt: number)
+	local songPos = Conductor.instance.songPosition
+	local opp = self.opponentStrumline
+	for _, n in table.clone(opp.notes) do
+		if not n.alive then
+			continue
+		end
+		local botplayHit = Strumline.processWindow(n, false, songPos)
+		if botplayHit then
+			opp:hitNote(n, true, songPos)
+			if n.holdNoteSprite then
+				opp:playNoteHoldCover(n.holdNoteSprite)
+			end
+			self.songAudio:setOpponentVolume(1)
+			local dad = self.stage:getCharacter("dad")
+			if dad then
+				dad:playSingAnimation(n.direction, false)
+			end
+		end
+	end
+	for _, h in opp.holdNotes do
+		if h.alive and h.missedNote and not h.handledMiss then
+			h.handledMiss = true
+		end
+	end
+
+	local line = self.playerStrumline
+	for _, n in table.clone(line.notes) do
+		if not n.alive then
+			continue
+		end
+		local _, cont = Strumline.processWindow(n, true, songPos)
+		if cont and n.hasMissed and not n.handledMiss then
+			self:onNoteMiss(n)
+			n.handledMiss = true
+		end
+	end
+	for _, h in line.holdNotes do
+		if not h.alive then
+			continue
+		end
+		if h.hitNote and not h.missedNote and h.sustainLength > 0 then
+			if h.scoreable then
+				self.health += HEALTH_HOLD_BONUS_PER_SECOND * dt
+				self.songScore += SCORE_HOLD_BONUS_PER_SECOND * dt
+			end
+			-- a stand-in keeps singing while the note is held (real characters check the keys)
+			local boy = self.stage:getCharacter("boy")
+			if boy and boy.singTimer then
+				boy.singTimer = math.max(boy.singTimer, 0.1)
+			end
+		end
+		if h.missedNote and not h.handledMiss then
+			h.handledMiss = true
+			if h.scoreable and h.sustainLength > HOLD_DROP_PENALTY_THRESHOLD_MS then
+				local remainingSec = h.sustainLength / 1000
+				local comboBefore = self.tallies.combo
+				self:applyScore(SCORE_HOLD_DROP_PENALTY_PER_SECOND * remainingSec, "", 0, true)
+				local boy = self.stage:getCharacter("boy")
+				if boy then
+					boy:playSingAnimation(h.direction, true)
+				end
+				self:playComboDropAnimation(comboBefore)
+				self.songAudio:setPlayerVolume(0)
+				Audio.playOnce("missnote" .. math.random(1, 3), 0.5 + math.random() * 0.1)
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------------
+-- pause, death, end of song
+------------------------------------------------------------------------
+
+function Play:openPause()
+	if self.pause or self.isPlayerDying or self.leaving then
+		return
+	end
+	self.songAudio:pause()
+	self.playerStrumline:releaseAllKeys()
+	for d = 0, 3 do
+		self.playerStrumline:playStatic(d)
+	end
+	self.pause = Pause.new(self.overlayLayer, self.clock, {
+		songName = self.songName,
+		artist = self.meta and self.meta.artist,
+		charter = self.meta and self.meta.charter,
+		difficulty = self.difficulty,
+		difficulties = self.difficulties,
+		deaths = self.deathCounter,
+		practice = self.isPracticeMode,
+	})
+end
+
+function Play:closePause()
+	if not self.pause then
+		return
+	end
+	self.pause:destroy()
+	self.pause = nil
+	Controls.clearNoteEvents()
+	if not self.startingSong then
+		self.songAudio:resume()
+		Conductor.instance:update(self.songAudio:getTime() + Conductor.instance:combinedOffset(), false)
+	end
+end
+
+function Play:restartSong()
+	self:closePause()
+	self:closeGameOver()
+	self:startCountdownFresh()
+end
+
+function Play:switchTo(stateName: string, args: any?)
+	if self.leaving then
+		return
+	end
+	self.leaving = true
+	self.songAudio:pause()
+	local m = States:FindFirstChild(stateName)
+	self.manager:switch(require(m :: ModuleScript) :: any, args)
+end
+
+function Play:exitToMenu()
+	self:closePause()
+	if self.isStoryMode then
+		self:switchTo("StoryMenu", nil)
+	else
+		self:switchTo("MainMenu", { openFreeplay = true })
+	end
+end
+
+function Play:changeDifficulty(difficulty: string)
+	if self.leaving then
+		return
+	end
+	local args = table.clone(self.args)
+	args.difficulty = difficulty
+	args.deaths = self.deathCounter
+	args.practice = self.isPracticeMode
+	if difficulty ~= self.difficulty then
+		args.campaignScore = 0
+		args.campaignTallies = nil
+	end
+	self.leaving = true
+	self.songAudio:pause()
+	self.manager:switch(Play, args, { skipTransOut = true, skipTransIn = true })
+end
+
+-- PlayState.endSong: save the score, then the next song, or the results screen
+function Play:endSong()
+	if self.songEnded then
+		return
+	end
+	self.songEnded = true
+	local score = math.floor(self.songScore)
+	local t = self.tallies
+	if not self.isStoryMode then
+		-- Save.isSongHighScore is checked before the new score is saved
+		local prev = Save.getSongScore(self.songId, self.difficulty, self.variation)
+		local isNewHighscore = false
+		if not self.isPracticeMode then
+			isNewHighscore = prev == nil or score > prev.score
+			Save.setSongScore(self.songId, self.difficulty, self.variation, { score = score, tallies = table.clone(t) })
+		end
+		local artist = self.meta and self.meta.artist
+		self:zoomIntoResultsScreen({
+			storyMode = false,
+			songId = self.songId,
+			difficulty = self.difficulty,
+			variation = self.variation,
+			characterId = self.characters.boy,
+			title = if artist and artist ~= "" then self.songName .. " by " .. artist else self.songName,
+			score = score,
+			tallies = table.clone(t),
+			isNewHighscore = isNewHighscore,
+			isPracticeMode = self.isPracticeMode,
+		})
+		return
+	end
+	if not self.isPracticeMode then
+		Save.setSongScore(self.songId, self.difficulty, self.variation, { score = score, tallies = table.clone(t) })
+	end
+	self.campaignScore += score
+	local ct = self.campaignTallies
+	for k, v in t do
+		if k == "maxCombo" then
+			ct.maxCombo = math.max(ct.maxCombo or 0, v)
+		elseif k ~= "combo" then
+			ct[k] = (ct[k] or 0) + v
+		end
+	end
+	local index = table.find(self.playlist, self.songId) or #self.playlist
+	if index < #self.playlist then
+		local args = table.clone(self.args)
+		args.songId = self.playlist[index + 1]
+		args.campaignScore = self.campaignScore
+		args.campaignTallies = ct
+		args.deaths = self.deathCounter
+		args.practice = self.isPracticeMode
+		self.leaving = true
+		self.manager:switch(Play, args, { skipTransOut = true, skipTransIn = true })
+	else
+		local isNewHighscore = false
+		if not self.isPracticeMode and self.campaignId then
+			local prev = Save.getLevelScore(self.campaignId, self.difficulty)
+			isNewHighscore = prev == nil or self.campaignScore > prev.score
+			Save.setLevelScore(self.campaignId, self.difficulty, { score = self.campaignScore, tallies = ct })
+		end
+		self:zoomIntoResultsScreen({
+			storyMode = true,
+			songId = self.songId,
+			difficulty = self.difficulty,
+			variation = self.variation,
+			characterId = self.characters.boy,
+			title = self.args.campaignTitle or self.songName,
+			score = self.campaignScore,
+			tallies = table.clone(ct),
+			isNewHighscore = isNewHighscore,
+			isPracticeMode = self.isPracticeMode,
+		})
+	end
+end
+
+-- zoomIntoResultsScreen: the screen fades to black over 0.6 s, then the results screen opens
+-- (the camera pan onto Girl is left out; it is hidden by the fade)
+function Play:zoomIntoResultsScreen(resultsArgs: any)
+	self.songAudio:pause()
+	self.fx:fade(Color3.new(0, 0, 0), 0.6, false, function()
+		if self.leaving then
+			return
+		end
+		self.leaving = true
+		-- switch on the next frame, so the fade finishes its own update before Play is destroyed
+		self.clock:timer(0, 1, function()
+			local m = States:FindFirstChild("Results")
+			self.manager:switch(
+				require(m :: ModuleScript) :: any,
+				resultsArgs,
+				{ skipTransOut = true, skipTransIn = true }
+			)
+		end)
+	end)
+end
+
+-- GameOverSubState: everything goes black except the player's character, who plays its death
+-- animations. A stand-in box (no pictures uploaded yet) gets the "BLUE BALLED" card instead.
+local GAME_OVER_ZOOM_RATE = 0.5 -- seconds, CAMERA_ZOOM_DURATION in the original
+
+function Play:openGameOver()
+	self.isPlayerDying = true
+	self.deathCounter += 1
+	self.songAudio:pause()
+	self.playerStrumline:releaseAllKeys()
+	local boy = self.stage:getCharacter("boy")
+	local real = boy ~= nil and boy.placeOnStage ~= nil and boy:hasAnimation("firstDeath")
+
+	local root = Instance.new("Frame")
+	root.Name = "GameOver"
+	root.BackgroundColor3 = Color3.new(0, 0, 0)
+	root.BorderSizePixel = 0
+	root.Size = UDim2.fromScale(1, 1)
+	root.ZIndex = 6000
+	local g = { root = root, confirmed = false, canInput = false, boy = if real then boy else nil }
+	self.gameOver = g
+
+	if real then
+		-- the black goes behind the character, on the game layer
+		root.ZIndex = -100000
+		root.Parent = self.gameLayer
+		self.stage:setDeathMode(true)
+		self.hudLayer.Visible = false
+		boy.canPlayOtherAnims = true
+		boy.isDead = true
+		boy:resetCharacter()
+		-- camera on the character, without the usual camera offsets, plus the death ones
+		local fx, fy = boy:focusPoint()
+		local data = boy.data
+		local camOff = data.cameraOffsets or { 0, 0 }
+		local stageCam = boy.stageCameraOffsets or { 0, 0 }
+		local death = data.death or {}
+		local deathOff = death.cameraOffsets or { 0, 0 }
+		if self.cameraTween then
+			self.cameraTween:cancel()
+			self.cameraTween = nil
+		end
+		self.camGame:follow(
+			fx - camOff[1] - stageCam[1] + deathOff[1],
+			fy - camOff[2] - stageCam[2] + deathOff[2],
+			CAMERA_FOLLOW_RATE / 2
+		)
+		self.camGame.zoom = self.stageZoom
+		g.targetZoom = self.stageZoom * (death.cameraZoom or 1)
+		if boy:hasAnimation("fakeoutDeath") and math.random() < 1 / 4096 then
+			boy:playAnimation("fakeoutDeath", true)
+		else
+			boy:playAnimation("firstDeath", true)
+			Audio.playOnce("fnf_loss_sfx")
+		end
+	else
+		root.Parent = self.overlayLayer
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 0.2)
+		label.Position = UDim2.fromScale(0, 0.4)
+		label.Font = Enum.Font.FredokaOne
+		label.TextScaled = true
+		label.TextColor3 = Color3.fromRGB(49, 176, 209)
+		label.Text = "BLUE BALLED"
+		label.ZIndex = 6001
+		label.Parent = root
+		g.label = label
+		Audio.playOnce("fnf_loss_sfx")
+		g.musicTimer = self.clock:wait(2.4, function()
+			if self.gameOver == g and not g.confirmed then
+				self:startDeathMusic()
+			end
+		end)
+	end
+	-- input waits a second, so a mashed key doesn't skip the game over
+	self.clock:wait(1, function()
+		g.canInput = true
+	end)
+end
+
+function Play:startDeathMusic()
+	local g = self.gameOver
+	if g and not g.music then
+		g.music = Audio.loadLoop("gameOver", 1)
+		g.music:play(true)
+	end
+end
+
+function Play:closeGameOver()
+	local g = self.gameOver
+	if not g then
+		return
+	end
+	if g.musicTimer then
+		g.musicTimer:cancel()
+	end
+	if g.music then
+		g.music:destroy()
+	end
+	g.root:Destroy()
+	if g.boy then
+		g.boy.isDead = false
+		g.boy:resetCharacter()
+		self.stage:setDeathMode(false)
+		self.hudLayer.Visible = true
+	end
+	self.gameOver = nil
+	self.isPlayerDying = false
+end
+
+function Play:updateGameOver(dt: number)
+	local g = self.gameOver
+	local boy = g.boy
+	if boy then
+		self.stage:update(dt, 125, false, false)
+		self.camGame.zoom += (g.targetZoom - self.camGame.zoom) * (1 - math.exp(-dt / GAME_OVER_ZOOM_RATE * 3))
+		self.camGame:update(dt)
+		-- after the first death animation, the loop and the music
+		if
+			not g.confirmed
+			and string.sub(boy:getCurrentAnimation(), 1, 10) == "firstDeath"
+			and boy:isAnimationFinished()
+		then
+			self:startDeathMusic()
+			boy:playAnimation("deathLoop")
+		end
+	end
+	if g.confirmed or not g.canInput then
+		return
+	end
+	if Controls.justPressed("ACCEPT") then
+		g.confirmed = true
+		if g.music then
+			g.music:destroy()
+			g.music = nil
+		end
+		Audio.playOnce("gameOverEnd")
+		if boy then
+			boy:playAnimation("deathConfirm", true)
+		elseif g.label then
+			g.label.TextColor3 = Color3.new(1, 1, 1)
+		end
+		local delay = if boy and boy.data.death then boy.data.death.preTransitionDelay or 0 else 0
+		self.clock:wait(0.7 + delay, function()
+			self.fx:fade(Color3.new(0, 0, 0), 2, false, function()
+				self:restartSong()
+				self.fx:fade(Color3.new(0, 0, 0), 0.3, true)
+			end)
+		end)
+	elseif Controls.justPressed("BACK") then
+		g.confirmed = true
+		self:closeGameOver()
+		self.isPlayerDying = true
+		self.deathCounter = 0
+		self:exitToMenu()
+	end
+end
+
+------------------------------------------------------------------------
+-- frame
+------------------------------------------------------------------------
+
+function Play:update(dt: number)
+	self.clock:update(dt)
+	if self.destroyed then
+		return
+	end
+	self.fx:update(dt)
+	if self.destroyed then
+		return
+	end
+	if self.leaving then
+		self:render()
+		return
+	end
+
+	if self.gameOver then
+		Controls.clearNoteEvents()
+		self:updateGameOver(dt)
+		self:render()
+		return
+	end
+
+	if self.pause then
+		Controls.clearNoteEvents()
+		local choice, value = self.pause:update(dt)
+		if choice == "resume" then
+			self:closePause()
+		elseif choice == "restart" then
+			self:restartSong()
+		elseif choice == "practice" then
+			-- PauseSubState.enablePracticeMode: stays paused, the menu loses that entry
+			self.isPracticeMode = true
+			self.pause.info.practice = true
+			self.pause:setMode("standard")
+		elseif choice == "difficulty" then
+			self:changeDifficulty(value)
+		elseif choice == "exit" then
+			self:exitToMenu()
+		end
+		self:render()
+		return
+	end
+
+	local conductor = Conductor.instance
+	local stepHit, beatHit
+	if self.startingSong then
+		stepHit, beatHit = conductor:update(conductor.songPosition + dt * 1000, false)
+		self:updateCountdown()
+	else
+		self.songAudio:update(dt)
+		local target = self.songAudio:getTime() + conductor:combinedOffset()
+		local diff = math.abs(target - conductor.songPosition)
+		if self.songAudio.playing and diff <= CONDUCTOR_DRIFT_THRESHOLD then
+			local ratio = 1 - math.exp(-MUSIC_EASE_RATIO * dt)
+			stepHit, beatHit =
+				conductor:update(conductor.songPosition + (target - conductor.songPosition) * ratio, false)
+		else
+			stepHit, beatHit = conductor:update(target, false)
+		end
+	end
+	local songPos = conductor.songPosition
+
+	if Controls.justPressed("PAUSE") then
+		self:openPause()
+		self:render()
+		return
+	end
+	if Controls.justPressed("RESET") and not self.isPracticeMode then
+		self.health = HEALTH_MIN
+	end
+
+	self:processSongEvents(songPos)
+
+	-- camera zoom and bop
+	local decay = 0.95 ^ (dt * 60)
+	self.cameraBopMultiplier = 1 + (self.cameraBopMultiplier - 1) * decay
+	self.camGame.zoom = self.currentCameraZoom * self.cameraBopMultiplier
+	self.camHUD.zoom = 1 + (self.camHUD.zoom - 1) * decay
+
+	if stepHit then
+		local step = conductor.currentStep
+		self.hud:stepHit(step, conductor:stepLengthMs())
+		self.stage:stepHit(step)
+		if
+			Preferences.zoomCamera
+			and self.camHUD.zoom < MAX_RELATIVE_CAM_ZOOM
+			and self.cameraZoomRate > 0
+			and step % (self.cameraZoomRate * 4) == 0
+		then
+			self.cameraBopMultiplier = self.cameraBopIntensity
+			self.camHUD.zoom += self.hudCameraZoomIntensity
+		end
+	end
+	if beatHit then
+		self.stage:beatHit(conductor.currentBeat)
+	end
+
+	-- notes and input
+	self.playerStrumline:update(dt, songPos)
+	self.opponentStrumline:update(dt, songPos)
+	self:processInputQueue()
+	self:processNotes(dt)
+
+	-- health
+	self.health = math.clamp(self.health, HEALTH_MIN, HEALTH_MAX)
+	if self.health <= HEALTH_MIN and not self.isPracticeMode and not self.isPlayerDying then
+		self:openGameOver()
+	end
+
+	self.hud:setScore(math.floor(self.songScore))
+	self.hud:update(dt, self.health)
+	local holding, pressed = false, false
+	for _, action in NOTE_ACTIONS do
+		holding = holding or Controls.pressed(action)
+		pressed = pressed or Controls.justPressed(action)
+	end
+	self.stage:update(dt, conductor:stepLengthMs(), holding, pressed)
+	self.camGame:update(dt)
+
+	if not self.startingSong and self.songAudio.finished then
+		self:endSong()
+	end
+	self:render()
+end
+
+function Play:render()
+	self.stage:render(self.camGame)
+	self.opponentStrumline:render(self.camHUD)
+	self.playerStrumline:render(self.camHUD)
+	self.hud:render(self.camHUD)
+	if self.pause then
+		self.pause:render()
+	end
+end
+
+function Play:destroy()
+	self.destroyed = true
+	if self.pause then
+		self.pause:destroy()
+		self.pause = nil
+	end
+	self:closeGameOver()
+	self.clock:clear()
+	self.songAudio:destroy()
+	self.playerStrumline:destroy()
+	self.opponentStrumline:destroy()
+	self.hud:destroy()
+	self.stage:destroy()
+	self.fx:destroy()
+	Controls.clearNoteEvents()
+end
+
+return Play

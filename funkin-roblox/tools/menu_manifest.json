@@ -1,0 +1,43 @@
+{
+  "atlases": [
+    "images/mainmenu/storymode",
+    "images/mainmenu/freeplay",
+    "images/mainmenu/merch",
+    "images/mainmenu/options",
+    "images/mainmenu/credits",
+    "images/logoBumpin",
+    "images/gfDanceTitle",
+    "images/fonts/bold"
+  ],
+  "images": [
+    "images/menuBG",
+    "images/menuBGMagenta",
+    "images/newgrounds_logo",
+    "images/newgrounds_logo_classic"
+  ],
+  "grids": {
+    "images/newgrounds_logo_animated": [
+      600,
+      0
+    ]
+  },
+  "animate": [
+    "images/title-screen-text"
+  ],
+  "sounds": {
+    "scrollMenu": "sounds/scrollMenu",
+    "confirmMenu": "sounds/confirmMenu",
+    "cancelMenu": "sounds/cancelMenu",
+    "freakyMenu": "music/freakyMenu/freakyMenu",
+    "girlfriendsRingtone": "music/girlfriendsRingtone/girlfriendsRingtone"
+  },
+  "texts": [
+    "data/introText"
+  ],
+  "story": true,
+  "freeplay": true,
+  "options": true,
+  "gameplay": true,
+  "characters": true,
+  "results": true
+}

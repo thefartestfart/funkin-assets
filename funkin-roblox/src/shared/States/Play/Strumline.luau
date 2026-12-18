@@ -1,0 +1,905 @@
+--!strict
+-- Strumline: one side's four receptors and the notes coming at them
+-- (funkin.play.notes.Strumline, StrumlineNote, NoteSprite, SustainTrail,
+-- NoteSplash and NoteHoldCover, with the "funkin" note style).
+--
+-- PlayState decides what a hit or a miss is worth; the strumline spawns, moves,
+-- clips and draws the notes, and plays the receptor animations.
+
+local Funkin = script.Parent.Parent.Parent
+local Engine = Funkin.Engine
+local Assets = require(Engine.Assets)
+local Canvas = require(Engine.Canvas)
+local Clock = require(Engine.Clock)
+local Preferences = require(Engine.Preferences)
+local Sprite = require(Engine.Sprite)
+
+local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
+
+local Strumline = {}
+Strumline.__index = Strumline
+
+-- Strumline / Constants values
+local NOTE_SPACING = 112
+local STRUMLINE_SIZE = 104
+local INITIAL_OFFSET = -0.275 * STRUMLINE_SIZE
+local NUDGE = 2
+local PIXELS_PER_MS = 0.45
+local HIT_WINDOW_MS = 160
+local CONFIRM_HOLD_TIME = 0.15
+local BACKGROUND_PAD = 16
+local NOTE_SCALE = 0.7 -- the funkin note style's scale for notes, receptors and holds
+
+Strumline.NOTE_SPACING = NOTE_SPACING
+Strumline.STRUMLINE_SIZE = STRUMLINE_SIZE
+Strumline.INITIAL_OFFSET = INITIAL_OFFSET
+Strumline.PIXELS_PER_MS = PIXELS_PER_MS
+Strumline.HIT_WINDOW_MS = HIT_WINDOW_MS
+
+local DIR_NAMES = { "Left", "Down", "Up", "Right" } -- NoteDirection.nameUpper (title case)
+local COLORS = { "Purple", "Blue", "Green", "Red" } -- NoteDirection.colorName
+local SPLASH_PREFIXES = {
+	{ "note impact 1 purple0", "note impact 2 purple0" },
+	{ "note impact 1  blue0", "note impact 2 blue0" },
+	{ "note impact 1 green0", "note impact 2 green0" },
+	{ "note impact 1 red0", "note impact 2 red0" },
+}
+local SPLASH_ALPHA = 0.8
+local SPLASH_OFFSETS = { 25, -5 }
+local SPLASH_FPS, SPLASH_FPS_VARIANCE = 24, 2
+
+-- hold trail picture: 8 columns (body + end cap for each colour)
+local HOLD_END_OFFSET = 0.5
+local HOLD_BOTTOM_CLIP = 0.9
+
+local Z_BACKGROUND, Z_STRUMS, Z_HOLDS, Z_NOTES, Z_COVERS, Z_SPLASHES = 0, 10, 20, 30, 40, 50
+
+------------------------------------------------------------------------
+-- Hold trail (SustainTrail): a body and an end cap, drawn from the trail picture
+------------------------------------------------------------------------
+
+local Trail = {}
+Trail.__index = Trail
+
+local function newTrail(parent: Instance, zBase: number)
+	local self = setmetatable({}, Trail) :: any
+	local data = Assets.getAtlas("NOTE_hold_assets")
+	self.data = data
+	local frame = Instance.new("Frame")
+	frame.Name = "Hold"
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.ClipsDescendants = false
+	frame.Parent = parent
+	self.gui = frame
+	local function piece(name: string): GuiObject
+		if data then
+			local img = Instance.new("ImageLabel")
+			img.Name = name
+			img.BackgroundTransparency = 1
+			img.BorderSizePixel = 0
+			img.Parent = frame
+			return img
+		end
+		local box = Instance.new("Frame")
+		box.Name = name
+		box.BorderSizePixel = 0
+		box.Parent = frame
+		return box
+	end
+	self.body = piece("Body")
+	self.cap = piece("Cap")
+	self.zBase = zBase
+	self.alive = false
+	return self
+end
+
+-- (re)use for one note
+function Trail:setup(note: any, direction: number, scrollSpeed: number)
+	self.alive = true
+	self.note = note
+	self.direction = direction
+	self.strumTime = note.time
+	self.fullSustainLength = note.length
+	self.sustainLength = note.length
+	self.scrollSpeed = scrollSpeed
+	self.hitNote = false
+	self.missedNote = false
+	self.handledMiss = false
+	self.visible = true
+	self.alpha = 1
+	self.cover = nil
+	self.width = 52 * NOTE_SCALE -- graphic.width / 8 * zoom
+	self.x = 0
+	self.y = -9999
+end
+
+function Trail:height(): number
+	return self.sustainLength * PIXELS_PER_MS * self.scrollSpeed
+end
+
+function Trail:kill()
+	self.alive = false
+	self.visible = false
+	self.gui.Visible = false
+end
+
+local HOLD_COLORS = {
+	Color3.fromRGB(194, 75, 153),
+	Color3.fromRGB(0, 255, 255),
+	Color3.fromRGB(18, 250, 5),
+	Color3.fromRGB(249, 57, 63),
+}
+
+-- SustainTrail.updateClipping + draw. Body: column dir*2, stretched; cap: column dir*2+1.
+function Trail:render(camera: any, downscroll: boolean)
+	local gui = self.gui
+	gui.Visible = self.alive and self.visible and self.alpha > 0
+	if not gui.Visible then
+		return
+	end
+	local zoom = NOTE_SCALE
+	local graphicH = 87 -- the trail picture's height
+	local H = self:height()
+	if H <= 0.1 then
+		gui.Visible = false
+		return
+	end
+	local bottomHeight = graphicH * zoom * HOLD_END_OFFSET
+	local partHeight = H - bottomHeight
+	local capExtra = graphicH * (HOLD_BOTTOM_CLIP - HOLD_END_OFFSET) * zoom
+	local w = self.width
+
+	-- top and bottom of each piece inside the trail (y down from the trail's y)
+	local bodyTop, bodyBottom, capTop, capBottom
+	if downscroll then
+		-- flipY: drawn upside down, the cap at the top
+		bodyTop = bottomHeight
+		bodyBottom = H
+		capTop = -capExtra
+		capBottom = if partHeight > 0 then bottomHeight else H
+		if partHeight <= 0 then
+			bodyBottom = bodyTop
+		end
+	else
+		bodyTop = 0
+		bodyBottom = if partHeight > 0 then partHeight else 0
+		capTop = bodyBottom
+		capBottom = H + capExtra
+	end
+	local capUvTop = if partHeight > 0 then 0 else (bottomHeight - H) / zoom / graphicH
+
+	-- strumlines are on the HUD camera (no scroll), so only the zoom applies
+	local left = self.x
+	local top = self.y
+	gui.ZIndex = self.zBase
+	Sprite.place(
+		gui,
+		camera,
+		left,
+		top + math.min(bodyTop, capTop),
+		w,
+		math.max(bodyBottom, capBottom) - math.min(bodyTop, capTop)
+	)
+	local boxTop = math.min(bodyTop, capTop)
+	local boxH = math.max(bodyBottom, capBottom) - boxTop
+
+	local body, cap = self.body, self.cap
+	body.ZIndex = self.zBase
+	cap.ZIndex = self.zBase
+	body.Visible = bodyBottom - bodyTop > 0.01
+	body.Position = UDim2.fromScale(0, (bodyTop - boxTop) / boxH)
+	body.Size = UDim2.fromScale(1, (bodyBottom - bodyTop) / boxH)
+	cap.Position = UDim2.fromScale(0, (capTop - boxTop) / boxH)
+	cap.Size = UDim2.fromScale(1, (capBottom - capTop) / boxH)
+
+	local dir = self.direction
+	local data = self.data
+	if data then
+		local bodyFrame = data.frames[dir * 2 + 1]
+		local capFrame = data.frames[dir * 2 + 2]
+		local pageId = Assets.imageId(data.pages[bodyFrame.page].key) or ""
+		local b = body :: ImageLabel
+		local c = cap :: ImageLabel
+		b.Image = pageId
+		c.Image = Assets.imageId(data.pages[capFrame.page].key) or ""
+		-- body: the whole column (Funkin tiles it; it's a flat bar, so stretching looks the same)
+		if downscroll then
+			b.ImageRectOffset = Vector2.new(bodyFrame.x, bodyFrame.y + bodyFrame.h)
+			b.ImageRectSize = Vector2.new(bodyFrame.w, -bodyFrame.h)
+		else
+			b.ImageRectOffset = Vector2.new(bodyFrame.x, bodyFrame.y)
+			b.ImageRectSize = Vector2.new(bodyFrame.w, bodyFrame.h)
+		end
+		local v0 = math.clamp(capUvTop, 0, HOLD_BOTTOM_CLIP)
+		local y0 = capFrame.y + capFrame.h * v0
+		local hh = capFrame.h * (HOLD_BOTTOM_CLIP - v0)
+		if downscroll then
+			c.ImageRectOffset = Vector2.new(capFrame.x, y0 + hh)
+			c.ImageRectSize = Vector2.new(capFrame.w, -hh)
+		else
+			c.ImageRectOffset = Vector2.new(capFrame.x, y0)
+			c.ImageRectSize = Vector2.new(capFrame.w, hh)
+		end
+		b.ImageTransparency = 1 - self.alpha
+		c.ImageTransparency = 1 - self.alpha
+	else
+		body.BackgroundColor3 = HOLD_COLORS[dir + 1]
+		cap.BackgroundColor3 = HOLD_COLORS[dir + 1]
+		body.BackgroundTransparency = 1 - self.alpha * 0.8
+		cap.BackgroundTransparency = 1 - self.alpha * 0.8
+	end
+end
+
+function Trail:destroy()
+	self.gui:Destroy()
+end
+
+------------------------------------------------------------------------
+-- Strumline
+------------------------------------------------------------------------
+
+-- noteData: this side's notes ({ time, data = direction 0-3, length, kind }), sorted by time
+-- renderDistanceMs: how far ahead notes are spawned
+local function renderDistanceFor(scrollSpeed: number): number
+	local dist = GAME_H / PIXELS_PER_MS
+	if scrollSpeed < 1 then
+		dist /= math.max(scrollSpeed, 0.05)
+	end
+	return dist
+end
+
+function Strumline.new(parent: Instance, isPlayer: boolean, scrollSpeed: number, noteData: { any })
+	local self = setmetatable({}, Strumline) :: any
+	self.parent = parent
+	self.isPlayer = isPlayer
+	self.scrollSpeed = scrollSpeed
+	self.noteData = noteData
+	self.nextNoteIndex = 1
+	self.downscroll = Preferences.downscroll
+	self.x = 0
+	self.y = 0
+	self.alpha = 1
+	self.songStart = 0
+	self.notes = {} :: { any } -- alive NoteSprites, in spawn order
+	self.holdNotes = {} :: { any }
+	self.splashes = {} :: { any }
+	self.covers = {} :: { any }
+	self.heldKeys = { {}, {}, {}, {} } :: { { [any]: boolean } }
+	self._notePool = {} :: { any }
+	self._trailPool = {} :: { any }
+	self._splashPool = {} :: { any }
+	self._coverPool = {} :: { any }
+	self.showNotesplash = true
+
+	self:setScrollSpeed(scrollSpeed)
+
+	-- black see-through background behind the receptors
+	local bg = Instance.new("Frame")
+	bg.Name = "StrumlineBackground"
+	bg.BackgroundColor3 = Color3.new(0, 0, 0)
+	bg.BorderSizePixel = 0
+	bg.Parent = parent
+	self.background = bg
+
+	-- the four receptors (StrumlineNote)
+	self.strums = {}
+	for i = 1, 4 do
+		local name = DIR_NAMES[i]
+		local s = Sprite.atlas(parent, "noteStrumline", name, Vector2.new(157, 154))
+		s:addByPrefix("static", "static" .. name .. "0", 24, false)
+		s:addByPrefix("press", "press" .. name .. "0", 24, false)
+		s:addByPrefix("confirm", "confirm" .. name .. "0", 24, false)
+		s:addByPrefix("confirm-hold", "confirm" .. name .. "0", 24, true)
+		s.scaleX, s.scaleY = NOTE_SCALE, NOTE_SCALE
+		s:play("static", true)
+		s:updateHitbox()
+		s.scrollX, s.scrollY = 0, 0
+		s.zIndex = Z_STRUMS
+		s.direction = i - 1
+		s.relX = (i - 1) * NOTE_SPACING + INITIAL_OFFSET
+		s.relY = 0
+		s.confirmHoldTimer = -1
+		s.onFinish = function(animName: string)
+			if isPlayer and animName == "confirm" then
+				s.confirmHoldTimer = 0
+			end
+		end
+		self.strums[i] = s
+	end
+	return self
+end
+
+-- The ScrollSpeed song event changes this mid-song; hold trails already on screen follow it
+-- (in V-Slice they read their strumline's speed every frame).
+function Strumline:setScrollSpeed(scrollSpeed: number)
+	self.scrollSpeed = scrollSpeed
+	self.renderDistanceMs = renderDistanceFor(scrollSpeed)
+	for _, t in self.holdNotes do
+		t.scrollSpeed = scrollSpeed
+	end
+end
+
+-- StrumlineNote.playAnimation: centerOffsets() and centerOrigin() for every animation
+local function playStrumAnim(s: any, name: string, force: boolean)
+	s:play(name, force)
+	s.offsetX = (s.frameWidth - s.width) * 0.5
+	s.offsetY = (s.frameHeight - s.height) * 0.5
+	s:centerOrigin()
+end
+
+function Strumline:getStrum(direction: number)
+	return self.strums[direction + 1]
+end
+
+function Strumline:playStatic(direction: number)
+	local s = self.strums[direction + 1]
+	playStrumAnim(s, "static", true)
+end
+
+function Strumline:playPress(direction: number)
+	local s = self.strums[direction + 1]
+	playStrumAnim(s, "press", true)
+end
+
+function Strumline:playConfirm(direction: number)
+	local s = self.strums[direction + 1]
+	playStrumAnim(s, "confirm", true)
+	s.confirmHoldTimer = if self.isPlayer then -1 else 0
+end
+
+function Strumline:holdConfirm(direction: number)
+	local s = self.strums[direction + 1]
+	local cur = s:getCurrentAnimation()
+	if cur == "confirm-hold" then
+		return
+	elseif cur == "confirm" then
+		if s.finished then
+			s.confirmHoldTimer = -1
+			playStrumAnim(s, "confirm-hold", false)
+		end
+	else
+		playStrumAnim(s, "confirm", false)
+	end
+end
+
+function Strumline:isKeyHeld(direction: number): boolean
+	return next(self.heldKeys[direction + 1]) ~= nil
+end
+
+function Strumline:pressKey(direction: number, key: any)
+	self.heldKeys[direction + 1][key] = true
+end
+
+function Strumline:releaseKey(direction: number, key: any)
+	self.heldKeys[direction + 1][key] = nil
+end
+
+function Strumline:releaseAllKeys()
+	for i = 1, 4 do
+		table.clear(self.heldKeys[i])
+	end
+end
+
+-- Position of the whole strumline (the receptors follow; the background stays at the top)
+function Strumline:setPosition(x: number, y: number)
+	self.x, self.y = x, y
+	for _, s in self.strums do
+		s.x = x + s.relX
+		s.y = y + s.relY
+	end
+end
+
+-- Strumline.fadeInArrows (start of a song): each receptor drops in, one after another
+function Strumline:fadeInArrows(clock: any)
+	for i, s in self.strums do
+		s.y -= 10
+		s.alpha = 0
+		clock:tweenProps(s, { y = s.y + 10, alpha = 1 }, 1, Clock.Ease.circOut, nil, 0.5 + 0.2 * (i - 1))
+	end
+end
+
+-- y of a note's time relative to the receptors (GRhythmUtil.getNoteY)
+function Strumline:noteY(strumTime: number, songPos: number): number
+	local y = PIXELS_PER_MS * (strumTime - songPos) * self.scrollSpeed
+	return if self.downscroll then -y else y
+end
+
+------------------------------------------------------------------------
+-- spawning and pools
+------------------------------------------------------------------------
+
+function Strumline:_newNoteSprite()
+	local n = table.remove(self._notePool)
+	if n then
+		return n
+	end
+	local s = Sprite.atlas(self.parent, "notes", "", Vector2.new(157, 154))
+	for i = 1, 4 do
+		s:addByPrefix(DIR_NAMES[i], "note" .. DIR_NAMES[i], 24, true)
+	end
+	s.scaleX, s.scaleY = NOTE_SCALE, NOTE_SCALE
+	s:play("Left", true)
+	s:updateHitbox()
+	s.scrollX, s.scrollY = 0, 0
+	s.zIndex = Z_NOTES
+	-- stand-in arrows before upload: a coloured box
+	if not s.data then
+		local box = s.gui :: TextLabel
+		box.Text = ""
+		box.BackgroundTransparency = 0
+	end
+	return s
+end
+
+function Strumline:buildNote(note: any)
+	local s = self:_newNoteSprite()
+	local dir = note.data
+	s:play(DIR_NAMES[dir + 1], true)
+	if not s.data then
+		(s.gui :: TextLabel).BackgroundColor3 = HOLD_COLORS[dir + 1]
+	end
+	s.visible = true
+	s.alpha = 1
+	s.alive = true
+	s.noteData = note
+	s.strumTime = note.time
+	s.direction = dir
+	s.hasBeenHit = false
+	s.hasMissed = false
+	s.handledMiss = false
+	s.mayHit = false
+	s.tooEarly = true
+	s.lowPriority = false
+	s.scoreable = true
+	s.holdNoteSprite = nil
+	s.x = self.x + dir * NOTE_SPACING - (s.width - STRUMLINE_SIZE) / 2 - NUDGE
+	s.y = -9999
+	return s
+end
+
+function Strumline:buildHoldNote(note: any)
+	local t = table.remove(self._trailPool) or newTrail(self.parent, Z_HOLDS)
+	t:setup(note, note.data, self.scrollSpeed)
+	t.x = self.x + note.data * NOTE_SPACING + STRUMLINE_SIZE / 2 - t.width / 2
+	t.scoreable = true
+	return t
+end
+
+function Strumline:killNote(n: any)
+	if not n.alive then
+		return
+	end
+	n.alive = false
+	n.visible = false
+	n.gui.Visible = false
+	if n.holdNoteSprite then
+		n.holdNoteSprite.missedNote = true
+		n.holdNoteSprite.visible = false
+	end
+	local i = table.find(self.notes, n)
+	if i then
+		table.remove(self.notes, i)
+	end
+	table.insert(self._notePool, n)
+end
+
+function Strumline:killHold(t: any)
+	t:kill()
+	local i = table.find(self.holdNotes, t)
+	if i then
+		table.remove(self.holdNotes, i)
+	end
+	table.insert(self._trailPool, t)
+end
+
+-- Strumline.hitNote(note, removeNote)
+function Strumline:hitNote(n: any, removeNote: boolean?, songPos: number)
+	self:playConfirm(n.direction)
+	n.hasBeenHit = true
+	if removeNote ~= false then
+		self:killNote(n)
+	else
+		n.alpha = 0.5 -- (and desaturated in the original)
+	end
+	local hold = n.holdNoteSprite
+	if hold then
+		hold.hitNote = true
+		hold.missedNote = false
+		hold.sustainLength = math.min(hold.fullSustainLength, (hold.strumTime + hold.fullSustainLength) - songPos)
+	end
+end
+
+-- notes inside the hit window that haven't been hit
+function Strumline:getNotesMayHit(): { any }
+	local out = {}
+	for _, n in self.notes do
+		if n.alive and not n.hasBeenHit and n.mayHit then
+			table.insert(out, n)
+		end
+	end
+	return out
+end
+
+------------------------------------------------------------------------
+-- splashes and hold covers
+------------------------------------------------------------------------
+
+function Strumline:playNoteSplash(direction: number)
+	if not self.showNotesplash then
+		return
+	end
+	local sp = table.remove(self._splashPool)
+	if not sp then
+		sp = Sprite.atlas(self.parent, "noteSplashes", "", Vector2.new(1, 1))
+		for d = 1, 4 do
+			for v = 1, 2 do
+				sp:addByPrefix("splash" .. DIR_NAMES[d] .. (v - 1), SPLASH_PREFIXES[d][v], SPLASH_FPS, false)
+			end
+		end
+		sp.scrollX, sp.scrollY = 0, 0
+		sp.zIndex = Z_SPLASHES
+		sp.alpha = SPLASH_ALPHA
+		if not sp.data then
+			(sp.gui :: TextLabel).Text = ""
+		end
+	end
+	local variant = math.random(0, 1)
+	local name = "splash" .. DIR_NAMES[direction + 1] .. variant
+	sp:play(name, true)
+	-- vary the speed a little
+	if sp.curAnim then
+		sp.curAnim.fps = SPLASH_FPS + math.random(-SPLASH_FPS_VARIANCE, SPLASH_FPS_VARIANCE)
+	end
+	sp.visible = true
+	sp.alive = true
+	-- width/height are the first frame's (FlxSprite hitbox); offset centres the animation
+	if sp.width == 0 then
+		sp.width, sp.height = sp.frameWidth, sp.frameHeight
+	end
+	sp.offsetX, sp.offsetY = sp.width * 0.3, sp.height * 0.3
+	sp.x = self.x + direction * NOTE_SPACING + INITIAL_OFFSET + SPLASH_OFFSETS[1]
+	sp.y = self.y - INITIAL_OFFSET + SPLASH_OFFSETS[2]
+	sp.onFinish = function()
+		sp.alive = false
+		sp.visible = false
+	end
+	table.insert(self.splashes, sp)
+end
+
+function Strumline:playNoteHoldCover(hold: any)
+	if not self.showNotesplash then
+		return
+	end
+	local dir = hold.direction
+	local color = COLORS[dir + 1]
+	local pool = self._coverPool
+	local cover
+	for i, c in pool do
+		if c.color == color then
+			cover = table.remove(pool, i)
+			break
+		end
+	end
+	if not cover then
+		local s = Sprite.atlas(self.parent, "holdCover" .. color, "", Vector2.new(1, 1))
+		s:addByPrefix("start", "holdCoverStart" .. color, 24, false)
+		s:addByPrefix("hold", "holdCover" .. color .. "0", 24, true)
+		s:addByPrefix("end", "holdCoverEnd" .. color, 24, false)
+		s.scrollX, s.scrollY = 0, 0
+		s.zIndex = Z_COVERS
+		if not s.data then
+			(s.gui :: TextLabel).Text = ""
+		end
+		cover = { sprite = s, color = color }
+	end
+	local s = cover.sprite
+	cover.holdNote = hold
+	cover.alive = true
+	hold.cover = cover
+	s.visible = true
+	s.alpha = 1
+	s:play("start", true)
+	s.onFinish = function(name: string)
+		if name == "start" then
+			s:play("hold", true)
+		elseif name == "end" then
+			self:killCover(cover)
+		end
+	end
+	local w = s.frameWidth
+	s.x = self.x + dir * NOTE_SPACING + STRUMLINE_SIZE / 2 - w / 2 - 12
+	s.y = self.y + INITIAL_OFFSET + STRUMLINE_SIZE / 2 - 96
+	table.insert(self.covers, cover)
+end
+
+function Strumline:killCover(cover: any)
+	if not cover.alive then
+		return
+	end
+	cover.alive = false
+	cover.sprite.visible = false
+	if cover.holdNote and cover.holdNote.cover == cover then
+		cover.holdNote.cover = nil
+	end
+	local i = table.find(self.covers, cover)
+	if i then
+		table.remove(self.covers, i)
+	end
+	table.insert(self._coverPool, cover)
+end
+
+------------------------------------------------------------------------
+-- update
+------------------------------------------------------------------------
+
+-- Strumline.updateNotes plus the receptors' own update
+function Strumline:update(dt: number, songPos: number)
+	-- receptors
+	for _, s in self.strums do
+		s:update(dt)
+		if s.confirmHoldTimer >= 0 then
+			s.confirmHoldTimer += dt
+			if s.confirmHoldTimer >= CONFIRM_HOLD_TIME then
+				s.confirmHoldTimer = -1
+				playStrumAnim(s, "static", true)
+			end
+		end
+	end
+
+	-- spawn notes coming into view
+	local hitWindowStart = songPos - HIT_WINDOW_MS
+	local renderWindowStart = songPos + self.renderDistanceMs
+	local data = self.noteData
+	local i = self.nextNoteIndex
+	while i <= #data do
+		local note = data[i]
+		if note.time < self.songStart or note.time < hitWindowStart then
+			self.nextNoteIndex = i + 1
+		elseif note.time > renderWindowStart then
+			break
+		else
+			local n = self:buildNote(note)
+			if note.length > 0 then
+				n.holdNoteSprite = self:buildHoldNote(note)
+				table.insert(self.holdNotes, n.holdNoteSprite)
+			end
+			table.insert(self.notes, n)
+			self.nextNoteIndex = i + 1
+		end
+		i += 1
+	end
+
+	-- move the notes
+	for idx = #self.notes, 1, -1 do
+		local n = self.notes[idx]
+		n:update(dt)
+		n.y = self.y - INITIAL_OFFSET + self:noteY(n.strumTime, songPos)
+		local offscreen = if self.downscroll then n.y > GAME_H else n.y < -n.height
+		-- missed notes, and bad/meh hits left on screen, go once they scroll away
+		if (n.handledMiss or n.hasBeenHit) and offscreen then
+			self:killNote(n)
+		end
+	end
+
+	-- hold notes
+	for idx = #self.holdNotes, 1, -1 do
+		local h = self.holdNotes[idx]
+		if not h.alive then
+			continue
+		end
+		local dir = h.direction
+		if songPos > h.strumTime and h.hitNote and not h.missedNote then
+			if self.isPlayer and not self:isKeyHeld(dir) then
+				-- let go of the hold early
+				self:playStatic(dir)
+				h.missedNote = true
+				h.visible = true
+				h.alpha = 0
+			end
+		end
+
+		local renderWindowEnd = h.strumTime + h.fullSustainLength + HIT_WINDOW_MS + self.renderDistanceMs / 8
+		if h.missedNote and songPos >= renderWindowEnd then
+			self:killHold(h)
+		elseif h.hitNote and h.sustainLength <= 0 then
+			-- finished
+			if self:isKeyHeld(dir) then
+				self:playPress(dir)
+			else
+				self:playStatic(dir)
+			end
+			if h.cover and self.isPlayer then
+				h.cover.sprite:play("end", true)
+			elseif h.cover then
+				self:killCover(h.cover)
+			end
+			self:killHold(h)
+		elseif h.missedNote and h.fullSustainLength > h.sustainLength then
+			-- dropped before the end: stays clipped where it was let go
+			h.visible = true
+			local yOffset = (h.fullSustainLength - h.sustainLength) * PIXELS_PER_MS
+			if self.downscroll then
+				h.y = self.y - INITIAL_OFFSET + self:noteY(h.strumTime, songPos) - h:height() + STRUMLINE_SIZE / 2
+			else
+				h.y = self.y - INITIAL_OFFSET + self:noteY(h.strumTime, songPos) + yOffset + STRUMLINE_SIZE / 2
+			end
+			if h.cover then
+				self:killCover(h.cover)
+			end
+		elseif songPos > h.strumTime and h.hitNote then
+			-- being held: clip it at the receptor
+			self:holdConfirm(dir)
+			h.visible = true
+			h.sustainLength = math.max(0, (h.strumTime + h.fullSustainLength) - songPos)
+			if h.sustainLength <= 10 then
+				h.visible = false
+			end
+			if self.downscroll then
+				h.y = self.y - INITIAL_OFFSET - h:height() + STRUMLINE_SIZE / 2
+			else
+				h.y = self.y - INITIAL_OFFSET + STRUMLINE_SIZE / 2
+			end
+		else
+			h.visible = true
+			if self.downscroll then
+				h.y = self.y - INITIAL_OFFSET + self:noteY(h.strumTime, songPos) - h:height() + STRUMLINE_SIZE / 2
+			else
+				h.y = self.y - INITIAL_OFFSET + self:noteY(h.strumTime, songPos) + STRUMLINE_SIZE / 2
+			end
+		end
+	end
+
+	-- a held key shows the pressed receptor
+	for d = 0, 3 do
+		if self:isKeyHeld(d) and self.strums[d + 1]:getCurrentAnimation() == "static" then
+			self:playPress(d)
+		end
+	end
+
+	for idx = #self.splashes, 1, -1 do
+		local sp = self.splashes[idx]
+		sp:update(dt)
+		if not sp.alive then
+			sp.gui.Visible = false
+			table.remove(self.splashes, idx)
+			table.insert(self._splashPool, sp)
+		end
+	end
+	for idx = #self.covers, 1, -1 do
+		local c = self.covers[idx]
+		if c then
+			c.sprite:update(dt)
+		end
+	end
+end
+
+-- GRhythmUtil.processWindow for one note. Returns (botplayHit, cont).
+function Strumline.processWindow(n: any, isControlled: boolean, songPos: number): (boolean, boolean)
+	if n.hasMissed or n.hasBeenHit then
+		return false, false
+	end
+	local windowStart = n.strumTime - HIT_WINDOW_MS
+	local windowEnd = n.strumTime + HIT_WINDOW_MS
+	if songPos > windowEnd then
+		n.tooEarly = false
+		n.hasMissed = true
+		n.mayHit = false
+		if n.holdNoteSprite then
+			n.holdNoteSprite.missedNote = true
+		end
+		return false, true
+	end
+	if not isControlled and songPos >= n.strumTime then
+		return true, true
+	end
+	if n.holdNoteSprite then
+		n.holdNoteSprite.missedNote = false
+	end
+	if songPos >= windowStart then
+		n.tooEarly = false
+		n.hasMissed = false
+		n.mayHit = true
+		return false, true
+	end
+	n.tooEarly = true
+	n.mayHit = false
+	n.hasMissed = false
+	return false, true
+end
+
+------------------------------------------------------------------------
+-- drawing
+------------------------------------------------------------------------
+
+function Strumline:render(camera: any)
+	-- background: 4 receptors wide plus padding, the full screen tall, pinned to the top
+	local bgAlpha = Preferences.strumlineBackgroundOpacity / 100 * self.alpha
+	local bg = self.background
+	bg.Visible = bgAlpha > 0
+	if bg.Visible then
+		bg.BackgroundTransparency = 1 - bgAlpha
+		bg.ZIndex = Z_BACKGROUND
+		Sprite.place(bg, camera, self.x - BACKGROUND_PAD, 0, 4 * NOTE_SPACING + BACKGROUND_PAD * 2, GAME_H)
+	end
+	for _, s in self.strums do
+		local a = s.alpha
+		s.alpha = a * self.alpha
+		s:render(camera)
+		s.alpha = a
+	end
+	for _, h in self.holdNotes do
+		local a = h.alpha
+		h.alpha = a * self.alpha
+		h:render(camera, self.downscroll)
+		h.alpha = a
+	end
+	for _, n in self.notes do
+		local a = n.alpha
+		n.alpha = a * self.alpha
+		n.visible = n.alive and n.y > -GAME_H and n.y < GAME_H * 2
+		n:render(camera)
+		n.alpha = a
+	end
+	for _, sp in self.splashes do
+		sp:render(camera)
+	end
+	for _, c in self.covers do
+		c.sprite:render(camera)
+	end
+	-- pooled pieces stay hidden
+	for _, n in self._notePool do
+		n.gui.Visible = false
+	end
+	for _, sp in self._splashPool do
+		sp.gui.Visible = false
+	end
+	for _, c in self._coverPool do
+		c.sprite.gui.Visible = false
+	end
+end
+
+-- Clears every note on screen (restarting the song)
+function Strumline:clean()
+	for idx = #self.notes, 1, -1 do
+		self:killNote(self.notes[idx])
+	end
+	for idx = #self.holdNotes, 1, -1 do
+		self:killHold(self.holdNotes[idx])
+	end
+	for idx = #self.covers, 1, -1 do
+		self:killCover(self.covers[idx])
+	end
+	for _, sp in self.splashes do
+		sp.alive = false
+	end
+	self.nextNoteIndex = 1
+	self:releaseAllKeys()
+	for d = 0, 3 do
+		self:playStatic(d)
+	end
+end
+
+function Strumline:destroy()
+	self.background:Destroy()
+	for _, s in self.strums do
+		s:destroy()
+	end
+	for _, list in { self.notes, self._notePool, self.splashes, self._splashPool } do
+		for _, s in list do
+			s:destroy()
+		end
+	end
+	for _, list in { self.holdNotes, self._trailPool } do
+		for _, t in list do
+			t:destroy()
+		end
+	end
+	for _, list in { self.covers, self._coverPool } do
+		for _, c in list do
+			c.sprite:destroy()
+		end
+	end
+end
+
+return Strumline

@@ -1,0 +1,221 @@
+--!strict
+-- Assets: finds the uploaded asset IDs and the generated sprite data.
+--
+-- Paths work like Funkin's Paths class:
+--   Assets.getAtlas("mainmenu/storymode")  ->  data from Funkin.Atlases.mainmenu.storymode
+--   Assets.getImage("menuBG")              ->  data from Funkin.Images.menuBG
+--   Assets.getSound("scrollMenu")          ->  "rbxassetid://..." from AssetIds.Sounds
+--
+-- Anything that hasn't been converted or uploaded yet returns nil, and the
+-- menu draws a simple stand-in instead, so the game still runs while you test.
+
+local Funkin = script.Parent.Parent
+local AssetIds = require(Funkin:WaitForChild("AssetIds")) :: any
+local Names = require(script.Parent:WaitForChild("Names")) :: any
+
+local Assets = {}
+
+local warned: { [string]: boolean } = {}
+local function warnOnce(key: string, message: string)
+	if not warned[key] then
+		warned[key] = true
+		warn("[Funkin] " .. message)
+	end
+end
+
+local function isRealId(id: any): boolean
+	return type(id) == "string" and id ~= "" and id ~= "rbxassetid://0"
+end
+
+-- Walks a folder path like "mainmenu/storymode" under `root` and requires the ModuleScript.
+local function findModule(root: Instance?, path: string): any
+	if not root then
+		return nil
+	end
+	-- a picture can sit in a folder named like another picture's module (characters/pico-holding-nene
+	-- and characters/pico-holding-nene/picoAndNene-DEAD), so a folder and a module can share a name:
+	-- folders are walked through, and the last step takes the module
+	-- every name is looked up clean (Names: erect -> harder, bf -> boy and so on), like the tool wrote it
+	local parts = string.split(Names.clean(path), "/")
+	local node: Instance? = root
+	for i, part in parts do
+		if not node then
+			return nil
+		end
+		local last = i == #parts
+		local found: Instance? = nil
+		for _, child in (node :: Instance):GetChildren() do
+			if child.Name == part then
+				local isModule = child:IsA("ModuleScript")
+				if isModule == last then
+					found = child
+					break
+				end
+				found = found or child
+			end
+		end
+		node = found
+	end
+	if node and node:IsA("ModuleScript") then
+		return require(node) :: any
+	end
+	return nil
+end
+
+function Assets.imageId(key: string): string?
+	local id = AssetIds.Images[Names.clean(key)]
+	if isRealId(id) then
+		return id
+	end
+	return nil
+end
+
+-- Sparrow atlas (PNG + XML converted by tools/build_assets.py)
+function Assets.getAtlas(path: string): any
+	local data = findModule(Funkin:FindFirstChild("Atlases"), path)
+	if not data then
+		warnOnce(
+			"atlas:" .. path,
+			"No sprite data for '" .. path .. "' yet; showing a stand-in. Run tools/build_assets.py."
+		)
+		return nil
+	end
+	for _, page in data.pages do
+		if not Assets.imageId(page.key) then
+			warnOnce(
+				"atlasid:" .. path,
+				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in for '" .. path .. "'."
+			)
+			return nil
+		end
+	end
+	return data
+end
+
+-- Plain image (may be split into several tiles if bigger than 1024 px)
+function Assets.getImage(path: string): any
+	local data = findModule(Funkin:FindFirstChild("Images"), path)
+	if not data then
+		warnOnce(
+			"image:" .. path,
+			"No image data for '" .. path .. "' yet; showing a stand-in. Run tools/build_assets.py."
+		)
+		return nil
+	end
+	for _, tile in data.tiles do
+		if not Assets.imageId(tile.key) then
+			warnOnce(
+				"imageid:" .. path,
+				"'" .. tile.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in."
+			)
+			return nil
+		end
+	end
+	return data
+end
+
+-- Adobe Animate texture atlas (folder with Animation.json + spritemap, converted by the tool)
+function Assets.getAnimate(path: string): any
+	local data = findModule(Funkin:FindFirstChild("Animate"), path)
+	if not data then
+		warnOnce(
+			"animate:" .. path,
+			"No texture atlas data for '" .. path .. "' yet; showing a stand-in. Run tools/build_assets.py."
+		)
+		return nil
+	end
+	for _, page in data.pages do
+		if not Assets.imageId(page.key) then
+			warnOnce(
+				"animateid:" .. path,
+				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in for '" .. path .. "'."
+			)
+			return nil
+		end
+	end
+	return data
+end
+
+-- A text file from the build (e.g. "introText"), or nil
+function Assets.getText(path: string): string?
+	local text = findModule(Funkin:FindFirstChild("Data"), path)
+	if type(text) == "string" then
+		return text
+	end
+	warnOnce("text:" .. path, "No text data for '" .. path .. "' yet. Run tools/build_assets.py.")
+	return nil
+end
+
+-- A music track's tempo info, from <track>-metadata.json (made by the tool), or nil
+function Assets.getMusicMeta(key: string): any
+	local data = findModule(Funkin:FindFirstChild("Data"), "MusicMeta/" .. key)
+	return data
+end
+
+-- True if the tool made sprite data for this path (no warning if not).
+-- kind is "Atlases", "Images" or "Animate".
+function Assets.hasData(kind: string, path: string): boolean
+	return findModule(Funkin:FindFirstChild(kind), path) ~= nil
+end
+
+-- True if the tool made data for this path and every picture it uses has an asset ID
+-- (no warning either way). kind is "Atlases", "Images" or "Animate".
+function Assets.isReady(kind: string, path: string): boolean
+	local data = findModule(Funkin:FindFirstChild(kind), path)
+	if not data then
+		return false
+	end
+	for _, page in data.pages or data.tiles or {} do
+		if not Assets.imageId(page.key) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Story mode level data (data/levels/<id>.json, converted by the tool), or nil
+function Assets.getLevel(id: string): any
+	return findModule(Funkin:FindFirstChild("Data"), "Levels/" .. id)
+end
+
+-- Every level id that has data
+function Assets.listLevelIds(): { string }
+	local ids = {}
+	local data = Funkin:FindFirstChild("Data")
+	local folder = data and data:FindFirstChild("Levels")
+	if folder then
+		for _, child in folder:GetChildren() do
+			if child:IsA("ModuleScript") then
+				table.insert(ids, child.Name)
+			end
+		end
+	end
+	return ids
+end
+
+-- Any converted data module under Data, e.g. Assets.getData("Albums/volume1"), or nil
+function Assets.getData(path: string): any
+	return findModule(Funkin:FindFirstChild("Data"), path)
+end
+
+-- A song's metadata, one table per variation ({ default = ..., harder = ... }), or nil
+function Assets.getSong(id: string): any
+	return findModule(Funkin:FindFirstChild("Data"), "Songs/" .. id)
+end
+
+-- true if the build tool made this sound file (it may still be waiting for its ID)
+function Assets.hasSoundKey(key: string): boolean
+	return AssetIds.Sounds[Names.clean(key)] ~= nil
+end
+
+function Assets.getSound(key: string): string?
+	key = Names.clean(key)
+	local id = AssetIds.Sounds[key]
+	if isRealId(id) then
+		return id
+	end
+	warnOnce("sound:" .. key, "Sound '" .. key .. "' has no asset ID in AssetIds.Sounds yet; it will be silent.")
+	return nil
+end
+
+return Assets

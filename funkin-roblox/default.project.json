@@ -1,0 +1,21 @@
+{
+  "name": "FunkinRoblox",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Funkin": {
+        "$path": "src/shared"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "FunkinClient": {
+          "$path": "src/client"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,619 @@
+#!/usr/bin/env python3
+"""
+Funkin Roblox uploader.
+
+Sends every picture in images/ and every sound in audio/ to Roblox through the
+Open Cloud Assets API, 50 at a time, then writes the Roblox IDs into
+AssetIds.luau so nothing has to be pasted by hand.
+
+Needs only Python 3.9 or newer. No extra packages.
+
+Your API key is read from the ROBLOX_API_KEY environment variable, or typed in
+with hidden input. It is never written to any file or printed.
+
+Run it again at any time: files that already have an ID are skipped, and the
+progress file (upload_progress.json) keeps every ID it has received.
+
+Usage (most people just double-click upload_to_roblox.bat):
+    python upload_to_roblox.py
+    python upload_to_roblox.py --user 123456789
+    python upload_to_roblox.py --group 987654
+    python upload_to_roblox.py --only audio
+    python upload_to_roblox.py --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as futures
+import getpass
+import hashlib
+import json
+import os
+import random
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+DEFAULT_API_BASE = "https://apis.roblox.com/assets/v1"
+BATCH_SIZE = 50
+MAX_FILE_BYTES = 20 * 1024 * 1024  # Roblox's per-upload limit
+MAX_TRIES = 6                      # per request, for rate limits and server errors
+POLL_TIMEOUT = 180                 # seconds to wait for Roblox to finish one asset
+PROGRESS_NAME = "upload_progress.json"
+
+KINDS = {
+    # folder: (assetType, AssetIds.luau section, {extension: content type})
+    "images": ("Image", "Images", {
+        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+        ".bmp": "image/bmp", ".tga": "image/tga",
+    }),
+    "audio": ("Audio", "Sounds", {
+        ".ogg": "audio/ogg", ".mp3": "audio/mpeg",
+        ".wav": "audio/wav", ".flac": "audio/flac",
+    }),
+}
+
+
+class StopRun(Exception):
+    """A problem that makes every other upload pointless (bad key, no permission)."""
+
+
+class Permanent(Exception):
+    """This one file can't be uploaded; retrying won't help."""
+
+
+# --------------------------------------------------------------------------- HTTP
+
+class Client:
+    def __init__(self, api_key: str, api_base: str):
+        self._key = api_key
+        self.base = api_base.rstrip("/")
+        self._pause_until = 0.0
+        self._lock = threading.Lock()
+        self.rate_limited = 0
+
+    def _wait_for_pause(self):
+        while True:
+            with self._lock:
+                wait = self._pause_until - time.time()
+            if wait <= 0:
+                return
+            time.sleep(min(wait, 5))
+
+    def _pause_everyone(self, seconds: float):
+        with self._lock:
+            self._pause_until = max(self._pause_until, time.time() + seconds)
+            self.rate_limited += 1
+
+    def request(self, method: str, url: str, body: bytes | None = None,
+                content_type: str | None = None) -> dict:
+        delay = 2.0
+        last = "no answer"
+        for attempt in range(1, MAX_TRIES + 1):
+            self._wait_for_pause()
+            req = urllib.request.Request(url, data=body, method=method)
+            req.add_header("x-api-key", self._key)
+            req.add_header("User-Agent", "funkin-roblox-uploader/1.0")
+            if content_type:
+                req.add_header("Content-Type", content_type)
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    raw = resp.read()
+                    return json.loads(raw.decode("utf-8") or "{}")
+            except urllib.error.HTTPError as e:
+                text = _read_error(e)
+                if e.code == 429:
+                    retry_after = _retry_after(e.headers.get("Retry-After"))
+                    wait = retry_after if retry_after is not None else delay
+                    self._pause_everyone(wait + random.uniform(0, 1))
+                    delay = min(delay * 2, 60)
+                    last = "Roblox said too many requests (429)"
+                    continue
+                if e.code in (401, 403):
+                    raise StopRun(
+                        f"Roblox refused the API key ({e.code}): {text}\n"
+                        "Check that the key is copied whole, is not expired, and has the "
+                        "Assets API with Read and Write.")
+                if e.code >= 500:
+                    last = f"Roblox server error {e.code}: {text}"
+                    time.sleep(delay + random.uniform(0, 1))
+                    delay = min(delay * 2, 60)
+                    continue
+                raise Permanent(f"{e.code}: {text}")
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+                last = f"network problem: {getattr(e, 'reason', e)}"
+                time.sleep(delay + random.uniform(0, 1))
+                delay = min(delay * 2, 60)
+                continue
+        raise Permanent(f"gave up after {MAX_TRIES} tries ({last})")
+
+
+def _read_error(e: urllib.error.HTTPError) -> str:
+    try:
+        raw = e.read().decode("utf-8", "replace")
+    except Exception:
+        return e.reason or ""
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            for k in ("message", "errorMessage", "error"):
+                if isinstance(data.get(k), str):
+                    return data[k]
+            if isinstance(data.get("errors"), list) and data["errors"]:
+                first = data["errors"][0]
+                if isinstance(first, dict) and "message" in first:
+                    return str(first["message"])
+    except ValueError:
+        pass
+    return raw.strip()[:300]
+
+
+def _retry_after(value):
+    if not value:
+        return None
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        return None
+
+
+def multipart(fields: list[tuple[str, str | None, str | None, bytes]]) -> tuple[bytes, str]:
+    """fields: (name, filename or None, content type or None, data)."""
+    boundary = "----funkin" + uuid.uuid4().hex
+    out = bytearray()
+    for name, filename, ctype, data in fields:
+        out += f"--{boundary}\r\n".encode()
+        disp = f'Content-Disposition: form-data; name="{name}"'
+        if filename is not None:
+            disp += f'; filename="{filename}"'
+        out += (disp + "\r\n").encode()
+        if ctype:
+            out += f"Content-Type: {ctype}\r\n".encode()
+        out += b"\r\n" + data + b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
+    return bytes(out), f"multipart/form-data; boundary={boundary}"
+
+
+# ------------------------------------------------------------------------ uploads
+
+class Job:
+    def __init__(self, folder: str, path: str, name: str, ext: str):
+        self.folder = folder            # "images" or "audio"
+        self.path = path
+        self.name = name                # file name without extension = key in AssetIds
+        self.ext = ext
+        self.key = f"{folder}/{name}{ext}"
+        self.asset_type, self.section, types = KINDS[folder]
+        self.content_type = types[ext]
+        self.sha1 = ""
+
+
+def safe_display_name(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9 _\-.]", "_", name).strip() or "asset"
+    return cleaned[:50]
+
+
+def create_asset(client: Client, job: Job, creator: dict, display_name: str) -> str:
+    with open(job.path, "rb") as f:
+        data = f.read()
+    meta = {
+        "assetType": job.asset_type,
+        "displayName": display_name,
+        "description": "Funkin port asset",
+        "creationContext": {"creator": creator},
+    }
+    body, ctype = multipart([
+        ("request", None, None, json.dumps(meta).encode("utf-8")),
+        ("fileContent", os.path.basename(job.path), job.content_type, data),
+    ])
+    answer = client.request("POST", f"{client.base}/assets", body, ctype)
+    if answer.get("done") and answer.get("response"):
+        return answer.get("path") or ""  # finished at once; caller reads response
+    path = answer.get("path") or answer.get("operationId")
+    if not path:
+        raise Permanent(f"Roblox gave no operation to wait on: {json.dumps(answer)[:200]}")
+    if not path.startswith("operations/"):
+        path = "operations/" + path
+    return path
+
+
+def poll(client: Client, op_path: str) -> dict:
+    """Waits for one operation. Returns the finished operation, or {} on timeout."""
+    deadline = time.time() + POLL_TIMEOUT
+    wait = 1.0
+    while time.time() < deadline:
+        op = client.request("GET", f"{client.base}/{op_path}")
+        if op.get("done"):
+            return op
+        time.sleep(wait)
+        wait = min(wait * 1.5, 8)
+    return {}
+
+
+def read_result(op: dict) -> dict:
+    if op.get("error"):
+        err = op["error"]
+        raise Permanent(f"Roblox could not make the asset: {err.get('message', err)}")
+    resp = op.get("response") or {}
+    asset_id = resp.get("assetId") or ""
+    if not asset_id and str(resp.get("path", "")).startswith("assets/"):
+        asset_id = resp["path"].split("/", 1)[1]
+    if not asset_id:
+        raise Permanent(f"finished without an asset ID: {json.dumps(op)[:200]}")
+    state = (resp.get("moderationResult") or {}).get("moderationState", "")
+    return {"assetId": str(asset_id), "state": state}
+
+
+NAME_PROBLEM = re.compile(r"display ?name|name .*(moderat|inappropriate|filter)|text.*moderat", re.I)
+QUOTA_PROBLEM = re.compile(r"quota|limit|exceed", re.I)
+
+
+def upload_one(client: Client, job: Job, creator: dict, record: dict, index: int) -> dict:
+    """Uploads one file (or finishes a pending one). Returns the progress record."""
+    op_path = record.get("operation") if record.get("sha1") == job.sha1 else None
+    if not op_path:
+        try:
+            op_path = create_asset(client, job, creator, safe_display_name(job.name))
+        except Permanent as e:
+            if NAME_PROBLEM.search(str(e)):
+                # Roblox's text filter didn't like the file name; use a plain one.
+                op_path = create_asset(client, job, creator, f"Funkin asset {index:04d}")
+            else:
+                raise
+        record = {"sha1": job.sha1, "operation": op_path}
+    op = poll(client, op_path)
+    if not op:
+        record["status"] = "pending"
+        return record
+    result = read_result(op)
+    if result["state"].lower() == "rejected":
+        return {"sha1": job.sha1, "status": "rejected", "assetId": result["assetId"]}
+    return {"sha1": job.sha1, "status": "done", "assetId": result["assetId"],
+            "state": result["state"]}
+
+
+# --------------------------------------------------------------------- files etc.
+
+def sha1_of(path: str) -> str:
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def find_upload_folder(given: str | None) -> str:
+    if given:
+        return os.path.abspath(given)
+    here = os.path.dirname(os.path.abspath(__file__))
+    starts = [os.getcwd(), here, os.path.dirname(here)]
+    for start in starts:
+        for sub in ("", "upload", "roblox-upload"):
+            cand = os.path.join(start, sub)
+            if os.path.isdir(os.path.join(cand, "images")) or os.path.isdir(os.path.join(cand, "audio")):
+                return os.path.abspath(cand)
+    return ""
+
+
+def find_luau(upload_folder: str, given: str | None) -> str:
+    if given:
+        return os.path.abspath(given)
+    for cand in (
+        os.path.join(upload_folder, "AssetIds.luau"),
+        os.path.join(upload_folder, "..", "src", "shared", "AssetIds.luau"),
+    ):
+        if os.path.isfile(cand):
+            return os.path.abspath(cand)
+    return os.path.join(upload_folder, "AssetIds.luau")
+
+
+def collect_jobs(folder: str, only: str | None) -> tuple[list[Job], list[str]]:
+    jobs, skipped = [], []
+    for kind in ("images", "audio"):
+        if only and only != kind:
+            continue
+        d = os.path.join(folder, kind)
+        if not os.path.isdir(d):
+            continue
+        for fname in sorted(os.listdir(d)):
+            path = os.path.join(d, fname)
+            if not os.path.isfile(path):
+                continue
+            stem, ext = os.path.splitext(fname)
+            if ext.lower() not in KINDS[kind][2]:
+                continue
+            if os.path.getsize(path) > MAX_FILE_BYTES:
+                skipped.append(f"{kind}/{fname}: bigger than Roblox's 20 MB limit")
+                continue
+            jobs.append(Job(kind, path, stem, ext.lower()))
+    return jobs, skipped
+
+
+def load_progress(path: str) -> dict:
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("files"), dict):
+                return data
+        except (OSError, ValueError):
+            print(f"Note: {os.path.basename(path)} could not be read, starting a fresh one.")
+    return {"files": {}}
+
+
+def save_progress(path: str, data: dict):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+# -------------------------------------------------------------------- AssetIds.luau
+
+LINE = re.compile(r'^(\s*)\["((?:[^"\\]|\\.)*)"\]\s*=\s*"rbxassetid://\d*"\s*,?\s*$')
+
+
+def luau_str(s: str) -> str:
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def write_luau(path: str, ids: dict[str, dict[str, str]], all_names: dict[str, list[str]]):
+    """ids: section -> {name: asset id}. all_names: section -> every file name found.
+    Updates the file in place if it exists (keeps its order and comments), adding any
+    names it lacks; otherwise writes a fresh one."""
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    else:
+        lines = [
+            "-- Roblox asset IDs for every uploaded file. The names match the files in the upload folder.",
+            "-- Written by upload_to_roblox.py. \"rbxassetid://0\" means \"not uploaded yet\".",
+            "return {",
+            "\tImages = {",
+            "\t},",
+            "\tSounds = {",
+            "\t},",
+            "}",
+        ]
+
+    out, section, seen = [], None, {}
+    for line in lines:
+        m_open = re.match(r"^\s*(\w+)\s*=\s*\{\s*$", line)
+        if m_open and m_open.group(1) in ("Images", "Sounds"):
+            section = m_open.group(1)
+            seen.setdefault(section, set())
+            out.append(line)
+            continue
+        if section and re.match(r"^\s*\},?\s*$", line):
+            # close of the section: add names this file didn't have yet
+            for name in all_names.get(section, []):
+                if name not in seen[section]:
+                    aid = ids.get(section, {}).get(name, "0")
+                    out.append(f'\t\t["{luau_str(name)}"] = "rbxassetid://{aid}",')
+                    seen[section].add(name)
+            section = None
+            out.append(line)
+            continue
+        m = LINE.match(line)
+        if section and m:
+            raw_name = m.group(2).replace('\\"', '"').replace("\\\\", "\\")
+            seen[section].add(raw_name)
+            aid = ids.get(section, {}).get(raw_name)
+            if aid:
+                line = f'{m.group(1)}["{m.group(2)}"] = "rbxassetid://{aid}",'
+        out.append(line)
+
+    missing = [s for s in ("Images", "Sounds") if s not in seen and all_names.get(s)]
+    if missing:
+        # The file has no such section at all: add it before the final closing brace.
+        idx = max(i for i, l in enumerate(out) if l.strip().startswith("}"))
+        extra = []
+        for s in missing:
+            extra.append(f"\t{s} = {{")
+            for name in all_names[s]:
+                aid = ids.get(s, {}).get(name, "0")
+                extra.append(f'\t\t["{luau_str(name)}"] = "rbxassetid://{aid}",')
+            extra.append("\t},")
+        out[idx:idx] = extra
+
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out))
+    os.replace(tmp, path)
+
+
+# --------------------------------------------------------------------------- main
+
+def ask_creator(args, progress: dict) -> dict:
+    if args.group:
+        return {"groupId": str(args.group)}
+    if args.user:
+        return {"userId": str(args.user)}
+    saved = progress.get("creator")
+    if isinstance(saved, dict) and saved:
+        who = "group" if "groupId" in saved else "user"
+        print(f"Uploading as {who} {list(saved.values())[0]} (from last time).")
+        return saved
+    while True:
+        raw = input("Your Roblox user ID (the number in your profile link), "
+                    "or g123456 for a group: ").strip()
+        if re.fullmatch(r"\d+", raw):
+            return {"userId": raw}
+        if re.fullmatch(r"[gG]\d+", raw):
+            return {"groupId": raw[1:]}
+        print("That should be only digits, like 123456789.")
+
+
+def get_key() -> str:
+    key = os.environ.get("ROBLOX_API_KEY", "").strip()
+    if key:
+        return key
+    while not key:
+        key = getpass.getpass("Paste your Roblox API key (it stays hidden, press Enter): ").strip()
+    return key
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="Upload the Funkin images and sounds to Roblox.")
+    p.add_argument("--folder", help="folder that holds images/ and audio/ (found by itself)")
+    p.add_argument("--luau", help="AssetIds.luau to update (found or made by itself)")
+    p.add_argument("--user", help="your Roblox user ID")
+    p.add_argument("--group", help="upload to this group ID instead")
+    p.add_argument("--only", choices=["images", "audio"], help="upload only one kind")
+    p.add_argument("--batch", type=int, default=BATCH_SIZE, help="files at once (default 50)")
+    p.add_argument("--retry-failed", action="store_true",
+                   help="also send again files Roblox's moderation rejected last time")
+    p.add_argument("--dry-run", action="store_true", help="list what would be sent, send nothing")
+    p.add_argument("--api-base", default=os.environ.get("ROBLOX_ASSETS_API", DEFAULT_API_BASE),
+                   help=argparse.SUPPRESS)
+    args = p.parse_args(argv)
+
+    folder = find_upload_folder(args.folder)
+    if not folder:
+        print("I couldn't find the images and audio folders. Put this script in the folder that "
+              "holds them, or run it with --folder \"C:\\path\\to\\that\\folder\".")
+        return 2
+    progress_path = os.path.join(folder, PROGRESS_NAME)
+    luau_path = find_luau(folder, args.luau)
+    progress = load_progress(progress_path)
+    files = progress["files"]
+
+    jobs, too_big = collect_jobs(folder, args.only)
+    if not jobs and not too_big:
+        print(f"No images or sounds found in {folder}.")
+        return 2
+
+    print(f"Folder: {folder}")
+    print("Checking files...")
+    todo = []
+    for job in jobs:
+        job.sha1 = sha1_of(job.path)
+        rec = files.get(job.key, {})
+        if rec.get("sha1") == job.sha1:
+            if rec.get("status") == "done":
+                continue
+            if rec.get("status") == "rejected" and not args.retry_failed:
+                continue
+        todo.append(job)
+
+    all_names = {"Images": [], "Sounds": []}
+    for job in jobs:
+        all_names[job.section].append(job.name)
+
+    done_before = len(jobs) - len(todo)
+    print(f"{len(jobs)} files: {done_before} already have an ID, {len(todo)} to upload.")
+    audio_todo = sum(1 for j in todo if j.folder == "audio")
+    if audio_todo:
+        print(f"Heads up: {audio_todo} of them are sounds. Roblox lets ID-verified accounts upload "
+              "2,000 sounds every 30 days, and others 100.")
+
+    if args.dry_run:
+        for job in todo[:20]:
+            print("  would send", job.key)
+        if len(todo) > 20:
+            print(f"  ...and {len(todo) - 20} more")
+        return 0
+
+    if todo:
+        creator = ask_creator(args, progress)
+        progress["creator"] = creator
+        client = Client(get_key(), args.api_base)
+        batch = max(1, min(args.batch, 100))
+        audio_quota_hit = False
+        stop_reason = None
+        started = time.time()
+        total_batches = (len(todo) + batch - 1) // batch
+        for b in range(total_batches):
+            chunk = todo[b * batch:(b + 1) * batch]
+            if audio_quota_hit:
+                chunk = [j for j in chunk if j.folder != "audio"]
+            if not chunk:
+                continue
+            ok = bad = waiting = 0
+            with futures.ThreadPoolExecutor(max_workers=len(chunk)) as pool:
+                running = {
+                    pool.submit(upload_one, client, job, creator, files.get(job.key, {}),
+                                done_before + b * batch + i + 1): job
+                    for i, job in enumerate(chunk)
+                }
+                for fut in futures.as_completed(running):
+                    job = running[fut]
+                    try:
+                        rec = fut.result()
+                    except StopRun as e:
+                        stop_reason = str(e)
+                        continue
+                    except Permanent as e:
+                        rec = {"sha1": job.sha1, "status": "failed", "error": str(e)}
+                        if job.folder == "audio" and QUOTA_PROBLEM.search(str(e)):
+                            audio_quota_hit = True
+                    except Exception as e:  # keep going no matter what one file does
+                        rec = {"sha1": job.sha1, "status": "failed", "error": repr(e)}
+                    files[job.key] = rec
+                    st = rec.get("status")
+                    ok += st == "done"
+                    bad += st in ("failed", "rejected")
+                    waiting += st == "pending"
+            save_progress(progress_path, progress)
+            print(f"Batch {b + 1}/{total_batches}: {ok} uploaded, {bad} failed, "
+                  f"{waiting} still processing  ({int(time.time() - started)}s so far)")
+            if stop_reason:
+                break
+        if stop_reason:
+            print("\nStopped: " + stop_reason)
+        if client.rate_limited:
+            print(f"Roblox asked me to slow down {client.rate_limited} times; I waited each time.")
+
+    # Write every ID we have into AssetIds.luau.
+    ids = {"Images": {}, "Sounds": {}}
+    for job in jobs:
+        rec = files.get(job.key, {})
+        if rec.get("status") == "done" and rec.get("sha1") == job.sha1:
+            ids[job.section][job.name] = rec["assetId"]
+    write_luau(luau_path, ids, all_names)
+
+    # Summary
+    got = sum(len(v) for v in ids.values())
+    failed = [(k, r) for k, r in files.items() if r.get("status") in ("failed", "rejected")]
+    pending = [k for k, r in files.items() if r.get("status") == "pending"]
+    review = [k for k, r in files.items() if r.get("status") == "done"
+              and str(r.get("state", "")).lower() == "reviewing"]
+    print("\n========== Summary ==========")
+    print(f"{got} of {len(jobs)} files have a Roblox ID. Written to: {luau_path}")
+    if review:
+        print(f"{len(review)} are still in Roblox's review. They have IDs but may show blank "
+              "until Roblox approves them.")
+    if pending:
+        print(f"{len(pending)} were still processing. Run the uploader again to collect them "
+              "(they won't be sent twice).")
+    for line in too_big:
+        print("Skipped " + line)
+    if failed:
+        print(f"{len(failed)} failed:")
+        for k, r in sorted(failed)[:40]:
+            why = r.get("error") or "rejected by Roblox moderation"
+            print(f"  {k}: {why}")
+        if len(failed) > 40:
+            print(f"  ...and {len(failed) - 40} more (see {PROGRESS_NAME})")
+        quota = sum(1 for k, r in failed if k.startswith("audio/")
+                    and QUOTA_PROBLEM.search(str(r.get("error", ""))))
+        if quota:
+            print(f"{quota} sounds hit Roblox's sound upload limit (2,000 every 30 days when ID-verified). "
+                  "Run the uploader again later to send them.")
+        print("Run the uploader again to try the failed ones once more.")
+    if not failed and not pending and not too_big and got == len(jobs):
+        print("Everything is uploaded.")
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("\nStopped. Your progress is saved; run it again to carry on.")
+        sys.exit(130)

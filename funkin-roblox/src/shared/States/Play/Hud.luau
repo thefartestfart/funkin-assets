@@ -1,0 +1,325 @@
+--!strict
+-- Hud: the health bar, the two health icons and the score text (PlayState's HUD on camHUD),
+-- plus the combo popups (PopUpStuff) and the countdown pictures.
+
+local Funkin = script.Parent.Parent.Parent
+local Engine = Funkin.Engine
+local Assets = require(Engine.Assets)
+local Canvas = require(Engine.Canvas)
+local Clock = require(Engine.Clock)
+local Config = require(Funkin.Config)
+local Preferences = require(Engine.Preferences)
+local Sprite = require(Engine.Sprite)
+
+local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
+
+local HEALTH_MAX = 2
+local RED = Color3.fromRGB(255, 0, 0) -- Constants.COLOR_HEALTH_BAR_RED
+local GREEN = Color3.fromRGB(102, 255, 51) -- Constants.COLOR_HEALTH_BAR_GREEN
+
+local ICON_SIZE = 150 -- HealthIcon.HEALTH_ICON_SIZE
+local ICON_POSITION_OFFSET = 26
+local ICON_BOP_SCALE = 0.2
+local WINNING_THRESHOLD = 0.8 * 2
+local LOSING_THRESHOLD = 0.2 * 2
+
+local Hud = {}
+Hud.__index = Hud
+
+-- a character id -> the icon picture's name (HealthIcon: falls back by cutting the id, then "face")
+local function iconPath(charId: string): string?
+	local chars = Assets.getData("Characters") or {}
+	local info = chars[charId]
+	local id = if info and info.id then info.id else charId
+	while id and id ~= "" do
+		if Assets.hasData("Atlases", "icons/icon-" .. id) then
+			return "icons/icon-" .. id
+		end
+		id = string.match(id, "^(.*)%-[^%-]*$")
+	end
+	if Assets.hasData("Atlases", "icons/icon-face") then
+		return "icons/icon-face"
+	end
+	return nil
+end
+
+local function newIcon(parent: Instance, charId: string, isPlayer: boolean)
+	local path = iconPath(charId) or ("icons/icon-" .. charId)
+	local s = Sprite.atlas(parent, path, string.upper(string.sub(charId, 1, 3)), Vector2.new(ICON_SIZE, ICON_SIZE))
+	-- frame 0 is the normal face, 1 losing, 2 winning (when the icon has one)
+	local count = if s.data then #s.data.frames else 3
+	s:addByIndices("idle", "", { 0 }, "", 24, false)
+	for i, name in { "losing", "winning" } do
+		if i < count then
+			s:addByIndices(name, "", { i }, "", 24, false)
+		else
+			s.animations[name] = s.animations.idle
+		end
+	end
+	s:play("idle", true)
+	local chars = Assets.getData("Characters") or {}
+	local info = chars[charId]
+	s.pixelated = info ~= nil and info.isPixel == true
+	s:setGraphicSize(ICON_SIZE)
+	s:updateHitbox()
+	s.scrollX, s.scrollY = 0, 0
+	s.zIndex = 850
+	-- the player's icon faces the other way
+	s.flipX = isPlayer ~= (info ~= nil and info.flipX == true)
+	if not s.data then
+		local label = s.gui :: TextLabel
+		label.BackgroundTransparency = 0.2
+		label.BackgroundColor3 = if isPlayer then Color3.fromRGB(49, 176, 209) else Color3.fromRGB(175, 102, 206)
+	end
+	return s
+end
+
+-- player / opponent: character ids for the icons
+function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string)
+	local self = setmetatable({}, Hud) :: any
+	self.parent = parent
+	self.clock = clock
+	self.health = 1
+	self.healthLerp = 1
+	self.score = 0
+
+	local barY = if Preferences.downscroll then GAME_H * 0.1 else GAME_H * 0.9
+	local bg = Sprite.image(parent, "healthBar", Color3.new(0, 0, 0), Vector2.new(601, 19))
+	bg.y = barY
+	bg.x = (GAME_W - bg.width) / 2
+	bg.scrollX, bg.scrollY = 0, 0
+	bg.zIndex = 800
+	self.healthBarBG = bg
+
+	-- FlxBar(RIGHT_TO_LEFT): red is the empty part (left), green fills from the right
+	self.barX, self.barY = bg.x + 4, bg.y + 4
+	self.barW, self.barH = bg.width - 8, bg.height - 8
+	local red = Instance.new("Frame")
+	red.Name = "HealthBarRed"
+	red.BackgroundColor3 = RED
+	red.BorderSizePixel = 0
+	red.ZIndex = 801
+	red.Parent = parent
+	local green = Instance.new("Frame")
+	green.Name = "HealthBarGreen"
+	green.BackgroundColor3 = GREEN
+	green.BorderSizePixel = 0
+	green.ZIndex = 801
+	green.Parent = parent
+	self.red, self.green = red, green
+
+	self.iconP1 = newIcon(parent, playerChar, true)
+	self.iconP2 = newIcon(parent, opponentChar, false)
+	self.iconP1.bopTween = nil
+	self.iconP2.bopTween = nil
+
+	local text = Instance.new("TextLabel")
+	text.Name = "ScoreText"
+	text.BackgroundTransparency = 1
+	text.Font = Config.WATERMARK_FONT
+	text.TextSize = 16
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	text.TextYAlignment = Enum.TextYAlignment.Top
+	text.ZIndex = 802
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.new(0, 0, 0)
+	stroke.Thickness = 1
+	stroke.Parent = text
+	text.Parent = parent
+	self.scoreText = text
+	self.scoreX, self.scoreY = bg.x + bg.width - 190, bg.y + 30
+	self:setScore(0)
+
+	self.popups = {} :: { any }
+	return self
+end
+
+-- FlxStringUtil.formatMoney(score, false, true): whole number with commas
+local function commas(n: number): string
+	local neg = n < 0
+	local s = tostring(math.floor(math.abs(n)))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	if out:sub(1, 1) == "," then
+		out = out:sub(2)
+	end
+	return (if neg then "-" else "") .. out
+end
+Hud.commas = commas
+
+function Hud:setScore(score: number)
+	self.score = score
+	self.scoreText.Text = "Score: " .. commas(score)
+end
+
+-- HealthIcon.updatePosition / updateHealthIcon
+function Hud:_placeIcons()
+	local value = self.healthLerp
+	local p = (100 - value / HEALTH_MAX * 100) * 0.01
+	local point = self.barX + self.barW * p
+	local p1, p2 = self.iconP1, self.iconP2
+	p1.x = point - ICON_POSITION_OFFSET
+	p2.x = point - (p2.width - ICON_POSITION_OFFSET)
+	p1.y = self.barY - p1.height / 2
+	p2.y = self.barY - p2.height / 2
+end
+
+local function iconState(icon: any, health: number)
+	local want = if health < LOSING_THRESHOLD then "losing" elseif health > WINNING_THRESHOLD then "winning" else "idle"
+	if icon:getCurrentAnimation() ~= want then
+		icon:play(want, true)
+	end
+end
+
+-- HealthIcon.onStepHit: grow a little every beat, then shrink back
+function Hud:stepHit(step: number, stepLengthMs: number)
+	if step % 4 ~= 0 then
+		return
+	end
+	for _, icon in { self.iconP1, self.iconP2 } do
+		if icon.bopTween then
+			icon.bopTween:cancel()
+		end
+		local from = icon.width + ICON_SIZE * ICON_BOP_SCALE
+		icon:setGraphicSize(math.floor(from))
+		icon:updateHitbox()
+		icon.bopTween = self.clock:tween(math.min(stepLengthMs * 0.002, 0.175), from, ICON_SIZE, nil, function(v)
+			icon:setGraphicSize(math.floor(v))
+			icon:updateHitbox()
+		end, function()
+			icon.bopTween = nil
+		end)
+	end
+	self:_placeIcons()
+end
+
+function Hud:update(dt: number, health: number)
+	self.health = health
+	-- healthLerp = FlxMath.lerp(healthLerp, health, 0.15) each frame
+	self.healthLerp += (health - self.healthLerp) * (1 - 0.85 ^ (dt * 60))
+	iconState(self.iconP1, health)
+	iconState(self.iconP2, HEALTH_MAX - health)
+	self.iconP1:update(dt)
+	self.iconP2:update(dt)
+	self:_placeIcons()
+
+	for i = #self.popups, 1, -1 do
+		local p = self.popups[i]
+		p.vy += p.ay * dt
+		p.sprite.x += p.vx * dt
+		p.sprite.y += p.vy * dt
+		if p.dead then
+			p.sprite:destroy()
+			table.remove(self.popups, i)
+		end
+	end
+end
+
+function Hud:render(camera: any)
+	self.healthBarBG:render(camera)
+	local filled = math.clamp(self.healthLerp / HEALTH_MAX, 0, 1)
+	local redW = self.barW * (1 - filled)
+	Sprite.place(self.red, camera, self.barX, self.barY, redW, self.barH)
+	Sprite.place(self.green, camera, self.barX + redW, self.barY, self.barW - redW, self.barH)
+	self.red.Visible = redW > 0
+	self.green.Visible = self.barW - redW > 0
+	self.iconP1:render(camera)
+	self.iconP2:render(camera)
+	-- score text (16px VCR font in the original), zoomed with the HUD
+	local z = if camera and camera.zoom then camera.zoom else 1
+	Sprite.place(self.scoreText, camera, self.scoreX, self.scoreY, 400, 20)
+	self.scoreText.TextSize = math.max(1, math.floor(16 * z + 0.5))
+	for _, p in self.popups do
+		p.sprite:render(camera)
+	end
+end
+
+------------------------------------------------------------------------
+-- PopUpStuff
+------------------------------------------------------------------------
+
+local function popupSprite(parent: Instance, path: string, fallbackText: string)
+	local s = Sprite.image(parent, path, Color3.new(0, 0, 0), Vector2.new(300, 120), fallbackText)
+	if not s.data then
+		s.gui.BackgroundTransparency = 1
+	end
+	s.scrollX, s.scrollY = 0, 0
+	return s
+end
+
+function Hud:displayRating(rating: string, beatLengthMs: number)
+	local s = popupSprite(self.parent, "ui/popup/funkin/" .. rating, string.upper(rating))
+	s.scaleX, s.scaleY = 0.65, 0.65
+	s:updateHitbox()
+	s.zIndex = 1000
+	s.x = GAME_W * 0.474 - s.width / 2
+	s.y = GAME_H * 0.45 - 60 - s.height / 2
+	local p = { sprite = s, vx = -math.random(0, 10), vy = -math.random(140, 175), ay = 550, dead = false }
+	table.insert(self.popups, p)
+	self.clock:tweenProps(s, { alpha = 0 }, 0.2, nil, function()
+		p.dead = true
+	end, beatLengthMs * 0.001)
+end
+
+function Hud:displayCombo(combo: number, beatLengthMs: number)
+	local digits = {}
+	local temp = combo
+	while temp ~= 0 do
+		table.insert(digits, temp % 10)
+		temp = math.floor(temp / 10)
+	end
+	while #digits < 3 do
+		table.insert(digits, 0)
+	end
+	for loop, digit in digits do
+		local s = popupSprite(self.parent, "ui/popup/funkin/num" .. digit, tostring(digit))
+		s.scaleX, s.scaleY = 0.45, 0.45
+		s:updateHitbox()
+		s.zIndex = 1000
+		s.x = GAME_W * 0.507 - 36 * loop - 65
+		s.y = GAME_H * 0.44
+		local p = {
+			sprite = s,
+			vx = (math.random() * 10) - 5,
+			vy = -math.random(130, 150),
+			ay = math.random(250, 300),
+			dead = false,
+		}
+		table.insert(self.popups, p)
+		self.clock:tweenProps(s, { alpha = 0 }, 0.2, nil, function()
+			p.dead = true
+		end, beatLengthMs * 0.002)
+	end
+end
+
+-- Countdown picture ("ready", "set", "go"): centred, fades out over one beat
+function Hud:countdownSprite(name: string, beatLengthMs: number)
+	local s = popupSprite(self.parent, "ui/countdown/funkin/" .. name, string.upper(name))
+	s.zIndex = 1000
+	s:screenCenter()
+	local p = { sprite = s, vx = 0, vy = 0, ay = 0, dead = false }
+	table.insert(self.popups, p)
+	self.clock:tweenProps(s, { alpha = 0 }, beatLengthMs / 1000, Clock.Ease.cubeInOut, function()
+		p.dead = true
+	end)
+end
+
+function Hud:clearPopups()
+	for _, p in self.popups do
+		self.clock:cancelTweensOf(p.sprite)
+		p.sprite:destroy()
+	end
+	table.clear(self.popups)
+end
+
+function Hud:destroy()
+	self:clearPopups()
+	self.healthBarBG:destroy()
+	self.red:Destroy()
+	self.green:Destroy()
+	self.iconP1:destroy()
+	self.iconP2:destroy()
+	self.scoreText:Destroy()
+end
+
+return Hud
