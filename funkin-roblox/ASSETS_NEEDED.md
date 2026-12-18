@@ -112,10 +112,10 @@ by hand. It takes:
 | `images/resultScreen/` (results, ratingsPopin, scorePopin, soundSystem, highscoreNew, the score and tally numbers, clearPercent, rankText, diff_*, topBarBlack, tardlingSpritesheet) | The results screen after a song |
 | `data/players/*.json` and the results animations they name (`resultScreen/results-bf`, `results-pico`, `resultsPERFECT`) | Boy's and Pico's results animations for each rank |
 | `music/results*/` | The results music for each rank, with its intro where there is one |
-| `songs/<song>/Inst.ogg`, `Voices-*.ogg` | The music itself (186 files, see Song audio in the README) |
+| `songs/<song>/Inst.ogg`, `Voices-*.ogg` | The music itself (150 files, 17 of them one mixed file per song; see Song audio in the README) |
 
-With your assets folder, the upload folder now holds 1,311 files (1,091 pictures and 220 sounds,
-186 of them song audio). File names there are the clean ones (see Clean names in the README).
+With your assets folder, the upload folder now holds 1,275 files (1,091 pictures and 184 sounds,
+150 of them song audio). File names there are the clean ones (see Clean names in the README).
 
 If your remaster added more buttons, add them to `Config.MENU_ITEMS` and to
 `tools/menu_manifest.json` with the same name as their spritesheet.

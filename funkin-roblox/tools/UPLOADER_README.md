@@ -61,8 +61,8 @@ When it ends you get a short summary, and a new `AssetIds.luau` sits next to the
 
 - **Sounds have a monthly limit.** Roblox's audio page says ID-verified accounts can upload
   2,000 free sounds every 30 days, and accounts without ID verification 100. Your account
-  is ID-verified, so all 220 sounds in this set (34 menu and game sounds plus 186 song
-  Inst and Voices files) fit in one run. If Roblox ever answers with a quota message
+  is ID-verified, so all 184 sounds in this set (34 menu and game sounds plus 150 song
+  files) fit in one run. If Roblox ever answers with a quota message
   anyway, the pictures still upload; run the uploader again later and it only sends what's
   missing.
 - **Sounds can be up to 7 minutes long**, and every file must be under 20 MB.

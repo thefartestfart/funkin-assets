@@ -200,11 +200,23 @@ Different, because Roblox works differently:
 
 ## Song audio
 
-Every song's audio is in `upload/audio`: 186 files, each song's `Inst.ogg` and
+Every song's audio is in `upload/audio`: 150 files, each song's `Inst.ogg` and
 `Voices-<character>.ogg`, named `songs_<song>_Inst` and `songs_<song>_Voices-<character>`
 (the Harder versions end in `-harder`). The uploader sends them with everything else. Until a
 song's sounds have IDs it plays with a silent clock, so it still works and keeps time.
 `--no-song-audio` leaves them out if you ever want a quicker run.
+
+These come as ONE file each, with the music and every voice mixed together:
+
+- every Pico mix: `songs_<song>_Mix-pico` (Bopeebo, Fresh, DadBattle, Spookeez, South,
+  Pico, Philly Nice, Blammed, Cocoa, Eggnog, Senpai, Roses, Ugh, Guns, Stress)
+- Winter Horrorland and Monster: `songs_winter-horrorland_Mix`, `songs_monster_Mix`
+
+The game plays a Mix file by itself, so on those songs a missed note doesn't mute the
+vocals. Their separate Inst and Voices files are gone. `tools/merge_song_audio.py` makes the
+mixes (the build tool runs it; it needs ffmpeg): it adds the tracks at their in-game volume
+and only squeezes the few peaks that would go past full volume. To mix more songs, add them
+to `MERGE_SONGS` or `MERGE_VARIATIONS` there.
 
 ## Clean names
 

@@ -17836,44 +17836,35 @@ return {
 		["songs_2hot_Voices-darnell"] = "rbxassetid://0",
 		["songs_2hot_Voices-pico"] = "rbxassetid://0",
 		["songs_blammed_Inst-harder"] = "rbxassetid://0",
-		["songs_blammed_Inst-pico"] = "rbxassetid://0",
 		["songs_blammed_Inst"] = "rbxassetid://0",
 		["songs_blammed_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_blammed_Voices-boy"] = "rbxassetid://0",
 		["songs_blammed_Voices-pico-harder"] = "rbxassetid://0",
-		["songs_blammed_Voices-pico-pico"] = "rbxassetid://0",
-		["songs_blammed_Voices-pico-playable-pico"] = "rbxassetid://0",
 		["songs_blammed_Voices-pico"] = "rbxassetid://0",
+		["songs_blammed_Mix-pico"] = "rbxassetid://0",
 		["songs_blazin_Inst"] = "rbxassetid://0",
 		["songs_bopeebo_Inst-harder"] = "rbxassetid://0",
-		["songs_bopeebo_Inst-pico"] = "rbxassetid://0",
 		["songs_bopeebo_Inst"] = "rbxassetid://0",
 		["songs_bopeebo_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_bopeebo_Voices-boy"] = "rbxassetid://0",
 		["songs_bopeebo_Voices-dad-harder"] = "rbxassetid://0",
-		["songs_bopeebo_Voices-dad-pico"] = "rbxassetid://0",
 		["songs_bopeebo_Voices-dad"] = "rbxassetid://0",
-		["songs_bopeebo_Voices-pico-pico"] = "rbxassetid://0",
-		["songs_bopeebo_Voices-pico-playable-pico"] = "rbxassetid://0",
+		["songs_bopeebo_Mix-pico"] = "rbxassetid://0",
 		["songs_cocoa_Inst-harder"] = "rbxassetid://0",
-		["songs_cocoa_Inst-pico"] = "rbxassetid://0",
 		["songs_cocoa_Inst"] = "rbxassetid://0",
 		["songs_cocoa_Voices-boy-christmas-harder"] = "rbxassetid://0",
 		["songs_cocoa_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_cocoa_Voices-boy"] = "rbxassetid://0",
 		["songs_cocoa_Voices-parents-christmas-harder"] = "rbxassetid://0",
-		["songs_cocoa_Voices-parents-christmas-pico"] = "rbxassetid://0",
 		["songs_cocoa_Voices-parents-christmas"] = "rbxassetid://0",
-		["songs_cocoa_Voices-pico-christmas-pico"] = "rbxassetid://0",
+		["songs_cocoa_Mix-pico"] = "rbxassetid://0",
 		["songs_dadbattle_Inst-harder"] = "rbxassetid://0",
-		["songs_dadbattle_Inst-pico"] = "rbxassetid://0",
 		["songs_dadbattle_Inst"] = "rbxassetid://0",
 		["songs_dadbattle_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_dadbattle_Voices-boy"] = "rbxassetid://0",
 		["songs_dadbattle_Voices-dad-harder"] = "rbxassetid://0",
-		["songs_dadbattle_Voices-dad-pico"] = "rbxassetid://0",
 		["songs_dadbattle_Voices-dad"] = "rbxassetid://0",
-		["songs_dadbattle_Voices-pico-playable-pico"] = "rbxassetid://0",
+		["songs_dadbattle_Mix-pico"] = "rbxassetid://0",
 		["songs_darnell_Inst-boy"] = "rbxassetid://0",
 		["songs_darnell_Inst-harder"] = "rbxassetid://0",
 		["songs_darnell_Inst"] = "rbxassetid://0",
@@ -17884,31 +17875,25 @@ return {
 		["songs_darnell_Voices-pico-harder"] = "rbxassetid://0",
 		["songs_darnell_Voices-pico"] = "rbxassetid://0",
 		["songs_eggnog_Inst-harder"] = "rbxassetid://0",
-		["songs_eggnog_Inst-pico"] = "rbxassetid://0",
 		["songs_eggnog_Inst"] = "rbxassetid://0",
 		["songs_eggnog_Voices-boy-christmas-harder"] = "rbxassetid://0",
 		["songs_eggnog_Voices-boy"] = "rbxassetid://0",
 		["songs_eggnog_Voices-dad"] = "rbxassetid://0",
 		["songs_eggnog_Voices-mom"] = "rbxassetid://0",
 		["songs_eggnog_Voices-parents-christmas-harder"] = "rbxassetid://0",
-		["songs_eggnog_Voices-parents-christmas-pico"] = "rbxassetid://0",
 		["songs_eggnog_Voices-parents-christmas"] = "rbxassetid://0",
-		["songs_eggnog_Voices-pico-christmas-pico"] = "rbxassetid://0",
+		["songs_eggnog_Mix-pico"] = "rbxassetid://0",
 		["songs_fresh_Inst-harder"] = "rbxassetid://0",
-		["songs_fresh_Inst-pico"] = "rbxassetid://0",
 		["songs_fresh_Inst"] = "rbxassetid://0",
 		["songs_fresh_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_fresh_Voices-boy"] = "rbxassetid://0",
 		["songs_fresh_Voices-dad-harder"] = "rbxassetid://0",
-		["songs_fresh_Voices-dad-pico"] = "rbxassetid://0",
 		["songs_fresh_Voices-dad"] = "rbxassetid://0",
-		["songs_fresh_Voices-pico-playable-pico"] = "rbxassetid://0",
-		["songs_guns_Inst-pico"] = "rbxassetid://0",
+		["songs_fresh_Mix-pico"] = "rbxassetid://0",
 		["songs_guns_Inst"] = "rbxassetid://0",
 		["songs_guns_Voices-boy"] = "rbxassetid://0",
-		["songs_guns_Voices-pico-playable-pico"] = "rbxassetid://0",
-		["songs_guns_Voices-tankman-pico"] = "rbxassetid://0",
 		["songs_guns_Voices-tankman"] = "rbxassetid://0",
+		["songs_guns_Mix-pico"] = "rbxassetid://0",
 		["songs_high_Inst-harder"] = "rbxassetid://0",
 		["songs_high_Inst"] = "rbxassetid://0",
 		["songs_high_Voices-boy-car-harder"] = "rbxassetid://0",
@@ -17924,36 +17909,28 @@ return {
 		["songs_milf_Inst"] = "rbxassetid://0",
 		["songs_milf_Voices-boy"] = "rbxassetid://0",
 		["songs_milf_Voices-mom"] = "rbxassetid://0",
-		["songs_monster_Inst"] = "rbxassetid://0",
-		["songs_monster_Voices-boy"] = "rbxassetid://0",
-		["songs_monster_Voices-monster"] = "rbxassetid://0",
+		["songs_monster_Mix"] = "rbxassetid://0",
 		["songs_philly-nice_Inst-harder"] = "rbxassetid://0",
-		["songs_philly-nice_Inst-pico"] = "rbxassetid://0",
 		["songs_philly-nice_Inst"] = "rbxassetid://0",
 		["songs_philly-nice_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_philly-nice_Voices-boy"] = "rbxassetid://0",
 		["songs_philly-nice_Voices-pico-harder"] = "rbxassetid://0",
-		["songs_philly-nice_Voices-pico-pico"] = "rbxassetid://0",
-		["songs_philly-nice_Voices-pico-playable-pico"] = "rbxassetid://0",
 		["songs_philly-nice_Voices-pico"] = "rbxassetid://0",
+		["songs_philly-nice_Mix-pico"] = "rbxassetid://0",
 		["songs_pico_Inst-harder"] = "rbxassetid://0",
-		["songs_pico_Inst-pico"] = "rbxassetid://0",
 		["songs_pico_Inst"] = "rbxassetid://0",
 		["songs_pico_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_pico_Voices-boy"] = "rbxassetid://0",
 		["songs_pico_Voices-pico-harder"] = "rbxassetid://0",
-		["songs_pico_Voices-pico-pico"] = "rbxassetid://0",
-		["songs_pico_Voices-pico-playable-pico"] = "rbxassetid://0",
 		["songs_pico_Voices-pico"] = "rbxassetid://0",
+		["songs_pico_Mix-pico"] = "rbxassetid://0",
 		["songs_roses_Inst-harder"] = "rbxassetid://0",
-		["songs_roses_Inst-pico"] = "rbxassetid://0",
 		["songs_roses_Inst"] = "rbxassetid://0",
 		["songs_roses_Voices-boy-pixel-harder"] = "rbxassetid://0",
 		["songs_roses_Voices-boy"] = "rbxassetid://0",
-		["songs_roses_Voices-pico-pixel-pico"] = "rbxassetid://0",
 		["songs_roses_Voices-senpai-angry-harder"] = "rbxassetid://0",
-		["songs_roses_Voices-senpai-angry-pico"] = "rbxassetid://0",
 		["songs_roses_Voices-senpai"] = "rbxassetid://0",
+		["songs_roses_Mix-pico"] = "rbxassetid://0",
 		["songs_satin-panties_Inst-harder"] = "rbxassetid://0",
 		["songs_satin-panties_Inst"] = "rbxassetid://0",
 		["songs_satin-panties_Voices-boy-car-harder"] = "rbxassetid://0",
@@ -17961,39 +17938,30 @@ return {
 		["songs_satin-panties_Voices-mom-car-harder"] = "rbxassetid://0",
 		["songs_satin-panties_Voices-mom"] = "rbxassetid://0",
 		["songs_senpai_Inst-harder"] = "rbxassetid://0",
-		["songs_senpai_Inst-pico"] = "rbxassetid://0",
 		["songs_senpai_Inst"] = "rbxassetid://0",
 		["songs_senpai_Voices-boy-pixel-harder"] = "rbxassetid://0",
 		["songs_senpai_Voices-boy"] = "rbxassetid://0",
-		["songs_senpai_Voices-pico-pico"] = "rbxassetid://0",
 		["songs_senpai_Voices-senpai-harder"] = "rbxassetid://0",
-		["songs_senpai_Voices-senpai-pico"] = "rbxassetid://0",
 		["songs_senpai_Voices-senpai"] = "rbxassetid://0",
+		["songs_senpai_Mix-pico"] = "rbxassetid://0",
 		["songs_south_Inst-harder"] = "rbxassetid://0",
-		["songs_south_Inst-pico"] = "rbxassetid://0",
 		["songs_south_Inst"] = "rbxassetid://0",
 		["songs_south_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_south_Voices-boy"] = "rbxassetid://0",
-		["songs_south_Voices-pico-pico"] = "rbxassetid://0",
-		["songs_south_Voices-pico-playable-pico"] = "rbxassetid://0",
 		["songs_south_Voices-spooky-harder"] = "rbxassetid://0",
-		["songs_south_Voices-spooky-pico"] = "rbxassetid://0",
 		["songs_south_Voices-spooky"] = "rbxassetid://0",
+		["songs_south_Mix-pico"] = "rbxassetid://0",
 		["songs_spookeez_Inst-harder"] = "rbxassetid://0",
-		["songs_spookeez_Inst-pico"] = "rbxassetid://0",
 		["songs_spookeez_Inst"] = "rbxassetid://0",
 		["songs_spookeez_Voices-boy-dark-harder"] = "rbxassetid://0",
 		["songs_spookeez_Voices-boy"] = "rbxassetid://0",
-		["songs_spookeez_Voices-pico-pico"] = "rbxassetid://0",
 		["songs_spookeez_Voices-spooky-dark-harder"] = "rbxassetid://0",
-		["songs_spookeez_Voices-spooky-pico"] = "rbxassetid://0",
 		["songs_spookeez_Voices-spooky"] = "rbxassetid://0",
-		["songs_stress_Inst-pico"] = "rbxassetid://0",
+		["songs_spookeez_Mix-pico"] = "rbxassetid://0",
 		["songs_stress_Inst"] = "rbxassetid://0",
 		["songs_stress_Voices-boy"] = "rbxassetid://0",
-		["songs_stress_Voices-pico-pico"] = "rbxassetid://0",
-		["songs_stress_Voices-tankman-pico"] = "rbxassetid://0",
 		["songs_stress_Voices-tankman"] = "rbxassetid://0",
+		["songs_stress_Mix-pico"] = "rbxassetid://0",
 		["songs_test_Inst"] = "rbxassetid://0",
 		["songs_test_Voices-boy-pixel"] = "rbxassetid://0",
 		["songs_test_Voices-boy"] = "rbxassetid://0",
@@ -18007,17 +17975,13 @@ return {
 		["songs_tutorial_Voices-boy"] = "rbxassetid://0",
 		["songs_tutorial_Voices-girl"] = "rbxassetid://0",
 		["songs_ugh_Inst-harder"] = "rbxassetid://0",
-		["songs_ugh_Inst-pico"] = "rbxassetid://0",
 		["songs_ugh_Inst"] = "rbxassetid://0",
 		["songs_ugh_Voices-boy-harder"] = "rbxassetid://0",
 		["songs_ugh_Voices-boy"] = "rbxassetid://0",
-		["songs_ugh_Voices-pico-pico"] = "rbxassetid://0",
 		["songs_ugh_Voices-tankman-harder"] = "rbxassetid://0",
-		["songs_ugh_Voices-tankman-pico"] = "rbxassetid://0",
 		["songs_ugh_Voices-tankman"] = "rbxassetid://0",
-		["songs_winter-horrorland_Inst"] = "rbxassetid://0",
-		["songs_winter-horrorland_Voices-boy"] = "rbxassetid://0",
-		["songs_winter-horrorland_Voices-monster"] = "rbxassetid://0",
+		["songs_ugh_Mix-pico"] = "rbxassetid://0",
+		["songs_winter-horrorland_Mix"] = "rbxassetid://0",
 		["tickleFight"] = "rbxassetid://0",
 		["resultsEXCELLENT"] = "rbxassetid://0",
 		["resultsEXCELLENT-intro"] = "rbxassetid://0",
@@ -46790,7 +46754,7 @@ return Levels :: { [string]: any }
 --
 -- Not included yet: ranks and their animations, character select, the instrumental picker,
 -- mouse and touch controls, the "new song" badges, and the shaders (blur, grey, blend modes).
--- Song previews play once each song's instrumental is uploaded as songs/<id>/Inst.
+-- Song previews play once each song's instrumental is uploaded as songs_<id>_Inst (or its _Mix).
 
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
@@ -47794,11 +47758,15 @@ function Freeplay:playCurSongPreview(capsule: any?)
 		return
 	end
 	local song = cap.freeplayData
-	local key = "songs/" .. song.data.id .. "/Inst"
-	if song:curVariation() ~= DEFAULT_VARIATION then
-		local alt = key .. "-" .. song:curVariation()
-		if hasSoundId(alt) then
-			key = alt
+	-- the uploaded instrumental is songs_<song>_Inst[-<variation>]; a song that comes as
+	-- one mixed file (songs_<song>_Mix[-<variation>]) previews that instead
+	local base = "songs_" .. song.data.id .. "_"
+	local suffix = if song:curVariation() ~= DEFAULT_VARIATION then "-" .. song:curVariation() else ""
+	local key = base .. "Inst"
+	for _, candidate in { base .. "Mix" .. suffix, base .. "Inst" .. suffix } do
+		if hasSoundId(candidate) then
+			key = candidate
+			break
 		end
 	end
 	if not hasSoundId(key) then
@@ -56306,13 +56274,22 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	end
 	local suffix = if variation ~= "default" then "-" .. variation else ""
 
+	-- Some songs come as one file with the music and every voice mixed in:
+	-- songs_<song>_Mix[-<variation>]. That plays alone, with no separate vocals.
+	local mixKey = "songs_" .. songId .. "_Mix" .. suffix
+	local isMix = Assets.hasSoundKey(mixKey)
+	if isMix then
+		instKey = mixKey
+	end
+	self.isMix = isMix
+
 	self.inst, self.hasInst = makeSound(folder, if Assets.hasSoundKey(instKey) then instKey else nil)
 
 	local playerChar = (chars.playerVocals and chars.playerVocals[1]) or chars.player
 	local opponentChar = (chars.opponentVocals and chars.opponentVocals[1]) or chars.opponent
-	local pKey = voiceKey(songId, playerChar, suffix)
-	local oKey = voiceKey(songId, opponentChar, suffix)
-	if not pKey and not oKey and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix) then
+	local pKey = if isMix then nil else voiceKey(songId, playerChar, suffix)
+	local oKey = if isMix then nil else voiceKey(songId, opponentChar, suffix)
+	if not isMix and not pKey and not oKey and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix) then
 		pKey = "songs_" .. songId .. "_Voices" .. suffix -- one vocals file for both
 	end
 	self.voices = {} :: { Sound }

@@ -56,13 +56,22 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	end
 	local suffix = if variation ~= "default" then "-" .. variation else ""
 
+	-- Some songs come as one file with the music and every voice mixed in:
+	-- songs_<song>_Mix[-<variation>]. That plays alone, with no separate vocals.
+	local mixKey = "songs_" .. songId .. "_Mix" .. suffix
+	local isMix = Assets.hasSoundKey(mixKey)
+	if isMix then
+		instKey = mixKey
+	end
+	self.isMix = isMix
+
 	self.inst, self.hasInst = makeSound(folder, if Assets.hasSoundKey(instKey) then instKey else nil)
 
 	local playerChar = (chars.playerVocals and chars.playerVocals[1]) or chars.player
 	local opponentChar = (chars.opponentVocals and chars.opponentVocals[1]) or chars.opponent
-	local pKey = voiceKey(songId, playerChar, suffix)
-	local oKey = voiceKey(songId, opponentChar, suffix)
-	if not pKey and not oKey and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix) then
+	local pKey = if isMix then nil else voiceKey(songId, playerChar, suffix)
+	local oKey = if isMix then nil else voiceKey(songId, opponentChar, suffix)
+	if not isMix and not pKey and not oKey and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix) then
 		pKey = "songs_" .. songId .. "_Voices" .. suffix -- one vocals file for both
 	end
 	self.voices = {} :: { Sound }

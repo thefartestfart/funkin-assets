@@ -21,7 +21,7 @@
 --
 -- Not included yet: ranks and their animations, character select, the instrumental picker,
 -- mouse and touch controls, the "new song" badges, and the shaders (blur, grey, blend modes).
--- Song previews play once each song's instrumental is uploaded as songs/<id>/Inst.
+-- Song previews play once each song's instrumental is uploaded as songs_<id>_Inst (or its _Mix).
 
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
@@ -1025,11 +1025,15 @@ function Freeplay:playCurSongPreview(capsule: any?)
 		return
 	end
 	local song = cap.freeplayData
-	local key = "songs/" .. song.data.id .. "/Inst"
-	if song:curVariation() ~= DEFAULT_VARIATION then
-		local alt = key .. "-" .. song:curVariation()
-		if hasSoundId(alt) then
-			key = alt
+	-- the uploaded instrumental is songs_<song>_Inst[-<variation>]; a song that comes as
+	-- one mixed file (songs_<song>_Mix[-<variation>]) previews that instead
+	local base = "songs_" .. song.data.id .. "_"
+	local suffix = if song:curVariation() ~= DEFAULT_VARIATION then "-" .. song:curVariation() else ""
+	local key = base .. "Inst"
+	for _, candidate in { base .. "Mix" .. suffix, base .. "Inst" .. suffix } do
+		if hasSoundId(candidate) then
+			key = candidate
+			break
 		end
 	end
 	if not hasSoundId(key) then

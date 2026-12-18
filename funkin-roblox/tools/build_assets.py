@@ -1081,6 +1081,14 @@ def build_gameplay(build, ids_needed, song_audio=True):
                         shutil.copyfile(os.path.join(audio_dir, f), os.path.join(UPLOAD, "audio", key + ext))
                         ids_needed["Sounds"].append(key)
     print(f"ok {charts} chart modules")
+    if song_audio:
+        # the Pico mixes, Winter Horrorland and Monster play as one mixed file each
+        from merge_song_audio import load_metadata, merge_songs
+        added, removed = merge_songs(os.path.join(UPLOAD, "audio"), load_metadata(build))
+        gone = set(removed)
+        ids_needed["Sounds"][:] = [k for k in ids_needed["Sounds"] if k not in gone] + added
+        if added:
+            print(f"ok {len(added)} songs mixed into one file each ({len(removed)} separate files removed)")
     if not song_audio:
         print("   note: song audio skipped (--no-song-audio); songs play with a silent clock until it's added")
 
