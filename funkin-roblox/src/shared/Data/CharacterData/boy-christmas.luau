@@ -77,14 +77,14 @@ return {
 		{
 			name = "firstDeath",
 			prefix = "BOY dies",
-			assetPath = "characters/BOY",
+			assetPath = "characters/BOYCLASSIC",
 			offsets = { -37, 11 },
 			renderType = "sparrow",
 		},
 		{
 			name = "deathLoop",
 			prefix = "BOY Dead Loop",
-			assetPath = "characters/BOY",
+			assetPath = "characters/BOYCLASSIC",
 			looped = true,
 			offsets = { -37, 5 },
 			renderType = "sparrow",
@@ -92,7 +92,7 @@ return {
 		{
 			name = "deathConfirm",
 			prefix = "BOY Dead confirm",
-			assetPath = "characters/BOY",
+			assetPath = "characters/BOYCLASSIC",
 			offsets = { -37, 69 },
 			renderType = "sparrow",
 		},

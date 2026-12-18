@@ -32,6 +32,14 @@ local JOINED: { [string]: string } = {
 	freeplayerect = "freeplayharder",
 }
 
+-- Exact-case parts that, inside a path or an asset key (right after "/" or "_"), would clean
+-- to a name that only differs by case from another file's: Funkin has both
+-- characters/BOYFRIEND (a spritesheet) and characters/bf (an Adobe Animate atlas), and both
+-- would become characters_BOY / characters_boy, which Windows sees as the same file.
+local PATH_CLASHES: { [string]: string } = {
+	BOYFRIEND = "BOYCLASSIC",
+}
+
 local function isUpper(b: number?): boolean
 	return b ~= nil and b >= 65 and b <= 90
 end
@@ -97,10 +105,17 @@ end
 -- The clean version of a name (or a path: "/" is kept).
 function Names.clean(name: string): string
 	local out = table.create(8)
+	local prev = ""
 	for _, part in split(name) do
-		local low = string.lower(part)
-		local new = WORDS[low] or JOINED[low]
-		table.insert(out, if new then matchCase(new, part) else part)
+		local last = string.sub(prev, -1)
+		if PATH_CLASHES[part] and (last == "/" or last == "_") then
+			table.insert(out, PATH_CLASHES[part])
+		else
+			local low = string.lower(part)
+			local new = WORDS[low] or JOINED[low]
+			table.insert(out, if new then matchCase(new, part) else part)
+		end
+		prev = part
 	end
 	return table.concat(out)
 end
@@ -130,7 +145,15 @@ function Names.cleanText(text: string): string
 			local keep = (i > 1 and string.sub(text, i - 1, i - 1) == "#")
 				or (#run > 2 and first == "0" and (second == "x" or second == "X"))
 				or (#run >= 6 and isHexRun(run) and string.find(run, "%d") ~= nil)
-			table.insert(out, if keep then run else Names.clean(run))
+			local before = if i > 1 then string.sub(text, i - 1, i - 1) else ""
+			if keep then
+				table.insert(out, run)
+			elseif before == "/" or before == "_" then
+				-- inside a path: PATH_CLASHES applies
+				table.insert(out, string.sub(Names.clean(before .. run), 2))
+			else
+				table.insert(out, Names.clean(run))
+			end
 		end
 		i = j
 	end

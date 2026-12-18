@@ -223,9 +223,16 @@ Every name you upload or see in Studio is clean. The tool (`tools/names.py`) and
 On-screen text (like the title screen's intro lines) also loses the words "penis" and "ass";
 the rest of each line stays. The list is `DROP_WORDS` in `tools/names.py`.
 
-Only whole parts of a name change, with their case kept: `characters/BOYFRIEND` becomes
-`characters_BOY`, `bfAndGF` becomes `boyAndGIRL`, `freeplayerect` becomes `freeplayharder`,
-but `assets` and `classic` stay as they are. Your own build keeps its original file names;
+Only whole parts of a name change, with their case kept: `bfAndGF` becomes `boyAndGIRL`,
+`freeplayerect` becomes `freeplayharder`, but `assets` and `classic` stay as they are.
+
+One file name is an exception. Funkin has both `characters/BOYFRIEND` (the old Boyfriend
+spritesheet, used by the Christmas Boyfriend) and `characters/bf` (the newer Boyfriend). The
+plain rule would turn them into `characters_BOY_1.png` and `characters_boy_1.png`, which Windows
+treats as the same file, so unzipping asks to overwrite one with the other. So the old sheet is
+named `characters_BOYCLASSIC` instead (`PATH_CLASHES` in `tools/names.py`, matched by
+`Engine/Names.luau`). On-screen text that says BOYFRIEND still becomes BOY. The tool now stops
+with an error if any two files in `src` or `upload` differ only by capital letters. Your own build keeps its original file names;
 the tool renames on the way in, and the first line of each generated module still names the
 file it came from.
 

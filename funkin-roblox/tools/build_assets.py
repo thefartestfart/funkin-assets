@@ -62,7 +62,7 @@ UPLOAD = os.path.join(PROJECT, "upload")
 
 
 def key_for(rel):
-    """images/mainmenu/storymode -> mainmenu_storymode (cleaned: images/characters/BOYFRIEND -> characters_BOY)"""
+    """images/mainmenu/storymode -> mainmenu_storymode (cleaned: images/characters/BOYFRIEND -> characters_BOYCLASSIC)"""
     parts = rel.replace("\\", "/").split("/")
     if parts[0] in ("images", "sounds", "music"):
         parts = parts[1:]
@@ -1672,6 +1672,12 @@ def main():
             print("   ", k)
     if not ok:
         print("\nSome files were missing (marked !! above). The menu will show stand-ins for those.")
+
+    # Two files whose names differ only by capital letters can't both exist on Windows.
+    from check_case import report as check_case_report
+    print()
+    if not check_case_report(os.path.dirname(HERE)):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

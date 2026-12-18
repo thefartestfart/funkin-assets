@@ -436,8 +436,7 @@ function DJ.new(fp, player: any)
 	local data = (player and player.freeplayDJ) or {}
 	self.data = data
 	self.prefixes = {} :: { [string]: string }
-	local sprite =
-		AnimateSprite.new(fp.root, data.assetPath or "freeplay/freeplay-boy", "BOY", Vector2.new(400, 500))
+	local sprite = AnimateSprite.new(fp.root, data.assetPath or "freeplay/freeplay-boy", "BOY", Vector2.new(400, 500))
 	sprite.zIndex = fp:nextZ()
 	for _, anim in data.animations or {} do
 		self.prefixes[anim.name] = anim.prefix

@@ -31,6 +31,15 @@ JOINED = {
 }
 
 
+# Exact-case parts that, inside a path or an asset key (right after "/" or "_"), would clean
+# to a name that only differs by case from another file's: Funkin has both
+# characters/BOYFRIEND (a spritesheet) and characters/bf (an Adobe Animate atlas), and both
+# would become characters_BOY / characters_boy, which Windows sees as the same file.
+PATH_CLASHES = {
+    "BOYFRIEND": "BOYCLASSIC",
+}
+
+
 def _split(name):
     """Split a name into parts the same way Names.luau does."""
     parts = []
@@ -75,10 +84,15 @@ def _match_case(word, like):
 def clean(name):
     """Return the clean version of a name (or path)."""
     out = []
+    prev = ""
     for part in _split(name):
         low = part.lower()
-        new = WORDS.get(low) or JOINED.get(low)
-        out.append(_match_case(new, part) if new else part)
+        if part in PATH_CLASHES and prev[-1:] in ("/", "_"):
+            out.append(PATH_CLASHES[part])
+        else:
+            new = WORDS.get(low) or JOINED.get(low)
+            out.append(_match_case(new, part) if new else part)
+        prev = part
     return "".join(out)
 
 
@@ -116,7 +130,12 @@ def clean_text(text):
             or (len(run) > 2 and run[0] == "0" and run[1] in "xX")
             or (len(run) >= 6 and _is_hex_run(run) and any(c.isdigit() for c in run))
         )
-        out.append(run if keep else clean(run))
+        if keep:
+            out.append(run)
+        elif i > 0 and text[i - 1] in "/_":
+            out.append(clean(text[i - 1] + run)[1:])  # inside a path: PATH_CLASHES applies
+        else:
+            out.append(clean(run))
         i = j
     return "".join(out)
 

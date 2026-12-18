@@ -346,6 +346,26 @@ def load_progress(path: str) -> dict:
     return {"files": {}}
 
 
+# Files that were renamed after an earlier version of this pack. An ID already saved under the
+# old name is kept for the new name (the file check below still re-uploads it if the image changed).
+RENAMED = [
+    # The old Boyfriend spritesheet was characters_BOY_N, which Windows can't keep next to
+    # characters_boy_N (the newer Boyfriend atlas). It is now characters_BOYCLASSIC_N.
+    (re.compile(r"^images/characters_BOY_(\d+)\.png$"), r"images/characters_BOYCLASSIC_\1.png"),
+]
+
+
+def migrate_renamed(files: dict):
+    for old_key in list(files):
+        for pattern, repl in RENAMED:
+            if pattern.match(old_key):
+                new_key = pattern.sub(repl, old_key)
+                if new_key not in files:
+                    files[new_key] = files[old_key]
+                del files[old_key]
+                break
+
+
 def save_progress(path: str, data: dict):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -482,6 +502,7 @@ def main(argv=None) -> int:
     luau_path = find_luau(folder, args.luau)
     progress = load_progress(progress_path)
     files = progress["files"]
+    migrate_renamed(files)
 
     jobs, too_big = collect_jobs(folder, args.only)
     if not jobs and not too_big:
