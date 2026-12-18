@@ -45,7 +45,8 @@ export type Style = {
 		hold: (color: string) -> string,
 		finish: (color: string) -> string,
 	},
-	countdown: { path: string, scale: number, sounds: { string } },
+	-- hidden: no countdown pictures (a song script draws its own), just the sounds
+	countdown: { path: string, scale: number, sounds: { string }, hidden: boolean? },
 	judgement: { path: string, scale: number },
 	combo: { path: string, scale: number },
 }
@@ -198,8 +199,114 @@ NoteStyles.pixel = {
 	combo = { path = "ui/popup/pixel/num", scale = 4.2 },
 }
 
+------------------------------------------------------------------------
+-- Note styles that mods add (data/notestyles/<id>.json), read from Data/NoteStyles, which the
+-- asset build writes. Whatever a style leaves out comes from its fallback (funkin).
+------------------------------------------------------------------------
+
+local COLORS = { Purple = 1, Blue = 2, Green = 3, Red = 4 }
+
+local function fromData(d: any): Style
+	local base = NoteStyles[d.fallback or "funkin"] or NoteStyles.funkin
+	local style = table.clone(base) :: any
+	style.id = d.id
+	if d.note then
+		style.pixel = d.note.pixel == true
+		style.note = {
+			atlas = d.note.atlas,
+			scale = d.note.scale,
+			prefix = function(dir)
+				return d.note.prefixes[dir + 1]
+			end,
+		}
+	end
+	if d.strum then
+		style.strum = {
+			atlas = d.strum.atlas,
+			scale = d.strum.scale,
+			offsets = d.strum.offsets,
+			static = function(dir)
+				return d.strum.static[dir + 1]
+			end,
+			press = function(dir)
+				return d.strum.press[dir + 1]
+			end,
+			confirm = function(dir)
+				return d.strum.confirm[dir + 1]
+			end,
+		}
+	end
+	if d.hold then
+		style.hold = d.hold
+	end
+	if d.splash then
+		style.splash = d.splash
+	end
+	if d.cover then
+		local c = d.cover
+		style.cover = {
+			atlas = function(color)
+				return c.atlases[COLORS[color] or 1]
+			end,
+			scale = c.scale,
+			offsets = c.offsets,
+			start = function(color)
+				return c.start[COLORS[color] or 1]
+			end,
+			hold = function(color)
+				return c.hold[COLORS[color] or 1]
+			end,
+			finish = function(color)
+				return c.finish[COLORS[color] or 1]
+			end,
+		}
+	end
+	if d.countdown then
+		local cd = d.countdown
+		local sounds = table.clone(base.countdown.sounds)
+		for i, snd in cd.sounds or {} do
+			if snd ~= "" then
+				sounds[i] = snd
+			end
+		end
+		style.countdown = {
+			path = cd.path or base.countdown.path,
+			scale = cd.scale or base.countdown.scale,
+			sounds = sounds,
+			hidden = cd.hidden == true,
+		}
+	end
+	if d.judgement then
+		style.judgement = d.judgement
+	end
+	if d.combo then
+		style.combo = d.combo
+	end
+	return style :: Style
+end
+
+local modData: any = nil
+local function modStyles(): any
+	if modData == nil then
+		local Assets = require(script.Parent.Parent.Parent.Engine.Assets) :: any
+		modData = Assets.getData("NoteStyles") or {}
+	end
+	return modData
+end
+
 return {
 	get = function(id: string?): Style
-		return NoteStyles[id or "funkin"] or NoteStyles.funkin
+		local key = id or "funkin"
+		local style = NoteStyles[key]
+		if style then
+			return style
+		end
+		local d = modStyles()[key]
+		if d then
+			style = fromData(d)
+			NoteStyles[key] = style
+			return style
+		end
+		return NoteStyles.funkin
 	end,
 }

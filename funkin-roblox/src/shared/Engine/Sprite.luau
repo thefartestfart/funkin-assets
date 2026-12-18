@@ -439,7 +439,18 @@ function Sprite:render(camera)
 	if self.kind == "image" then
 		local left = px + self.originX - self.originX * sx
 		local top = py + self.originY - self.originY * sy
-		place(gui, camera, left, top, self.frameWidth * sx, self.frameHeight * sy)
+		local w, h = self.frameWidth * sx, self.frameHeight * sy
+		if self.angle ~= 0 then
+			-- turned around the origin, as with an atlas frame below
+			local ox, oy = px + self.originX, py + self.originY
+			local dx, dy = left + w / 2 - ox, top + h / 2 - oy
+			local r = math.rad(self.angle)
+			local c, sn = math.cos(r), math.sin(r)
+			left += (dx * c - dy * sn) - dx
+			top += (dx * sn + dy * c) - dy
+		end
+		gui.Rotation = self.angle
+		place(gui, camera, left, top, w, h)
 		if self._tiles then
 			for _, t in self._tiles do
 				t.ImageTransparency = 1 - self.alpha

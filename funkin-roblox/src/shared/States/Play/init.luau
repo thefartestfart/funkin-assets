@@ -19,6 +19,10 @@ local Clock = require(Engine.Clock)
 local Conductor = require(Engine.Conductor)
 local Controls = require(Engine.Controls)
 local Preferences = require(Engine.Preferences)
+local Names = require(Engine.Names)
+
+-- the character slots that events name ("bf", "gf", "dad", as cleaned names)
+local EVENT_SLOTS = { boy = "boy", girl = "girl", dad = "dad", player = "boy", opponent = "dad" }
 local Save = require(Engine.Save)
 local ScreenFx = require(Engine.ScreenFx)
 
@@ -51,13 +55,12 @@ local DEFAULT_BOP_INTENSITY = 1.015
 local DEFAULT_ZOOM_RATE = 4
 local MAX_RELATIVE_CAM_ZOOM = 1.35
 -- PlayAnimationSongEvent's targets
+-- (charts use Funkin's own names for the boy and girl; Names.clean turns those into "boy" and "girl")
 local PLAY_ANIMATION_TARGETS: { [string]: string } = {
-	boy = "boy",
 	boy = "boy",
 	player = "boy",
 	dad = "dad",
 	opponent = "dad",
-	girl = "girl",
 	girl = "girl",
 }
 local CAMERA_FOLLOW_RATE = 0.04
@@ -204,6 +207,20 @@ function Play:create(layer: Frame)
 
 	-- the stage and characters (camGame)
 	self.stage = Stage.new(self.gameLayer, playData.stage or "mainStage", self.characters)
+	-- stages and characters the chart's events switch to (Corruption's ChangeStage / ChangeCharacter), made up front
+	for _, e in chart.events or {} do
+		local v = e.value
+		if type(v) == "table" then
+			if e.kind == "ChangeStage" and type(v.stageid) == "string" then
+				self.stage:preloadStage(Names.clean(v.stageid))
+			elseif (e.kind == "ChangeCharacter" or e.kind == "ChangeCharacterCL") and type(v.newchar) == "string" then
+				local slot = EVENT_SLOTS[Names.clean(tostring(v.character or ""))]
+				if slot then
+					self.stage:preloadCharacter(slot, Names.clean(v.newchar))
+				end
+			end
+		end
+	end
 	self.scripts = Scripts.attach(self)
 	self.stageZoom = self.stage.cameraZoom
 	self.currentCameraZoom = self.stageZoom
@@ -244,6 +261,17 @@ end
 
 -- (re)start: everything back to the beginning of the song, then the countdown
 function Play:startCountdownFresh()
+	-- back to the stage and characters the song started with
+	if self.stage:resetToStart() then
+		self.stageZoom = self.stage.cameraZoom
+		local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")
+		if boy then
+			self.hud:setPlayerIcon(boy.charId)
+		end
+		if dad then
+			self.hud:setOpponentIcon(dad.charId)
+		end
+	end
 	if self.scripts then
 		self.scripts:reset()
 	end
@@ -301,6 +329,9 @@ function Play:startCountdownFresh()
 	if self.scripts and self.scripts.skipCountdown then
 		conductor:update(self.startTimestamp - 1, false)
 		self.countdownStep = 4 -- past the last countdown step: no sounds or pictures
+	elseif self.scripts and self.scripts.countdownDelay then
+		-- or hold it back a moment (Vs Kapi's traffic light gets its start sound first)
+		conductor:update(self.startTimestamp - conductor:beatLengthMs() * 5 - self.scripts.countdownDelay * 1000, false)
 	end
 end
 
@@ -319,8 +350,10 @@ function Play:prefetch()
 	for digit = 0, 9 do
 		Assets.prefetch("Images", ns.combo.path .. digit)
 	end
-	for _, name in { "ready", "set", "go" } do
-		Assets.prefetch("Images", ns.countdown.path .. name)
+	if not ns.countdown.hidden then
+		for _, name in { "ready", "set", "go" } do
+			Assets.prefetch("Images", ns.countdown.path .. name)
+		end
 	end
 	for _, sound in ns.countdown.sounds do
 		Assets.prefetchSound(sound)
@@ -350,6 +383,7 @@ function Play:updateCountdown()
 	local step = math.floor((conductor.songPosition - (self.startTimestamp - beatLen * 5)) / beatLen + 1e-6)
 	while self.countdownStep < step and self.countdownStep < 4 do
 		self.countdownStep += 1
+		self.scripts:countdownStep(self.countdownStep)
 		local info = COUNTDOWN_STEPS[self.countdownStep + 1]
 		if info then
 			Audio.playOnce(self.noteStyle.countdown.sounds[info.sound], COUNTDOWN_VOLUME)
@@ -397,6 +431,7 @@ end
 
 function Play:handleEvent(e: any)
 	local kind = e.kind
+	self.scripts:songEvent(e)
 	local v = e.value
 	local conductor = Conductor.instance
 	if kind == "FocusCamera" then
@@ -475,7 +510,7 @@ function Play:handleEvent(e: any)
 		if type(v) ~= "table" or v.anim == nil then
 			return
 		end
-		local target = string.lower(tostring(v.target or "boy"))
+		local target = string.lower(Names.clean(tostring(v.target or "boy")))
 		local slot = PLAY_ANIMATION_TARGETS[target]
 		local c = if slot then self.stage:getCharacter(slot) else nil
 		if c then
@@ -535,6 +570,34 @@ function Play:handleEvent(e: any)
 		end
 		self.cameraBopMultiplier = 1 + (DEFAULT_BOP_INTENSITY - 1) * intensity
 		self.camHUD.zoom += (DEFAULT_BOP_INTENSITY - 1) * intensity * 2
+	elseif kind == "ChangeStage" then
+		-- SC_ChangeStageEvent: the same characters on another stage, and that stage's zoom
+		if type(v) == "table" and type(v.stageid) == "string" and self.stage:swapStage(Names.clean(v.stageid)) then
+			self.stageZoom = self.stage.cameraZoom
+			self.currentCameraZoom = self.stageZoom
+		end
+	elseif kind == "ChangeCharacter" or kind == "ChangeCharacterCL" then
+		-- ChangeCharacterEvent(CL): a new character in the old one's place, with its health icon
+		if type(v) == "table" and type(v.newchar) == "string" then
+			local slot = EVENT_SLOTS[Names.clean(tostring(v.character or ""))]
+			local c = if slot then self.stage:changeCharacter(slot, Names.clean(v.newchar)) else nil
+			if c and self.hud then
+				if slot == "boy" then
+					self.hud:setPlayerIcon(c.charId)
+				elseif slot == "dad" then
+					self.hud:setOpponentIcon(c.charId)
+				end
+			end
+		end
+	elseif kind == "SetHealthIcon" then
+		-- SetHealthIconSongEvent: char 0 is the player, 1 the opponent
+		if type(v) == "table" and type(v.id) == "string" and self.hud then
+			if tonumber(v.char) == 0 then
+				self.hud:setPlayerIcon(Names.clean(v.id))
+			else
+				self.hud:setOpponentIcon(Names.clean(v.id))
+			end
+		end
 	elseif kind == "AddCameraZoom" then
 		-- Psych and Codename "Add Camera Zoom": one extra bop of the cameras
 		if type(v) ~= "table" or not Preferences.zoomCamera then
@@ -605,6 +668,32 @@ end
 
 function Play:goodNoteHit(n: any, eventTime: number)
 	local conductor = Conductor.instance
+	local noteKind = n.noteData and n.noteData.kind
+	if noteKind == "corrupt" then
+		-- CorruptNote: not scored, a quarter of the health bar gone, and the boy flinches
+		self.playerStrumline:hitNote(n, false, conductor.songPosition)
+		self.health -= 25 / 100 * HEALTH_MAX
+		local boy = self.stage:getCharacter("boy")
+		if boy and boy:hasAnimation("hit") then
+			boy:playAnimation("hit", true, true)
+		end
+		Audio.playOnce("event_corrupt" .. math.random(1, 3), 0.5 + math.random() * 0.1)
+		return
+	elseif noteKind == "bullet" then
+		-- BulletNote: the opponent shoots and the boy dodges; it doesn't count as a note
+		self.playerStrumline:hitNote(n, false, conductor.songPosition)
+		self.tallies.totalNotes -= 1
+		Audio.playOnce("event_hankshoot", 1)
+		local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")
+		if dad and dad:hasAnimation("shoot") then
+			dad.canPlayOtherAnims = true
+			dad:playAnimation("shoot", true, true)
+		end
+		if boy and boy:hasAnimation("dodge") then
+			boy:playAnimation("dodge", true, false)
+		end
+		return
+	end
 	local latencyMs = (os.clock() - eventTime) * 1000
 	local noteDiff = math.floor(conductor.songPosition - n.strumTime - latencyMs)
 	local score = scoreNote(noteDiff)
@@ -629,9 +718,10 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	end
 	self.songAudio:setPlayerVolume(1)
 	local boy = self.stage:getCharacter("boy")
-	if boy then
+	if not self:girlSings(n) and boy then
 		boy:noteHit(n.direction, n.noteData and n.noteData.kind)
 	end
+	self.scripts:playerNoteHit(n)
 	if n.scoreable then
 		self.tallies.totalNotesHit += 1
 		self:applyScore(score, rating, healthChange, isComboBreak)
@@ -644,6 +734,21 @@ function Play:goodNoteHit(n: any, eventTime: number)
 		self:playComboDropAnimation(self.tallies.combo)
 	end
 	self.lastRating = rating
+end
+
+-- SingNotes.hxc: "gf-sing" notes are the girl's alone (true: nobody else sings), "duet" notes are sung
+-- by the girl as well
+function Play:girlSings(n: any): boolean
+	local kind = n.noteData and n.noteData.kind
+	if kind ~= "gf-sing" and kind ~= "duet" then
+		return false
+	end
+	local girl = self.stage:getCharacter("girl")
+	if girl and girl.playSingAnimation then
+		girl:playSingAnimation(n.direction, false)
+		girl.holdTimer = 0
+	end
+	return kind == "gf-sing"
 end
 
 -- BaseCharacter.playComboAnimation (girl only)
@@ -674,15 +779,28 @@ function Play:playComboDropAnimation(comboCount: number)
 end
 
 function Play:onNoteMiss(n: any)
+	local missKind = n.noteData and n.noteData.kind
+	if missKind == "corrupt" then
+		-- letting a corrupt note go by is what you're meant to do
+		n.visible = false
+		return
+	elseif missKind == "bullet" then
+		-- a bullet that isn't dodged hits: a quarter of the health bar
+		Audio.playOnce("event_gunshotPierce", 1)
+		self.health -= 0.5
+		return
+	end
 	local comboBefore = self.tallies.combo
 	self:applyScore(-100, "miss", HEALTH_MISS_PENALTY, true)
 	self:playComboDropAnimation(comboBefore)
 	self.songAudio:setPlayerVolume(0)
 	Audio.playOnce("missnote" .. math.random(1, 3), 0.5 + math.random() * 0.1)
 	local boy = self.stage:getCharacter("boy")
+	local kind = n.noteData and n.noteData.kind
 	if boy then
-		boy:playSingAnimation(n.direction, true)
+		boy:noteMiss(n.direction, kind)
 	end
+	self.scripts:playerNoteMiss(n)
 end
 
 function Play:ghostNoteMiss(direction: number)
@@ -755,6 +873,12 @@ function Play:processNotes(dt: number)
 			continue
 		end
 		local botplayHit = Strumline.processWindow(n, false, songPos)
+		-- "opponentMiss" notes (Vs Whitty's OpponentMissNoteKindWhitty) are let go by
+		if botplayHit and n.noteData and n.noteData.kind == "opponentMiss" then
+			n.hasBeenHit = true
+			n.handledMiss = true
+			continue
+		end
 		if botplayHit then
 			opp:hitNote(n, true, songPos)
 			if n.holdNoteSprite then
@@ -762,7 +886,7 @@ function Play:processNotes(dt: number)
 			end
 			self.songAudio:setOpponentVolume(1)
 			local dad = self.stage:getCharacter("dad")
-			if dad then
+			if not self:girlSings(n) and dad then
 				dad:noteHit(n.direction, n.noteData and n.noteData.kind)
 			end
 			self.scripts:opponentNoteHit(n)
@@ -1287,9 +1411,16 @@ function Play:render()
 	if not self.stage.deathMode then
 		self.scripts:render(self.camGame)
 	end
+	-- a song script can fade the whole HUD (camHUD.alpha), notes and all
+	local hudAlpha = self.hudAlpha or 1
+	self.opponentStrumline.alpha = if self.opponentStrumline.hidden then 0 else hudAlpha
+	self.playerStrumline.alpha = if self.playerStrumline.hidden then 0 else hudAlpha
 	self.opponentStrumline:render(self.camHUD)
 	self.playerStrumline:render(self.camHUD)
-	self.hud:render(self.camHUD)
+	self.hud:render(self.camHUD, hudAlpha)
+	if not self.stage.deathMode then
+		self.scripts:renderHud(self.camHUD)
+	end
 	if self.pause then
 		self.pause:render()
 	end

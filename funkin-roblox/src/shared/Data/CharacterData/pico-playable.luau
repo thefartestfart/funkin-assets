@@ -277,5 +277,21 @@ return {
 			offsets = { 138, 168 },
 			renderType = "animate",
 		},
+		{
+			offsets = { 80, -50 },
+			assetPath = "characters/pico-manifest",
+			prefix = "Cup Throw",
+			name = "cupThrow",
+			animType = "framelabel",
+			renderType = "animate",
+		},
+		{
+			offsets = { 81, -50 },
+			assetPath = "characters/pico-manifest",
+			prefix = "Raspberry",
+			name = "raspberry",
+			animType = "framelabel",
+			renderType = "animate",
+		},
 	},
 }

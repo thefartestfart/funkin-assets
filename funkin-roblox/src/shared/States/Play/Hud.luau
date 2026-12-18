@@ -154,6 +154,30 @@ function Hud:setScore(score: number)
 	self.scoreText.Text = "Score: " .. commas(score)
 end
 
+-- PlayState's "Change Character" (scripts swap the opponent): a new icon in the old one's place
+function Hud:setOpponentIcon(charId: string)
+	local old = self.iconP2
+	if old.bopTween then
+		old.bopTween:cancel()
+	end
+	old:destroy()
+	self.iconP2 = newIcon(self.parent, charId, false)
+	self.iconP2.bopTween = nil
+	self:_placeIcons()
+end
+
+-- the SetHealthIcon event's player side
+function Hud:setPlayerIcon(charId: string)
+	local old = self.iconP1
+	if old.bopTween then
+		old.bopTween:cancel()
+	end
+	old:destroy()
+	self.iconP1 = newIcon(self.parent, charId, true)
+	self.iconP1.bopTween = nil
+	self:_placeIcons()
+end
+
 -- HealthIcon.updatePosition / updateHealthIcon
 function Hud:_placeIcons()
 	local value = self.healthLerp
@@ -217,20 +241,33 @@ function Hud:update(dt: number, health: number)
 	end
 end
 
-function Hud:render(camera: any)
-	self.healthBarBG:render(camera)
+-- alpha (0 to 1) fades the health bar, icons and score together (camHUD.alpha in a song script)
+function Hud:render(camera: any, alpha: number?)
+	local a = alpha or 1
+	local bg, p1, p2 = self.healthBarBG, self.iconP1, self.iconP2
+	local bgA, p1A, p2A = bg.alpha, p1.alpha, p2.alpha
+	bg.alpha, p1.alpha, p2.alpha = bgA * a, p1A * a, p2A * a
+	bg:render(camera)
 	local filled = math.clamp(self.healthLerp / HEALTH_MAX, 0, 1)
 	local redW = self.barW * (1 - filled)
 	Sprite.place(self.red, camera, self.barX, self.barY, redW, self.barH)
 	Sprite.place(self.green, camera, self.barX + redW, self.barY, self.barW - redW, self.barH)
-	self.red.Visible = redW > 0
-	self.green.Visible = self.barW - redW > 0
-	self.iconP1:render(camera)
-	self.iconP2:render(camera)
+	self.red.Visible = redW > 0 and a > 0
+	self.green.Visible = self.barW - redW > 0 and a > 0
+	self.red.BackgroundTransparency = 1 - a
+	self.green.BackgroundTransparency = 1 - a
+	p1:render(camera)
+	p2:render(camera)
+	bg.alpha, p1.alpha, p2.alpha = bgA, p1A, p2A
 	-- score text (16px VCR font in the original), zoomed with the HUD
 	local z = if camera and camera.zoom then camera.zoom else 1
 	Sprite.place(self.scoreText, camera, self.scoreX, self.scoreY, 0, 0)
 	self.scoreZoom.Scale = z
+	if self.scoreAlpha ~= a then
+		self.scoreAlpha = a
+		self.scoreText.TextTransparency = 1 - a
+		self.scoreText.Visible = a > 0
+	end
 	for _, p in self.popups do
 		p.sprite:render(camera)
 	end
@@ -307,6 +344,9 @@ end
 -- Countdown picture ("ready", "set", "go"): centred, fades out over one beat
 function Hud:countdownSprite(name: string, beatLengthMs: number)
 	local style = self.noteStyle
+	if style.countdown.hidden then
+		return
+	end
 	local s = popupSprite(self.parent, style.countdown.path .. name, string.upper(name), style.pixel)
 	s.scaleX, s.scaleY = style.countdown.scale, style.countdown.scale
 	s:updateHitbox()

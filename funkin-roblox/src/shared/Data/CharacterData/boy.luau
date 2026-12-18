@@ -89,5 +89,13 @@ return {
 			name = "scared",
 			prefix = "Scared",
 		},
+		{
+			offsets = { -15, -47 },
+			assetPath = "characters/boy-sky",
+			prefix = "Gesture",
+			name = "pointing",
+			animType = "framelabel",
+			renderType = "animate",
+		},
 	},
 }

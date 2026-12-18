@@ -12,6 +12,7 @@
 
 local Funkin = script.Parent.Parent.Parent
 local Assets = require(Funkin.Engine.Assets)
+local WHITE = Color3.new(1, 1, 1) -- a character's colour tint (FlxSprite.color), none by default
 local Sprite = require(Funkin.Engine.Sprite)
 local AnimateSprite = require(Funkin.Engine.AnimateSprite)
 
@@ -211,11 +212,12 @@ function Character:dance(force: boolean?)
 	if self.shouldAlternate == nil then
 		self.shouldAlternate = self:hasAnimation("danceLeft")
 	end
+	local suffix = self.idleSuffix or ""
 	if self.shouldAlternate then
-		self:playAnimation(if self.hasDanced then "danceRight" else "danceLeft", force)
+		self:playAnimation((if self.hasDanced then "danceRight" else "danceLeft") .. suffix, force)
 		self.hasDanced = not self.hasDanced
 	else
-		self:playAnimation("idle", force)
+		self:playAnimation("idle" .. suffix, force)
 	end
 end
 
@@ -307,6 +309,8 @@ end
 
 -- BaseCharacter.resetCharacter: back to where the stage put it, dancing
 function Character:resetCharacter()
+	self.idleSuffix = ""
+	self.singSuffix = nil
 	self.holdTimer = 0
 	self.canPlayOtherAnims = true
 	if self.originalX then
@@ -324,21 +328,74 @@ end
 ------------------------------------------------------------------------ every frame
 
 -- Character scripts (scripts/characters/*.hxc) that swap the sing animation for some note kinds.
--- tankman.hxc and tankman-bloody.hxc: "ugh" and "hehPrettyGood" notes play those animations instead.
-local NOTE_KIND_ANIMS: { [string]: { [string]: string } } = {
-	tankman = { ugh = "ugh", hehPrettyGood = "hehPrettyGood" },
-	["tankman-bloody"] = { ugh = "ugh", hehPrettyGood = "hehPrettyGood" },
+-- anim: play that animation instead (and let nothing interrupt it); suffix: sing with "-suffix"
+--   tankman.hxc, tankman-bloody.hxc: "ugh" and "hehPrettyGood" notes
+--   Vs Whitty: whitty.hxc, whitty-ballistic.hxc, bf-whitty.hxc, pico-whitty.hxc
+type KindAnim = { anim: string?, suffix: string? }
+local TANKMAN_KINDS: { [string]: KindAnim } = { ugh = { anim = "ugh" }, hehPrettyGood = { anim = "hehPrettyGood" } }
+local WHITTY_KINDS: { [string]: KindAnim } = {
+	hey = { anim = "hey" },
+	alt = { suffix = "alt" },
+	xplode = { suffix = "xplode" },
+	gunfight = { suffix = "gunfight" },
 }
+local BOY_WHITTY_KINDS: { [string]: KindAnim } =
+	{ hey = { anim = "hey" }, cheer = { anim = "cheer" }, alt = { suffix = "alt" } }
+local PICO_WHITTY_KINDS: { [string]: KindAnim } = {
+	hey = { anim = "hey" },
+	cheer = { anim = "cheer" },
+	censor = { suffix = "censor" },
+	alt = { suffix = "alt" },
+	haymaker = { anim = "dodge" },
+}
+local NOTE_KIND_ANIMS: { [string]: { [string]: KindAnim } } = {
+	tankman = TANKMAN_KINDS,
+	["tankman-bloody"] = TANKMAN_KINDS,
+	whitty = WHITTY_KINDS,
+	["whitty-ballistic"] = { alt = { suffix = "alt" } },
+	["bf-whitty"] = BOY_WHITTY_KINDS,
+	["boy-whitty"] = BOY_WHITTY_KINDS,
+	["pico-whitty"] = PICO_WHITTY_KINDS,
+}
+
+-- note kinds that play no animation at all (NoAnimNoteKind)
+local NO_ANIM_KINDS = { noanim = true }
 
 -- What the character does when one of its notes is hit (BaseCharacter.onNoteHit with the script's override)
 function Character:noteHit(direction: number, kind: string?, isHold: boolean?)
+	if kind and NO_ANIM_KINDS[kind] then
+		return
+	end
 	local special = kind and NOTE_KIND_ANIMS[self.charId] and NOTE_KIND_ANIMS[self.charId][kind]
-	if special and self:hasAnimation(special) then
+	if special then
+		if special.anim and self:hasAnimation(special.anim) then
+			self.holdTimer = 0
+			self.canPlayOtherAnims = true
+			self:playAnimation(special.anim, true, true)
+			return
+		elseif special.suffix then
+			self:playSingAnimation(direction, false, special.suffix)
+			return
+		end
+	end
+	-- AnimationSuffixEvent (Sky Reborn): sing with "-suffix" while it is set, when that animation exists
+	local extra = self.singSuffix
+	if extra and extra ~= "" and self:hasAnimation("sing" .. DIRECTIONS[direction + 1] .. extra) then
+		self:playAnimation("sing" .. DIRECTIONS[direction + 1] .. extra, true)
 		self.holdTimer = 0
-		self:playAnimation(special, true, true)
 		return
 	end
 	self:playSingAnimation(direction, isHold == true)
+end
+
+-- the miss animation for a note of this kind (pico-whitty.hxc: "alt" notes miss with "-alt-miss")
+function Character:noteMiss(direction: number, kind: string?)
+	if kind == "alt" and (self.charId == "pico-whitty") then
+		self.holdTimer = 0
+		self:playSingAnimation(direction, false, "alt-miss")
+		return
+	end
+	self:playSingAnimation(direction, true)
 end
 
 -- holdingNote / pressedNote: the player's note keys (only used for the player's character)
@@ -415,6 +472,7 @@ function Character:render(camera: any)
 	part.scrollX, part.scrollY = self.scrollX, self.scrollY
 	part.flipX = self.flipX
 	part.alpha = self.alpha
+	part.color = self.color or WHITE
 	part.angle = self.angle or 0
 	part.visible = self.visible
 	part.zIndex = self.zIndex

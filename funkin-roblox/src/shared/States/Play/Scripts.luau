@@ -7,12 +7,19 @@
 --   songs/stress.hxc + props/TankmanSpriteGroup.hxc + props/TankmanSprite.hxc
 --                                   tankmen run in from the sides and get shot (Stress)
 --   Vs Hijinx: mods/hijinx/scripts/stages/hijinx.hxc, in Hijinx.luau
+--   Vs Whitty: its song, stage and character scripts, in Whitty.luau
+--   Vs Kapi: its song and stage scripts, in Kapi.luau
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
 local Assets = require(Funkin.Engine.Assets)
 local ChartLoader = require(script.Parent.ChartLoader)
 local Hijinx = require(script.Parent.Hijinx)
+local Whitty = require(script.Parent.Whitty)
+local Kapi = require(script.Parent.Kapi)
+local Dissonance = require(script.Parent.Dissonance)
+local Sky = require(script.Parent.Sky)
+local ExtraEvents = require(script.Parent.ExtraEvents)
 
 local GAME_W = 1280
 
@@ -139,6 +146,33 @@ function Scripts.attach(play: any): any
 		self.skipCountdown = true
 	end
 
+	-- Vs Whitty's song and stage scripts
+	if Whitty.wants(play) then
+		self.whitty = Whitty.new(play)
+	end
+
+	-- Vs Kapi's song and stage scripts (its traffic light holds the countdown back a moment)
+	if Kapi.wants(play) then
+		self.kapi = Kapi.new(play)
+		self.countdownDelay = Kapi.COUNTDOWN_DELAY
+	end
+
+	-- Dissonance (Remake)'s stage script (it starts the song with no countdown)
+	if Dissonance.wants(play) then
+		self.dissonance = Dissonance.new(play)
+		self.skipCountdown = true
+	end
+
+	-- Sky Reborn's stage, song and character scripts
+	if Sky.wants(play) then
+		self.sky = Sky.new(play)
+	end
+
+	-- song events that mods add as scripts (Corruption + Extras' fades, flashes, bars, pictures...)
+	if ExtraEvents.wants(play) then
+		self.extra = ExtraEvents.new(play)
+	end
+
 	-- pico-speaker.hxc
 	local girl = play.stage:getCharacter("girl")
 	if girl and girl.charId == "pico-speaker" and girl.playAnimation then
@@ -165,12 +199,105 @@ function Scripts:prefetch()
 	if self.hijinx then
 		self.hijinx:prefetch()
 	end
+	if self.whitty then
+		self.whitty:prefetch()
+	end
+	if self.kapi then
+		self.kapi:prefetch()
+	end
+	if self.dissonance then
+		self.dissonance:prefetch()
+	end
+	if self.sky then
+		self.sky:prefetch()
+	end
+	if self.extra then
+		self.extra:prefetch()
+	end
 end
 
 -- the conductor's beat and step, every frame (stage scripts' onBeatHit / onStepHit)
 function Scripts:onTime(beat: number, step: number)
 	if self.hijinx then
 		self.hijinx:onTime(beat, step)
+	end
+	if self.whitty then
+		self.whitty:onTime(beat, step)
+	end
+	if self.kapi then
+		self.kapi:onTime(beat, step)
+	end
+	if self.dissonance then
+		self.dissonance:onTime(beat, step)
+	end
+	if self.sky then
+		self.sky:onTime(beat, step)
+	end
+	if self.extra then
+		self.extra:onTime(beat, step)
+	end
+end
+
+-- the player hit or missed a note (onNoteHit / onNoteMiss)
+function Scripts:playerNoteHit(n: any)
+	if self.whitty then
+		self.whitty:playerNoteHit(n)
+	end
+	if self.kapi then
+		self.kapi:playerNoteHit(n)
+	end
+	if self.dissonance then
+		self.dissonance:playerNoteHit(n)
+	end
+	if self.sky then
+		self.sky:playerNoteHit(n)
+	end
+	if self.extra then
+		self.extra:playerNoteHit(n)
+	end
+end
+
+function Scripts:playerNoteMiss(n: any)
+	if self.whitty then
+		self.whitty:playerNoteMiss(n)
+	end
+	if self.kapi then
+		self.kapi:playerNoteMiss(n)
+	end
+	if self.dissonance then
+		self.dissonance:playerNoteMiss(n)
+	end
+	if self.sky then
+		self.sky:playerNoteMiss(n)
+	end
+	if self.extra then
+		self.extra:playerNoteMiss(n)
+	end
+end
+
+-- the countdown moved on a step (onCountdownStep): 0 to 3 are three, two, one, go; 4 is its end
+function Scripts:countdownStep(stepNo: number)
+	if self.kapi then
+		self.kapi:countdownStep(stepNo)
+	end
+end
+
+-- a chart event (onSongEvent)
+function Scripts:songEvent(e: any)
+	if self.whitty then
+		self.whitty:songEvent(e)
+	end
+	if self.kapi then
+		self.kapi:songEvent(e)
+	end
+	if self.dissonance then
+		self.dissonance:songEvent(e)
+	end
+	if self.sky then
+		self.sky:songEvent(e)
+	end
+	if self.extra then
+		self.extra:songEvent(e)
 	end
 end
 
@@ -179,11 +306,32 @@ function Scripts:opponentNoteHit(n: any)
 	if self.hijinx then
 		self.hijinx:opponentNoteHit(n)
 	end
+	if self.sky then
+		self.sky:opponentNoteHit(n)
+	end
+	if self.extra then
+		self.extra:opponentNoteHit(n)
+	end
 end
 
 function Scripts:reset()
 	if self.hijinx then
 		self.hijinx:reset()
+	end
+	if self.whitty then
+		self.whitty:reset()
+	end
+	if self.kapi then
+		self.kapi:reset()
+	end
+	if self.dissonance then
+		self.dissonance:reset()
+	end
+	if self.sky then
+		self.sky:reset()
+	end
+	if self.extra then
+		self.extra:reset()
 	end
 	if self.pico then
 		self.picoQueue = table.clone(self.picoNotes)
@@ -225,6 +373,21 @@ function Scripts:update(dt: number, songPos: number)
 	if self.hijinx then
 		self.hijinx:update(dt, songPos)
 	end
+	if self.whitty then
+		self.whitty:update(dt, songPos)
+	end
+	if self.kapi then
+		self.kapi:update(dt, songPos)
+	end
+	if self.dissonance then
+		self.dissonance:update(dt, songPos)
+	end
+	if self.sky then
+		self.sky:update(dt, songPos)
+	end
+	if self.extra then
+		self.extra:update(dt, songPos)
+	end
 
 	local pico = self.pico
 	if pico and self.picoQueue then
@@ -265,14 +428,63 @@ function Scripts:render(camera: any)
 	if self.hijinx then
 		self.hijinx:render(camera)
 	end
+	if self.whitty then
+		self.whitty:render(camera)
+	end
+	if self.kapi then
+		self.kapi:render(camera)
+	end
+	if self.dissonance then
+		self.dissonance:render(camera)
+	end
+	if self.sky then
+		self.sky:render(camera)
+	end
+	if self.extra then
+		self.extra:render(camera)
+	end
 	for _, t in self.tankmen do
 		t.sprite:render(camera)
+	end
+end
+
+-- drawn on the HUD camera, after the HUD
+function Scripts:renderHud(camera: any)
+	if self.whitty then
+		self.whitty:renderHud(camera)
+	end
+	if self.kapi then
+		self.kapi:renderHud(camera)
+	end
+	if self.dissonance then
+		self.dissonance:renderHud(camera)
+	end
+	if self.sky then
+		self.sky:renderHud(camera)
+	end
+	if self.extra then
+		self.extra:renderHud(camera)
 	end
 end
 
 function Scripts:setVisible(on: boolean)
 	if self.hijinx then
 		self.hijinx:setVisible(on)
+	end
+	if self.whitty then
+		self.whitty:setVisible(on)
+	end
+	if self.kapi then
+		self.kapi:setVisible(on)
+	end
+	if self.dissonance then
+		self.dissonance:setVisible(on)
+	end
+	if self.sky then
+		self.sky:setVisible(on)
+	end
+	if self.extra then
+		self.extra:setVisible(on)
 	end
 	for _, t in self.tankmen do
 		t.sprite.gui.Visible = on and t.sprite.visible
@@ -283,6 +495,26 @@ function Scripts:destroy()
 	if self.hijinx then
 		self.hijinx:destroy()
 		self.hijinx = nil
+	end
+	if self.whitty then
+		self.whitty:destroy()
+		self.whitty = nil
+	end
+	if self.kapi then
+		self.kapi:destroy()
+		self.kapi = nil
+	end
+	if self.dissonance then
+		self.dissonance:destroy()
+		self.dissonance = nil
+	end
+	if self.sky then
+		self.sky:destroy()
+		self.sky = nil
+	end
+	if self.extra then
+		self.extra:destroy()
+		self.extra = nil
 	end
 	for _, t in self.tankmen do
 		t.sprite:destroy()

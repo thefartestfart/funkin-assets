@@ -36,6 +36,7 @@ After uploading each file to Roblox, put its ID in AssetIds.luau, like
     ["mainmenu_storymode_1"] = "rbxassetid://1234567890",
 """
 
+import glob
 import json
 import math
 import os
@@ -122,7 +123,10 @@ def write_module(rel_path_in_shared, text):
 def parse_sparrow(xml_path):
     with open(xml_path, "rb") as f:
         data = f.read()
-    data = data.lstrip(b"\xef\xbb\xbf")
+    data = data.lstrip(b"\xef\xbb\xbf").lstrip()  # some sheets start with a blank line
+    decl = data.find(b"<?xml")
+    if decl > 0:
+        data = data[decl:]  # a comment or stray text before the declaration (some mod sheets have one)
     try:
         root = ET.fromstring(data)
     except ET.ParseError:
@@ -130,7 +134,7 @@ def parse_sparrow(xml_path):
         def fix_attr(m):
             v = re.sub(rb"&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)", b"&amp;", m.group(2))
             return m.group(1) + v.replace(b"<", b"&lt;") + b'"'
-        data = re.sub(rb'(name=")([^"]*)"', fix_attr, data)
+        data = re.sub(rb'((?:name|imagePath)=")([^"]*)"', fix_attr, data)
         root = ET.fromstring(data)
     frames = []
     for st in root.iter("SubTexture"):
@@ -399,9 +403,51 @@ def mat_mul(m, n):
             a * tx2 + c * ty2 + tx, b * tx2 + d * ty2 + ty]
 
 
+# mods/<mod>/_merge folders: Polymod JSON patches applied to the file at the same path
+MERGE_ROOTS = []
+
+
+def apply_json_patch(data, ops):
+    """Polymod/RFC 6902 style patch: add, replace and remove ops (paths like /ownedChars/-)."""
+    for op in ops if isinstance(ops, list) else []:
+        parts = [p.replace("~1", "/").replace("~0", "~") for p in op.get("path", "").split("/")[1:]]
+        if not parts:
+            continue
+        target = data
+        for key in parts[:-1]:
+            target = target[int(key)] if isinstance(target, list) else target.setdefault(key, {})
+        last = parts[-1]
+        kind = op.get("op")
+        if isinstance(target, list):
+            if kind == "add":
+                if last == "-":
+                    target.append(op.get("value"))
+                else:
+                    target.insert(int(last), op.get("value"))
+            elif kind == "replace":
+                target[int(last)] = op.get("value")
+            elif kind == "remove":
+                del target[int(last)]
+        else:
+            if kind in ("add", "replace"):
+                target[last] = op.get("value")
+            elif kind == "remove":
+                target.pop(last, None)
+    return data
+
+
 def load_json(path):
     with open(path, "rb") as f:
-        return json.loads(f.read().decode("utf-8-sig"))
+        data = json.loads(f.read().decode("utf-8-sig"))
+    norm = path.replace("\\", "/")
+    if "/_merge/" not in norm and "/data/" in norm:
+        rel = "data/" + norm.split("/data/", 1)[1]
+        for root in MERGE_ROOTS:
+            mp = os.path.join(root, rel)
+            if os.path.isfile(mp):
+                with open(mp, "rb") as f:
+                    data = apply_json_patch(data, json.loads(f.read().decode("utf-8-sig")))
+    return data
 
 
 def timeline_length(tl):
@@ -777,6 +823,22 @@ def to_luau(value, indent=0):
     return lua_str(str(value))
 
 
+def mod_difficulty_pictures(build):
+    """freeplay/freeplay<diff> for every difficulty a mod's song has that has a picture."""
+    diffs = set()
+    for meta in glob.glob(os.path.join(build, "mods", "*", "data", "songs", "*", "*-metadata*.json")):
+        try:
+            diffs.update(load_json(meta).get("playData", {}).get("difficulties", []) or [])
+        except Exception:
+            pass
+    out = []
+    for d in sorted(diffs - {"easy", "normal", "hard", "erect", "nightmare"}):
+        rel = "freeplay/freeplay" + d
+        if find_in_build(build, "images/" + rel, ".png"):
+            out.append(rel)
+    return out
+
+
 def list_in_build(build, rel_dir):
     """All files in a folder of the build, mods first. Returns {file name: path} (mods win)."""
     rel_dir = rel_dir.replace("\\", "/")
@@ -919,6 +981,9 @@ def build_freeplay(build, ids_needed):
                 "freeplay/clearBox", "freeplay/seperator", "freeplay/miniArrow", "freeplay/beatglow",
                 "freeplay/freeplayeasy", "freeplay/freeplaynormal", "freeplay/freeplayhard", "freeplay/freeplayerect",
                 "freeplay/freeplaynightmare"):
+        ok &= build_picture(build, rel, ids_needed, done)
+    # difficulty names that mods add (Corruption's "extras" and "old"): freeplay/freeplay<diff>
+    for rel in mod_difficulty_pictures(build):
         ok &= build_picture(build, rel, ids_needed, done)
     style_atlases = []
     for st in (styles or {"bf": style}).values():
@@ -1150,7 +1215,236 @@ STAGE_SCRIPT_SPRITES = {
     # Vs Hijinx (mods/hijinx/scripts/stages/hijinx.hxc): the HA / PU! / YEA! speech bubbles
     "hijinx": [("shared", "backgrounds/hiStage/txt_HA"), ("shared", "backgrounds/hiStage/txt_PU"),
                ("shared", "backgrounds/hiStage/txt_YEA")],
+    # Vs Whitty (mods/whitty/scripts/songs/ballistic.hxc): the Xplode bomb timer on the HUD and the smoke
+    # left where the boy and girl stood. A third value says what kind of picture it is (default sparrow).
+    "whittyAlleyBallistic": [("shared", "whitty/xplodeTimer/fuseBurn"), ("shared", "whitty/xplodeTimer/fuse", "image"),
+                             ("shared", "whitty/xplodeTimer/bombGraphic", "animate"),
+                             ("shared", "characters/bfBallisticSmoke", "animate"),
+                             ("shared", "characters/gfBallisticSmoke", "animate")],
 }
+# Vs Kapi (mods/kapi/scripts/modules/DpzKapiKapiModule.hxc): the traffic light countdown on every Kapi stage,
+# and dpz_pyoro.hxc's city pictures behind Pyoro
+KAPI_STAGES = ("dpz_kapiArcade", "dpz_kapiArcadeClosed", "dpz_kapiArcadeNew", "dpz_kapiArcadeReallyClosed",
+               "dpz_kapiArcadeSunset", "dpz_kapiGNWZone", "dpz_kapiPyoroStage", "dpz_unknown")
+for _kid in KAPI_STAGES:
+    STAGE_SCRIPT_SPRITES[_kid] = [("shared", "dpz/kapi/notestyle/kapicountdown")]
+# Dissonance (Remake) (stages/whiteAcropolis.lua, a Psych Engine script): the sky, the scrolling ruins,
+# the snow and the arrows' glow, all drawn by Play/Dissonance.luau
+STAGE_SCRIPT_SPRITES["whiteAcropolis"] = [("shared", "dissonance/" + p, "image") for p in (
+    "stages/whiteAcropolis/sky", "stages/whiteAcropolis/background4", "stages/whiteAcropolis/optimized_background3",
+    "stages/whiteAcropolis/optimized_background1-2", "stages/whiteAcropolis/optimized_background1-1",
+    "stages/whiteAcropolis/optimized_ground", "snow1", "snow2", "snow3", "snow4", "arrowAura")]
+STAGE_SCRIPT_SPRITES["dpz_kapiPyoroStage"] += [("shared", f"dpz/kapi/stage/pyoro/bg{i}", "image") for i in range(1, 5)]
+
+# Sky Reborn (mods/sky/scripts/stages/theShift*.hxc and its character scripts), drawn by Play/Sky.luau:
+# the candy shower and its glow, the floating hearts, the dark stage's patterns, the Manifest lasers,
+# the scrolling MANIFEST column, the moving smoke, Nene's rocket, Sky's scream beam and the red border
+def _sky(*names, kind="image"):
+    return [("shared", "shift/" + n, kind) for n in names]
+SKY_CANDY = _sky(*("candy/" + c for c in ("boyfriendHeart", "jollyRancher", "lollipop", "packofSkittles",
+                                          "popTart", "xoxoHeart", "taco")), "lollipopGradient", "tacoGradient",
+                 "candyStick")
+SKY_DARK = _sky("erect/angerManaged", "erect/purpleSadnessShader", "fx/angryVignette") + \
+    [("shared", "skyweek/skyScreamingFX")]
+SKY_MANIFEST = _sky("manifest/delusionRay", "manifest/manifestWall", "manifest/giygas", "manifest/manifestRocket",
+                    kind="sparrow")
+for _sid, _list in (("theShift", SKY_CANDY), ("theShiftErect", SKY_CANDY + _sky("erect/seamlessHearts")),
+                    ("theShiftDark", SKY_DARK), ("theShiftDarkErect", SKY_DARK),
+                    ("theShiftManifest", SKY_MANIFEST), ("theShiftManifestErect", SKY_MANIFEST),
+                    ("theShiftScenecore", _sky("erect/seamlessHearts"))):
+    STAGE_SCRIPT_SPRITES[_sid] = _list
+    STAGE_SCRIPT_SPRITES[_sid.replace("Erect", "Harder")] = _list
+
+# sounds that stage and song scripts play by hand: stage id -> [(sound name in the game, path)]
+WHITTY_CAR_SOUNDS = [(f"whitty_carPass{i}", f"sounds/whitty/carPass{i}") for i in range(4)]
+WHITTY_MISS_SOUNDS = [(f"whitty_Badnoise{i}", f"sounds/whitty/Badnoise{i}") for i in range(1, 4)]
+STAGE_SCRIPT_SOUNDS = {
+    "whittyAlley": WHITTY_MISS_SOUNDS,
+    "whittyAlleyErect": WHITTY_CAR_SOUNDS + WHITTY_MISS_SOUNDS,
+    "whittyAlleyBallistic": [("whitty_bombTicks", "sounds/whitty/bombTicks"),
+                             ("whitty_whittyBlowsUp", "sounds/whitty/whittyBlowsUp")],
+}
+SKY_SOUNDS = [("sky_boyHawk", "sounds/boyfriendHawk"), ("sky_tomatoSplat", "sounds/tomatoSplat"),
+              ("sky_picoRaspberry", "sounds/picoRaspberry")]
+for _sid in ("theShift", "theShiftErect", "theShiftDark", "theShiftDarkErect", "theShiftManifest",
+             "theShiftManifestErect", "theShiftScenecore"):
+    STAGE_SCRIPT_SOUNDS[_sid] = SKY_SOUNDS
+    STAGE_SCRIPT_SOUNDS[_sid.replace("Erect", "Harder")] = SKY_SOUNDS
+for _kid in KAPI_STAGES:
+    STAGE_SCRIPT_SOUNDS[_kid] = [("kapi_startSong", "sounds/gameplay/countdown/kapi/startSong")]
+
+
+NOTE_DIRS = ("left", "down", "up", "right")
+COVER_COLORS = ("Purple", "Blue", "Green", "Red")
+
+
+def _style_path(asset_path):
+    """A note style's assetPath as the game names the picture ("default:" means the base game's)."""
+    if not asset_path:
+        return None
+    return asset_path.split(":", 1)[1] if ":" in asset_path else asset_path
+
+
+def build_mod_notestyles(build, ids_needed):
+    """Note styles that mods add (data/notestyles/<id>.json, other than funkin and pixel), written to
+    Data/NoteStyles.luau for NoteStyles.luau to read. Anything a style leaves out comes from funkin."""
+    ok = True
+    styles = {}
+    for name, path in sorted(list_in_build(build, "data/notestyles").items()):
+        sid = name[:-5] if name.endswith(".json") else None
+        if not sid or sid in ("funkin", "pixel"):
+            continue
+        try:
+            d = load_json(path)
+        except ValueError as e:
+            print(f"!! could not read note style {name}: {e}")
+            ok = False
+            continue
+        a = d.get("assets") or {}
+        out = {"id": clean(sid), "fallback": d.get("fallback") or "funkin"}
+
+        def atlas(rel):
+            nonlocal ok
+            lib = rel.split(":", 1)[0] if rel and ":" in rel else None
+            rel = _style_path(rel)  # "shared:x" names a library; the files are found without it
+            if rel and lib and lib not in ("shared", "default", "preload") and not find_in_build(build, "images/" + rel, ".png"):
+                rel = lib + "/" + rel  # only in a week library (like week6:pixelNoteHoldCover): built under that name
+                if rel not in done:
+                    done.add(rel)
+                    png = find_lib(build, lib, "images/" + rel.split("/", 1)[1], ".png")
+                    xml = find_lib(build, lib, "images/" + rel.split("/", 1)[1], ".xml")
+                    if png and xml:
+                        ok &= build_atlas_from(png, xml, "images/" + rel, ids_needed)
+                    else:
+                        print(f"!! MISSING spritesheet images/{rel}.png / .xml")
+                        ok = False
+                return rel
+            if rel and rel not in done:
+                done.add(rel)
+                ok &= build_atlas(build, "images/" + rel, ids_needed)
+            return rel
+        done = set()
+
+        note = a.get("note")
+        if note and note.get("assetPath"):
+            nd = note.get("data") or {}
+            out["note"] = {"atlas": atlas(note["assetPath"]), "scale": note.get("scale", 1),
+                           "pixel": bool(note.get("isPixel")),
+                           "prefixes": [(nd.get(dr) or {}).get("prefix", "note" + dr.capitalize()) for dr in NOTE_DIRS]}
+        strum = a.get("noteStrumline")
+        if strum and strum.get("assetPath"):
+            sd = strum.get("data") or {}
+            def pre(dr, kind):
+                return (sd.get(dr + kind) or {}).get("prefix", kind.lower() + dr.capitalize() + "0")
+            out["strum"] = {"atlas": atlas(strum["assetPath"]), "scale": strum.get("scale", 1),
+                            "offsets": strum.get("offsets") or [0, 0],
+                            "static": [pre(dr, "Static") for dr in NOTE_DIRS],
+                            "press": [pre(dr, "Press") for dr in NOTE_DIRS],
+                            "confirm": [pre(dr, "Confirm") for dr in NOTE_DIRS]}
+        hold = a.get("holdNote")
+        if hold and hold.get("assetPath"):
+            rel = "images/" + _style_path(hold["assetPath"])
+            png = find_in_build(build, rel, ".png")
+            if png:
+                W, H = Image.open(png).size
+                ok &= build_grid(build, rel, W // 8, H, ids_needed, png=png)
+                pixel = bool(hold.get("isPixel"))
+                out["hold"] = {"grid": _style_path(hold["assetPath"]), "scale": hold.get("scale", 1), "frameW": W // 8, "frameH": H,
+                               "endOffset": 1 if pixel else 0.5, "bottomClip": 1 if pixel else 0.9,
+                               "offsets": hold.get("offsets") or [0, 0]}
+            else:
+                print(f"!! MISSING hold note picture {rel}.png")
+                ok = False
+        splash = a.get("noteSplash")
+        if splash and splash.get("assetPath"):
+            sd = splash.get("data") or {}
+            out["splash"] = {"atlas": atlas(splash["assetPath"]), "scale": splash.get("scale", 1),
+                             "alpha": splash.get("alpha", 1), "offsets": splash.get("offsets") or [0, 0],
+                             "fps": sd.get("framerateDefault", 24), "fpsVariance": sd.get("framerateVariance", 2),
+                             "enabled": sd.get("enabled", True),
+                             "prefixes": [[x.get("prefix", "") for x in (sd.get(dr + "Splashes") or [])] for dr in NOTE_DIRS]}
+        cover = a.get("holdNoteCover")
+        if cover:
+            cd = cover.get("data") or {}
+            atlases, start, hold_, fin = [], [], [], []
+            for dr in NOTE_DIRS:
+                e = cd.get(dr) or {}
+                atlases.append(atlas(e.get("assetPath") or cover.get("assetPath") or None) or "")
+                start.append((e.get("start") or {}).get("prefix", ""))
+                hold_.append((e.get("hold") or {}).get("prefix", ""))
+                fin.append((e.get("end") or {}).get("prefix", ""))
+            if all(atlases):
+                out["cover"] = {"atlases": atlases, "scale": cover.get("scale", 1),
+                                "offsets": cover.get("offsets") or [0, 0],
+                                "start": start, "hold": hold_, "finish": fin}
+
+        # countdown: sounds always; pictures only when they're big enough to see
+        sounds = []
+        pics = {}
+        for i, (key, pic) in enumerate((("countdownThree", None), ("countdownTwo", "ready"),
+                                        ("countdownOne", "set"), ("countdownGo", "go"))):
+            e = a.get(key) or {}
+            audio = _style_path((e.get("data") or {}).get("audioPath"))
+            if audio:
+                snd = "notestyle_" + clean(audio.replace("/", "_"))
+                ok &= copy_audio(build, "sounds/" + audio, snd, ids_needed)
+                sounds.append(snd)
+            else:
+                sounds.append("")
+            if pic and e.get("assetPath") and (e.get("scale") or 1) >= 0.01:
+                pics[pic] = _style_path(e["assetPath"])
+        out["countdown"] = {"sounds": sounds, "hidden": not pics}
+        if pics:
+            first = next(iter(pics.values()))
+            out["countdown"]["path"] = first[: first.rfind("/") + 1]
+            out["countdown"]["scale"] = (a.get("countdownGo") or {}).get("scale", 1)
+
+        def popup_dir(keys, suffix):
+            paths = [_style_path((a.get(k) or {}).get("assetPath")) for k in keys]
+            if not all(paths):
+                return None
+            base = paths[0][: paths[0].rfind("/") + 1]
+            return base if all(p.startswith(base) for p in paths) else None
+        jd = popup_dir(("judgementSick", "judgementGood", "judgementBad", "judgementShit"), "")
+        if jd:
+            out["judgement"] = {"path": jd, "scale": (a.get("judgementSick") or {}).get("scale", 1)}
+            for r in ("sick", "good", "bad", "shit"):
+                ok &= build_image(build, "images/" + jd + r, ids_needed)
+        cd_ = popup_dir([f"comboNumber{i}" for i in range(10)], "")
+        if cd_:
+            out["combo"] = {"path": cd_ + "num", "scale": (a.get("comboNumber0") or {}).get("scale", 1)}
+            for i in range(10):
+                ok &= build_image(build, f"images/{cd_}num{i}", ids_needed)
+        styles[clean(sid)] = out
+    write_module(os.path.join("Data", "NoteStyles.luau"),
+                 "-- Generated by tools/build_assets.py from mods' data/notestyles. Don't edit by hand.\n"
+                 f"return {to_luau(styles)}\n")
+    print(f"ok {len(styles)} mod note style(s)")
+    return ok
+
+
+def scan_chart_events(chart, stages_used, event_images, event_sounds):
+    """Stages a chart switches to (ChangeStage) and the pictures and sounds its events show and play."""
+    for e in chart.get("events") or []:
+        kind, v = e.get("e"), e.get("v")
+        if not isinstance(v, dict):
+            continue
+        if kind == "ChangeStage" and v.get("stageid"):
+            stages_used.add(str(v["stageid"]))
+        elif kind == "ShowImageEvent" and v.get("image"):
+            event_images.add(str(v["image"]))
+        elif kind == "extra-events-playSoundEvent" and v.get("audioName"):
+            event_sounds.add(str(v["audioName"]))
+    # note kinds that play their own sounds (Corruption's CorruptNote and BulletNote)
+    kinds = set()
+    for notes in (chart.get("notes") or {}).values():
+        for n in notes if isinstance(notes, list) else []:
+            if isinstance(n, dict) and n.get("k"):
+                kinds.add(n["k"])
+    if "corrupt" in kinds:
+        event_sounds.update(("corrupt1", "corrupt2", "corrupt3"))
+    if "bullet" in kinds:
+        event_sounds.update(("hankshoot", "gunshotPierce"))
 
 
 def build_gameplay(build, ids_needed, song_audio=True):
@@ -1178,6 +1472,7 @@ def build_gameplay(build, ids_needed, song_audio=True):
     else:
         print("!! MISSING pixel note picture week6:weeb/pixelUI/arrowEndsNew")
         ok = False
+    ok &= build_mod_notestyles(build, ids_needed)
     pics = ["images/healthBar", "images/funkay"]  # funkay: the loading screen picture
     for style in ("funkin", "pixel"):
         pics += [f"images/ui/countdown/{style}/{n}" for n in ("ready", "set", "go")]
@@ -1227,6 +1522,7 @@ def build_gameplay(build, ids_needed, song_audio=True):
 
     # charts: data/songs/<id>/<id>-chart[-variation].json -> Data/Charts/<id>/<variation>/<difficulty>
     stages_used = set()
+    event_images, event_sounds = set(), set()
     charts = 0
     for song_id, folder in list_in_build(build, "data/songs").items():
         if not os.path.isdir(folder):
@@ -1235,7 +1531,9 @@ def build_gameplay(build, ids_needed, song_audio=True):
             m = re.match(re.escape(song_id) + r"-chart(?:-([\w-]+))?\.json$", name)
             if m:
                 try:
-                    charts += write_chart_modules(song_id, m.group(1) or "default", load_json(os.path.join(folder, name)))
+                    chart_json = load_json(os.path.join(folder, name))
+                    charts += write_chart_modules(song_id, m.group(1) or "default", chart_json)
+                    scan_chart_events(chart_json, stages_used, event_images, event_sounds)
                 except ValueError as e:
                     print(f"!! could not read {name}: {e}")
                     ok = False
@@ -1265,6 +1563,20 @@ def build_gameplay(build, ids_needed, song_audio=True):
                         shutil.copyfile(os.path.join(audio_dir, f), os.path.join(UPLOAD, "audio", key + ext))
                         ids_needed["Sounds"].append(key)
     print(f"ok {charts} chart modules")
+    # pictures and sounds that chart events show and play (Corruption's ShowImageEvent and playSound)
+    for asset in sorted(event_images):
+        rel = "images/shared/" + asset
+        png = find_lib(build, "shared", "images/" + asset, ".png")
+        if not png:
+            print(f"!! MISSING event picture images/{asset}.png")
+            ok = False
+            continue
+        img = Image.open(png).convert("RGBA")
+        ok &= build_image(build, rel, ids_needed, img=img, source=os.path.relpath(png, build))
+    for snd in sorted(event_sounds):
+        name = "event_" + snd
+        if name not in ids_needed["Sounds"]:
+            ok &= copy_audio(build, "sounds/" + snd, name, ids_needed)
     if song_audio:
         # the Pico mixes, Winter Horrorland and Monster play as one mixed file each
         from merge_song_audio import load_metadata, merge_songs
@@ -1291,11 +1603,11 @@ def build_gameplay(build, ids_needed, song_audio=True):
         # the game treats an unknown library as the default one, so do the same
         if not re.fullmatch(r"[A-Za-z0-9_-]+", str(data.get("directory") or "shared")):
             data["directory"] = "shared"
+        if stage_id not in stages_used:
+            continue  # no song uses it, so its pictures aren't built either
         write_module(os.path.join("Data", "Stages", stage_id + ".luau"),
                      f"-- Generated by tools/build_assets.py from data/stages/{name}. Don't edit by hand.\n"
                      f"return {to_luau(data)}\n")
-        if stage_id not in stages_used:
-            continue
         lib = data.get("directory") or "shared"
         for prop in data.get("props", []):
             asset = prop.get("assetPath") or ""
@@ -1336,9 +1648,32 @@ def build_gameplay(build, ids_needed, song_audio=True):
                 img = Image.open(png).convert("RGBA")
                 done[rel] = build_image(build, rel, ids_needed, img=img, source=os.path.relpath(png, build))
         # sprites the stage's and songs' scripts add (scripts/stages, scripts/songs); the game's Play/Scripts uses them
-        for plib, asset in STAGE_SCRIPT_SPRITES.get(stage_id, []):
+        for entry in STAGE_SCRIPT_SPRITES.get(stage_id, []):
+            plib, asset = entry[0], entry[1]
+            kind = entry[2] if len(entry) > 2 else "sparrow"
             rel = f"images/{plib}/{asset}"
             if rel in done:
+                continue
+            if kind == "animate":
+                anim_path = find_lib(build, plib, "images/" + asset + "/Animation", ".json")
+                if not anim_path:
+                    print(f"!! MISSING script texture atlas images/{asset}/Animation.json ({stage_id})")
+                    done[rel] = False
+                    ok = False
+                    continue
+                done[rel] = build_animate(build, rel, ids_needed, anim_path=anim_path)
+                ok &= done[rel]
+                continue
+            if kind == "image":
+                png = find_lib(build, plib, "images/" + asset, ".png")
+                if not png:
+                    print(f"!! MISSING script picture images/{asset}.png ({stage_id})")
+                    done[rel] = False
+                    ok = False
+                    continue
+                img = Image.open(png).convert("RGBA")
+                done[rel] = build_image(build, rel, ids_needed, img=img, source=os.path.relpath(png, build))
+                ok &= done[rel]
                 continue
             png = find_lib(build, plib, "images/" + asset, ".png")
             xml = find_lib(build, plib, "images/" + asset, ".xml")
@@ -1349,6 +1684,9 @@ def build_gameplay(build, ids_needed, song_audio=True):
                 continue
             done[rel] = build_atlas_from(png, xml, rel, ids_needed)
             ok &= done[rel]
+        for name, srel in STAGE_SCRIPT_SOUNDS.get(stage_id, []):
+            if name not in ids_needed["Sounds"]:
+                ok &= copy_audio(build, srel, name, ids_needed)
         print(f"ok stage {stage_id}")
     return ok
 
@@ -1390,6 +1728,24 @@ def character_asset(asset):
     return "images/" + asset
 
 
+# texture atlases that mods' characters only use in cutscenes (Vs Whitty's talking, intros and the
+# Pico haymaker death); they wait until cutscenes are ported, so they aren't built or uploaded yet
+CUTSCENE_ATLAS_WORDS = ("cutscene", "lofightintro", "ballisticintro", "picohaymaker")
+
+
+# Corruption's download lacks these characters' art (characters/soul/erect): each is drawn as the closest
+# character the mod or the base game does have
+CHARACTER_STAND_INS = {
+    "bferect": "bf", "bfdepress": "bf", "bferectworried": "bf", "bferectguitar": "bf",
+    "soulerect": "bfsoul", "soulerectanim": "bfsoul", "soulerectguitar": "bfsoul",
+}
+
+
+def character_art_exists(build, rel):
+    """A spritesheet (rel.png) or a texture atlas folder (rel/Animation.json)."""
+    return bool(find_in_build(build, rel, ".png") or find_in_build(build, rel + "/Animation", ".json"))
+
+
 def build_characters(build, ids_needed, only=None):
     """Every character's data (Data/CharacterData/<id>) and its spritesheets or texture atlases:
     sparrow and multisparrow -> Atlases, animateatlas and multianimateatlas -> Animate, packer -> Atlases."""
@@ -1415,6 +1771,11 @@ def build_characters(build, ids_needed, only=None):
                          f"-- Generated by tools/build_assets.py from data/characters/{name}. Don't edit by hand.\n"
                          f"return {to_luau(data)}\n")
             continue
+        if char_id in CHARACTER_STAND_INS and not character_art_exists(build, character_asset(data.get("assetPath") or "")):
+            # the mod's own download lacks this character's art: draw it as a close stand-in instead
+            stand_in = CHARACTER_STAND_INS[char_id]
+            print(f"   note: {char_id}: its art isn't in the mod, drawn as {stand_in} instead")
+            data = load_json(list_in_build(build, "data/characters")[stand_in + ".json"])
         render = data.get("renderType") or "sparrow"
         main = character_asset(data.get("assetPath") or "")
         animate = render in ("animateatlas", "multianimateatlas")
@@ -1423,9 +1784,14 @@ def build_characters(build, ids_needed, only=None):
         wanted[main] = ("animate" if animate else ("packer" if render == "packer" else "sparrow"), set())
         kept = []
         for anim in data.get("animations", []):
-            if "/cutscene/" in (anim.get("assetPath") or ""):
+            ap = (anim.get("assetPath") or "").lower()
+            if "/cutscene/" in ap or (render.startswith("multi") and any(k in ap for k in CUTSCENE_ATLAS_WORDS)):
                 # cutscene-only animations (like Tankman's Stress ending) wait until cutscenes are ported
                 print(f"   note: {char_id}: skipping cutscene animation {anim.get('name')} for now")
+                continue
+            if anim.get("assetPath") and render.startswith("multi") and \
+                    not character_art_exists(build, character_asset(anim["assetPath"])):
+                print(f"   note: {char_id}: skipping animation {anim.get('name')}, its art isn't in the mod")
                 continue
             kept.append(anim)
         data["animations"] = kept
@@ -1435,6 +1801,8 @@ def build_characters(build, ids_needed, only=None):
             if anim.get("assetPath") and render.startswith("multi"):
                 rel = character_asset(anim["assetPath"])
                 kind = anim.get("renderType") or ("animate" if animate else "sparrow")
+                if kind == "animateatlas":
+                    kind = "animate"  # Kapi's Pyoro: a multisparrow character whose death is a texture atlas
                 if kind not in ("sparrow", "animate"):
                     kind = "animate" if animate else "sparrow"
                 anim["assetPath"] = rel[len("images/"):]
@@ -1964,6 +2332,10 @@ def main():
 
     ids_needed = {"Images": [], "Sounds": []}
     ok = True
+    mods_dir = os.path.join(build, "mods")
+    if os.path.isdir(mods_dir):
+        MERGE_ROOTS[:] = [os.path.join(mods_dir, m, "_merge") for m in sorted(os.listdir(mods_dir))
+                          if os.path.isdir(os.path.join(mods_dir, m, "_merge"))]
     kept = snapshot_upload_images()
     for rel in manifest.get("atlases", []):
         ok &= build_atlas(build, rel, ids_needed)

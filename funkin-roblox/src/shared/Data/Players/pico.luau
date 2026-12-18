@@ -2,7 +2,17 @@
 return {
 	version = "1.0.0",
 	name = "Pico",
-	ownedChars = { "pico", "pico-playable", "pico-pixel", "pico-blazin", "pico-christmas", "pico-dark", "pico-holding-nene" },
+	ownedChars = {
+		"pico",
+		"pico-playable",
+		"pico-pixel",
+		"pico-blazin",
+		"pico-christmas",
+		"pico-dark",
+		"pico-holding-nene",
+		"dpz_kapi_pico",
+		"pico-whitty",
+	},
 	showUnownedChars = false,
 	unlocked = true,
 	freeplayStyle = "pico",

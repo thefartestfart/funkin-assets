@@ -47,10 +47,15 @@ def load_metadata(build: str) -> dict:
             m = re.match(r"(.+?)-metadata(?:-([\w-]+))?\.json$", name)
             if not m or os.path.basename(dirpath) != m.group(1):
                 continue
+            # a mod's _merge patch (a list of JSON patch steps) isn't metadata
+            if "_merge" in dirpath.replace("\\", "/").split("/"):
+                continue
             try:
                 with open(os.path.join(dirpath, name), encoding="utf-8") as f:
                     data = json.loads(clean_text(f.read()))
             except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
                 continue
             song_id = clean(m.group(1))
             variation = clean(m.group(2)) if m.group(2) else "default"

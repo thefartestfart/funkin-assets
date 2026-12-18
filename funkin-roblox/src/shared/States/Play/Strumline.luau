@@ -528,7 +528,7 @@ end
 ------------------------------------------------------------------------
 
 function Strumline:playNoteSplash(direction: number)
-	if not self.showNotesplash then
+	if not self.showNotesplash or (self.style.splash :: any).enabled == false then
 		return
 	end
 	local ss = self.style.splash
