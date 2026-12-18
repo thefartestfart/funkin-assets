@@ -1860,6 +1860,37 @@ def apply_overrides():
     if n:
         print(f"ok {n} edited file(s) from tools/overrides kept in place of the rebuilt ones")
 
+# Freeplay's backdrop is drawn with AngleMask (endPosition 90): everything left of the line from the
+# picture's top-left corner to 90 px along its bottom edge is cut away. Roblox has no such shader,
+# so the built picture carries the cut itself (4x supersampled edge).
+ANGLE_MASK_KEYS = ["freeplay_freeplayBGweek1-boy_1", "freeplay_freeplayBGweek1-pico_1"]
+ANGLE_MASK_END_X = 90
+
+
+def apply_angle_masks():
+    from PIL import Image
+
+    for key in ANGLE_MASK_KEYS:
+        path = os.path.join(UPLOAD, "images", key + ".png")
+        if not os.path.exists(path):
+            continue
+        im = Image.open(path).convert("RGBA")
+        w, h = im.size
+        ss = 4
+        mask = Image.new("L", (w * ss, h * ss), 0)
+        from PIL import ImageDraw
+
+        ImageDraw.Draw(mask).polygon(
+            [(0, 0), (w * ss, 0), (w * ss, h * ss), (ANGLE_MASK_END_X * ss, h * ss)], fill=255
+        )
+        mask = mask.resize((w, h), Image.LANCZOS)
+        r, g, b, a = im.split()
+        from PIL import ImageChops
+
+        im.putalpha(ImageChops.multiply(a, mask))
+        im.save(path)
+    print(f"ok angle mask cut into {len(ANGLE_MASK_KEYS)} freeplay backdrop(s)")
+
 
 def main():
     if len(sys.argv) < 2:
@@ -1914,6 +1945,7 @@ def main():
 
     clean_upload_names(ids_needed)
     apply_overrides()
+    apply_angle_masks()
     missing = write_asset_ids(ids_needed)
     print()
     print(f"Files to upload are in {UPLOAD}")

@@ -59419,8 +59419,11 @@ function FreeplayScore.new(fp, x: number, y: number, digitCount: number, numbers
 		for d = 0, 9 do
 			s:addByPrefix(NUM_TO_STRING[d + 1], NUM_TO_STRING[d + 1] .. " DIGITAL", 24, false)
 		end
-		s.x, s.y = x + 45 * i, y
+		-- FreeplayScore is a FlxSpriteGroup made at (0, y) whose digits are added at (x + 45i, y),
+		-- and adding a child to a group offsets it by the group's own y, so the digits draw at 2y
+		s.x, s.y = x + 45 * i, y + y
 		s.rx = 45 * i
+		s.ry = y
 		s.digit = -1
 		self:setDigit(s, 0)
 		s:play("ZERO", true)
@@ -59468,7 +59471,7 @@ end
 function FreeplayScore:render(cam)
 	for _, s in self.digits do
 		s.x = self.x + s.rx
-		s.y = self.y
+		s.y = self.y + s.ry
 		local was = s.visible
 		s.visible = was and self.visible
 		s:render(cam)
