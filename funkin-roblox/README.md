@@ -220,6 +220,9 @@ Every name you upload or see in Studio is clean. The tool (`tools/names.py`) and
 | shit | meh (the Shit rating shows as Meh) |
 | dipshit | dummy |
 
+On-screen text (like the title screen's intro lines) also loses the words "penis" and "ass";
+the rest of each line stays. The list is `DROP_WORDS` in `tools/names.py`.
+
 Only whole parts of a name change, with their case kept: `characters/BOYFRIEND` becomes
 `characters_BOY`, `bfAndGF` becomes `boyAndGIRL`, `freeplayerect` becomes `freeplayharder`,
 but `assets` and `classic` stay as they are. Your own build keeps its original file names;

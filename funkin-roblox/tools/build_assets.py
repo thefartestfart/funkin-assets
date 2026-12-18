@@ -45,7 +45,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from names import clean, clean_path, clean_text  # noqa: E402  (renames erect, bf, gf, swear words...)
+from names import clean, clean_path, clean_text, drop_words  # noqa: E402  (renames erect, bf, gf, swear words...)
 
 try:
     from PIL import Image
@@ -660,6 +660,7 @@ def build_text(build, rel, ids_needed):
         return False
     with open(path, "rb") as f:
         text = f.read().decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    text = drop_words(text)  # takes words like "penis" out of on-screen text
     level = 0
     while ("]" + "=" * level + "]") in text:
         level += 1

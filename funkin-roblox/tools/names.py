@@ -126,3 +126,24 @@ if __name__ == "__main__":
 
     for arg in sys.argv[1:]:
         print(arg, "->", clean(arg))
+
+
+# Words taken out of on-screen text (like the title screen's intro lines). Only the word
+# goes; the rest of the line stays. A line left empty is dropped.
+DROP_WORDS = ("penis", "ass")
+import re  # noqa: E402
+_DROP_RE = re.compile(r"(?i)(?<![A-Za-z])(?:" + "|".join(DROP_WORDS) + r")(?![A-Za-z])")
+
+
+def drop_words(text):
+    out = []
+    for line in text.split("\n"):
+        if not _DROP_RE.search(line):
+            out.append(line)
+            continue
+        new = _DROP_RE.sub("", line)
+        new = re.sub(r"[ \t]{2,}", " ", new)
+        new = re.sub(r"[ \t]*--[ \t]*", "--", new).strip()
+        if new.strip("- \t"):
+            out.append(new)
+    return "\n".join(out)
