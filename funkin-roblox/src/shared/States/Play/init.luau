@@ -25,6 +25,7 @@ local Names = require(Engine.Names)
 local EVENT_SLOTS = { boy = "boy", girl = "girl", dad = "dad", player = "boy", opponent = "dad" }
 local Save = require(Engine.Save)
 local ScreenFx = require(Engine.ScreenFx)
+local Stickers = require(Engine.Stickers)
 
 local ChartLoader = require(script.ChartLoader)
 local Hud = require(script.Hud)
@@ -196,6 +197,9 @@ function Play:create(layer: Frame)
 	self.chart = chart
 	local playData = (meta and meta.playData) or {}
 	local chars = playData.characters or {}
+	-- the sticker pack for leaving this song (fetched now with the rest of the song)
+	self.stickerPack = Stickers.packFor(playData, chars.player)
+	Stickers.prefetch(self.stickerPack)
 	self.characters = {
 		boy = chars.player or "boy",
 		dad = chars.opponent or "dad",
@@ -948,22 +952,24 @@ function Play:restartSong()
 	self:startCountdownFresh()
 end
 
-function Play:switchTo(stateName: string, args: any?)
+function Play:switchTo(stateName: string, args: any?, opts: any?)
 	if self.leaving then
 		return
 	end
 	self.leaving = true
 	self.songAudio:pause()
 	local m = States:FindFirstChild(stateName)
-	self.manager:switch(require(m :: ModuleScript) :: any, args)
+	self.manager:switch(require(m :: ModuleScript) :: any, args, opts)
 end
 
+-- PauseSubState.quitToMenu / GameOverSubState: back to the menu under the sticker transition
 function Play:exitToMenu()
 	self:closePause()
+	local opts = { stickers = self.stickerPack }
 	if self.isStoryMode then
-		self:switchTo("StoryMenu", nil)
+		self:switchTo("StoryMenu", nil, opts)
 	else
-		self:switchTo("MainMenu", { openFreeplay = true })
+		self:switchTo("MainMenu", { openFreeplay = true }, opts)
 	end
 end
 
@@ -1062,6 +1068,7 @@ end
 -- zoomIntoResultsScreen: the screen fades to black over 0.6 s, then the results screen opens
 -- (the camera pan onto Girl is left out; it is hidden by the fade)
 function Play:zoomIntoResultsScreen(resultsArgs: any)
+	resultsArgs.stickerPack = self.stickerPack
 	self.songAudio:pause()
 	self.fx:fade(Color3.new(0, 0, 0), 0.6, false, function()
 		if self.leaving then

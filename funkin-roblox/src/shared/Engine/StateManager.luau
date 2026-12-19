@@ -14,6 +14,7 @@ local Audio = require(script.Parent.Audio)
 local Assets = require(script.Parent.Assets)
 local Controls = require(script.Parent.Controls)
 local Loading = require(script.Parent.Loading)
+local Stickers = require(script.Parent.Stickers)
 local Transition = require(script.Parent.Transition)
 
 local StateManager = {}
@@ -28,15 +29,26 @@ function StateManager.new(screen: Frame)
 	self.switching = false
 	self.loading = nil :: any
 	self.firstSwitch = true
+	self.stickers = nil :: any
 	return self
 end
 
 -- opts.skipTransOut / opts.skipTransIn: skip the wipe (Freeplay does this in the original)
-function StateManager:switch(stateModule: any, args: any?, opts: { skipTransOut: boolean?, skipTransIn: boolean? }?)
+-- opts.stickers: a sticker pack id; the sticker transition is used instead of the wipe
+function StateManager:switch(
+	stateModule: any,
+	args: any?,
+	opts: { skipTransOut: boolean?, skipTransIn: boolean?, stickers: string? }?
+)
 	if self.switching then
 		return
 	end
 	local o = opts or {}
+	local usingStickers = o.stickers ~= nil and Stickers.available(o.stickers)
+	if usingStickers then
+		-- StickerSubState skips both wipes
+		o = { skipTransOut = true, skipTransIn = true, stickers = o.stickers }
+	end
 
 	local function doSwitch()
 		-- MusicBeatState.startOutro stops sound effects (music keeps going)
@@ -69,6 +81,16 @@ function StateManager:switch(stateModule: any, args: any?, opts: { skipTransOut:
 			self.transition = nil
 		end
 		local function startIn()
+			-- the stickers come off once the new screen is ready (StickerSubState.degenStickers)
+			local stickers = self.stickers
+			if stickers then
+				stickers:degen(function()
+					stickers:destroy()
+					if self.stickers == stickers then
+						self.stickers = nil
+					end
+				end)
+			end
 			if not o.skipTransIn then
 				self.transition = Transition.new(self.screen, "in", function()
 					self.transition:destroy()
@@ -98,11 +120,22 @@ function StateManager:switch(stateModule: any, args: any?, opts: { skipTransOut:
 		self.transition:destroy()
 		self.transition = nil
 	end
-	if self.current and not o.skipTransOut then
+	if usingStickers then
+		if self.stickers then
+			self.stickers:destroy()
+		end
+		self.stickers = Stickers.new(self.screen, o.stickers)
+		self.stickers:regen(doSwitch)
+	elseif self.current and not o.skipTransOut then
 		self.transition = Transition.new(self.screen, "out", doSwitch)
 	else
 		doSwitch()
 	end
+end
+
+-- The new screen waits for input until the stickers have gone on (StickerSubState.switchingState)
+function StateManager:stickersCovering(): boolean
+	return self.stickers ~= nil and self.stickers.mode ~= "degen" and self.stickers.mode ~= "done"
 end
 
 -- A screen can call this after asking for more pictures or sounds mid-way (a new song
@@ -117,6 +150,9 @@ function StateManager:loadPending()
 end
 
 function StateManager:update(dt: number)
+	if self.stickers then
+		self.stickers:update(dt)
+	end
 	if self.loading then
 		-- the screen waits (frozen) until everything has loaded
 		self.loading:update(dt)

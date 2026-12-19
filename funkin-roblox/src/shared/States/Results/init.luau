@@ -1101,10 +1101,16 @@ function Results:leave()
 		end)
 	end
 	local States = script.Parent
+	-- back to the menu under the sticker transition (ResultState: StickerSubState)
+	local opts = { stickers = self.args.stickerPack or "default" }
 	if self.args.storyMode then
-		self.manager:switch(require(States:FindFirstChild("StoryMenu") :: ModuleScript) :: any, nil)
+		self.manager:switch(require(States:FindFirstChild("StoryMenu") :: ModuleScript) :: any, nil, opts)
 	else
-		self.manager:switch(require(States:FindFirstChild("MainMenu") :: ModuleScript) :: any, { openFreeplay = true })
+		self.manager:switch(
+			require(States:FindFirstChild("MainMenu") :: ModuleScript) :: any,
+			{ openFreeplay = true },
+			opts
+		)
 	end
 end
 
