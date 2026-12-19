@@ -5,7 +5,7 @@
 --
 -- The StateManager opens one after a screen is built whenever that screen asked for
 -- pictures or sounds that haven't been fetched yet. Anything that fails to load is
--- listed in the Output window and on the screen for a moment; the game then goes on
+-- listed once in the Output window and on the screen for a moment; the game then goes on
 -- without it instead of waiting forever.
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -107,7 +107,12 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 					table.insert(batch, snd)
 					table.insert(temp, snd)
 				else
-					table.insert(batch, item.id)
+					-- pictures go in as ImageLabels too: as bare "rbxassetid://" strings, approved
+					-- pictures that show fine in the game were answered with Failure
+					local img = Instance.new("ImageLabel")
+					img.Image = item.id
+					table.insert(batch, img)
+					table.insert(temp, img)
 				end
 			end
 			local answered = {}
@@ -120,7 +125,6 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 							self.failed,
 							(if name then name .. ", " else "") .. contentId .. " (" .. status.Name .. ")"
 						)
-						Assets.forgetFetched(contentId)
 					end
 				end)
 			end)
@@ -134,11 +138,10 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 						self.failed,
 						(if Assets.nameOf(id) then Assets.nameOf(id) .. ", " else "") .. id .. " (no answer)"
 					)
-					Assets.forgetFetched(id)
 				end
 			end
-			for _, snd in temp do
-				snd:Destroy()
+			for _, inst in temp do
+				inst:Destroy()
 			end
 			self.done = math.min(self.total, i + BATCH - 1)
 			i += BATCH

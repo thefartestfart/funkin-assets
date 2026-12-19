@@ -1090,7 +1090,10 @@ function Play:openGameOver()
 	self.songAudio:pause()
 	self.playerStrumline:releaseAllKeys()
 	local boy = self.stage:getCharacter("boy")
-	local real = boy ~= nil and boy.placeOnStage ~= nil and boy:hasAnimation("firstDeath")
+	local real = boy ~= nil and boy.placeOnStage ~= nil
+	-- a mod character with no death animations (Hijinx's) stays on the black in its pose,
+	-- as in the original, and the music starts after the loss sound
+	local hasDeath = real and boy:hasAnimation("firstDeath")
 
 	local root = Instance.new("Frame")
 	root.Name = "GameOver"
@@ -1129,7 +1132,14 @@ function Play:openGameOver()
 		)
 		self.camGame.zoom = self.stageZoom
 		g.targetZoom = self.stageZoom * (death.cameraZoom or 1)
-		if boy:hasAnimation("fakeoutDeath") and math.random() < 1 / 4096 then
+		if not hasDeath then
+			Audio.playOnce("fnf_loss_sfx")
+			g.musicTimer = self.clock:wait(2.4, function()
+				if self.gameOver == g and not g.confirmed then
+					self:startDeathMusic()
+				end
+			end)
+		elseif boy:hasAnimation("fakeoutDeath") and math.random() < 1 / 4096 then
 			boy:playAnimation("fakeoutDeath", true)
 		else
 			boy:playAnimation("firstDeath", true)
@@ -1219,7 +1229,9 @@ function Play:updateGameOver(dt: number)
 		end
 		Audio.playOnce("gameOverEnd")
 		if boy then
-			boy:playAnimation("deathConfirm", true)
+			if boy:hasAnimation("deathConfirm") then
+				boy:playAnimation("deathConfirm", true)
+			end
 		elseif g.label then
 			g.label.TextColor3 = Color3.new(1, 1, 1)
 		end

@@ -290,7 +290,7 @@ local services = {
 	ContentProvider = {
 		PreloadAsync = function(_, list, cb)
 			for _, item in list do
-				local id = if type(item) == "string" then item else item.SoundId
+				local id = if type(item) == "string" then item else (item.SoundId or item.Image)
 				if cb then
 					cb(id, Enum.AssetFetchStatus.Success)
 				end
