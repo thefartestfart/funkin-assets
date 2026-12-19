@@ -542,17 +542,22 @@ local function dumpFrame(path)
 	local rows = {}
 	for _, i in allInstances do
 		if (i.ClassName == "ImageLabel" or i.ClassName == "Frame" or i.ClassName == "TextLabel") and not i.Destroyed and i.Parent and i.Visible ~= false then
-			local p = i.Position or { sx = 0, sy = 0 }
-			local sz = i.Size or { sx = 0, sy = 0 }
+			-- a sheet's page label fills its sprite's label: draw it where that label is
+			local box = i
+			if i.ClassName == "ImageLabel" and string.sub(tostring(i.Name), 1, 4) == "Page" and i.Parent and i.Parent.ClassName == "ImageLabel" then
+				box = i.Parent
+			end
+			local p = box.Position or { sx = 0, sy = 0 }
+			local sz = box.Size or { sx = 0, sy = 0 }
 			local rect = i.ImageRectSize
 			local off = i.ImageRectOffset
-			local ap = i.AnchorPoint
+			local ap = box.AnchorPoint
 			table.insert(rows, table.concat({
 				i.ClassName, (if i.Name == "Letters" then "Letters@" .. tostring(i.Parent.Name) .. "@" .. tostring(i.Parent.Parent and i.Parent.Parent.Name) else i.Name), tostring(i.Image), tostring(p.sx), tostring(p.sy), tostring(sz.sx), tostring(sz.sy),
 				tostring(rect and rect.X), tostring(rect and rect.Y), tostring(off and off.X), tostring(off and off.Y),
 				tostring(i.ZIndex), tostring(i.ImageTransparency or i.BackgroundTransparency),
-				tostring(i.Rotation or 0), tostring(ap and ap.X or 0), tostring(ap and ap.Y or 0),
-				(if i.Parent.Name == "Letters" then "Letters@" .. tostring(i.Parent.Parent and i.Parent.Parent.Name) .. "@" .. tostring(i.Parent.Parent and i.Parent.Parent.Parent and i.Parent.Parent.Parent.Name) else tostring(i.Parent.Name)), tostring(i.Parent.ZIndex or 0),
+				tostring(box.Rotation or 0), tostring(ap and ap.X or 0), tostring(ap and ap.Y or 0),
+				(if box ~= i then tostring(box.Parent and box.Parent.Name) elseif i.Parent.Name == "Letters" then "Letters@" .. tostring(i.Parent.Parent and i.Parent.Parent.Name) .. "@" .. tostring(i.Parent.Parent and i.Parent.Parent.Parent and i.Parent.Parent.Parent.Name) else tostring(i.Parent.Name)), tostring(if box ~= i then (box.Parent and box.Parent.ZIndex or 0) else (i.Parent.ZIndex or 0)),
 				(function()
 					local c = i.BackgroundColor3 or i.TextColor3
 					return c and string.format("%d,%d,%d", c.R * 255, c.G * 255, c.B * 255) or "nil"

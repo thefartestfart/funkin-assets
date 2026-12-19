@@ -63,6 +63,7 @@ function AnimateSprite.new(parent: Instance, path: string, label: string?, fallb
 			self._pageIds[i] = Assets.imageId(page.key)
 		end
 		self._labels = {} :: { ImageLabel }
+		self._slotLabels = {} :: { { [string]: ImageLabel } }
 	else
 		local size = fallbackSize or Vector2.new(600, 100)
 		self.frameWidth, self.frameHeight = size.X, size.Y
@@ -302,6 +303,18 @@ function AnimateSprite:screenCenter()
 	self.y = (GAME_H - self.height) / 2
 end
 
+-- one piece of a frame, drawn as an ImageLabel centred on its point
+local function newPiece(i: number, container: Instance): ImageLabel
+	local label = Instance.new("ImageLabel")
+	label.Name = "Piece" .. i
+	label.BackgroundTransparency = 1
+	label.BorderSizePixel = 0
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.ZIndex = i
+	label.Parent = container
+	return label
+end
+
 function AnimateSprite:render(camera)
 	local container = self.gui
 	container.ZIndex = self.zIndex
@@ -341,13 +354,7 @@ function AnimateSprite:render(camera)
 	for i, cmd in cmds do
 		local label = labels[i]
 		if not label then
-			label = Instance.new("ImageLabel")
-			label.Name = "Piece" .. i
-			label.BackgroundTransparency = 1
-			label.BorderSizePixel = 0
-			label.AnchorPoint = Vector2.new(0.5, 0.5)
-			label.ZIndex = i
-			label.Parent = container
+			label = newPiece(i, container)
 			labels[i] = label
 		end
 		local tile = data.tiles[cmd[1]]
@@ -371,12 +378,31 @@ function AnimateSprite:render(camera)
 			screenX = GAME_W / 2 + (screenX - GAME_W / 2) * z
 			screenY = GAME_H / 2 + (screenY - GAME_H / 2) * z
 		end
-		label.Visible = true
 		local replaced = self._replaced[cmd[1]]
 		local id = replaced or self._pageIds[tile.page]
-		if label.Image ~= id then
+		local shown = label.Image
+		if shown == nil or shown == "" then
 			label.Image = id
+		elseif shown ~= id then
+			-- each piece keeps one label per picture it has shown and swaps which one is visible:
+			-- changing a label's Image made Roblox fetch the picture again, so pieces blinked out
+			local slot = self._slotLabels[i]
+			if not slot then
+				slot = { [shown] = label }
+				self._slotLabels[i] = slot
+			end
+			local alt = slot[id]
+			if not alt then
+				alt = newPiece(i, container)
+				alt.Image = id
+				alt.Parent = container
+				slot[id] = alt
+			end
+			label.Visible = false
+			label = alt
+			labels[i] = alt
 		end
+		label.Visible = true
 		-- a mirrored piece (negative determinant, e.g. a flipped character) is drawn turned
 		-- by `angle` and upside down, which together make the mirror image
 		local mirrored = scaleB < 0

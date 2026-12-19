@@ -180,6 +180,23 @@ function Sprite.atlas(parent: Instance, path: string, label: string?, fallbackSi
 		for i, page in data.pages do
 			self._pageIds[i] = Assets.imageId(page.key)
 		end
+		-- A sheet on more than one page gets one ImageLabel per page, all kept, and only the
+		-- current one shown. Swapping one label's Image between pages made Roblox drop the
+		-- old picture and fetch the new one again, so the sprite blinked out between frames.
+		if #data.pages > 1 then
+			self._pageGuis = {}
+			for i in data.pages do
+				local pg = Instance.new("ImageLabel")
+				pg.Name = "Page" .. i
+				pg.BackgroundTransparency = 1
+				pg.BorderSizePixel = 0
+				pg.Size = UDim2.fromScale(1, 1)
+				pg.Image = self._pageIds[i] or ""
+				pg.Visible = false
+				pg.Parent = img
+				self._pageGuis[i] = pg
+			end
+		end
 	else
 		local text = Instance.new("TextLabel")
 		text.Name = path
@@ -521,9 +538,25 @@ function Sprite:render(camera)
 	end
 	gui.Rotation = self.angle
 	place(gui, camera, left, top, w, h)
-	local id = self._pageIds[frame.page]
-	if gui.Image ~= id then
-		gui.Image = id
+	local pageGuis = self._pageGuis
+	if pageGuis then
+		-- the frame's own page label, inside the sprite's label, which draws nothing itself
+		local cur = pageGuis[frame.page]
+		if self._shownPage ~= cur then
+			if self._shownPage then
+				self._shownPage.Visible = false
+			end
+			cur.Visible = true
+			self._shownPage = cur
+		end
+		cur.ZIndex = gui.ZIndex
+		gui.ImageTransparency = 1
+		gui = cur
+	else
+		local id = self._pageIds[frame.page]
+		if gui.Image ~= id then
+			gui.Image = id
+		end
 	end
 	-- a negative rect size makes Roblox draw the picture mirrored
 	gui.ImageRectOffset = Vector2.new(

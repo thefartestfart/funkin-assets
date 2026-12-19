@@ -10,7 +10,16 @@ local SoundService = game:GetService("SoundService")
 local Funkin = script.Parent.Parent.Parent
 local Assets = require(Funkin.Engine.Assets)
 
-local RESYNC_THRESHOLD = 40 -- ms (PlayState.RESYNC_THRESHOLD)
+-- Keeping the vocals with the instrumental. Funkin seeks the vocals whenever they drift 40 ms
+-- (PlayState.RESYNC_THRESHOLD), but Roblox reports a sound's TimePosition only roughly, and
+-- every seek makes a short gap in the sound. Seeking that often made the vocals cut in and out.
+-- Here a small drift is closed by playing the vocals a little faster or slower, and only a
+-- big one, measured over several frames, is fixed by seeking, at most every few seconds.
+local SEEK_THRESHOLD = 0.25 -- seconds of (smoothed) drift before the vocals jump back in place
+local NUDGE_THRESHOLD = 0.03 -- seconds of drift before the playback speed is nudged
+local MAX_NUDGE = 0.04 -- the most the vocals' speed changes (4%), too little to hear
+local SEEK_COOLDOWN = 3 -- seconds between two seeks of the same vocals
+local DRIFT_SMOOTHING = 0.15 -- how much of each frame's measured drift goes into the average
 
 local SongAudio = {}
 SongAudio.__index = SongAudio
@@ -127,6 +136,7 @@ end
 
 function SongAudio:setTime(ms: number)
 	self.silentTime = ms
+	self.drift = {}
 	local t = math.max(0, ms) / 1000
 	if self.hasInst then
 		self.inst.TimePosition = t
@@ -168,6 +178,7 @@ function SongAudio:resume()
 	if not self.started or self.finished then
 		return
 	end
+	self.drift = {}
 	self.playing = true
 	if self.hasInst then
 		self.inst:Resume()
@@ -202,11 +213,28 @@ function SongAudio:update(dt: number)
 		end
 		return
 	end
-	-- PlayState.resyncVocals: pull the vocals back when they drift
+	-- PlayState.resyncVocals, made gentle (see the top of this file)
 	local t = self.inst.TimePosition
+	local now = os.clock()
+	self.drift = self.drift or {}
+	self.lastSeek = self.lastSeek or {}
 	for _, v in self.voices do
-		if v.IsPlaying and math.abs(v.TimePosition - t) * 1000 > RESYNC_THRESHOLD and t < v.TimeLength then
+		if not v.IsPlaying or t >= v.TimeLength then
+			continue
+		end
+		local raw = v.TimePosition - t
+		local d = (self.drift[v] or raw) * (1 - DRIFT_SMOOTHING) + raw * DRIFT_SMOOTHING
+		self.drift[v] = d
+		if math.abs(d) > SEEK_THRESHOLD and now - (self.lastSeek[v] or 0) > SEEK_COOLDOWN then
 			v.TimePosition = t
+			v.PlaybackSpeed = 1
+			self.drift[v] = 0
+			self.lastSeek[v] = now
+		elseif math.abs(d) > NUDGE_THRESHOLD then
+			-- ahead: a little slower; behind: a little faster
+			v.PlaybackSpeed = 1 - math.clamp(d * 0.5, -MAX_NUDGE, MAX_NUDGE)
+		elseif v.PlaybackSpeed ~= 1 then
+			v.PlaybackSpeed = 1
 		end
 	end
 end
