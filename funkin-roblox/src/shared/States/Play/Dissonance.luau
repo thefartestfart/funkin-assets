@@ -574,6 +574,16 @@ function Dissonance:update(dt: number, songPos: number)
 			end
 		end
 	end
+	-- Psych draws hold trails at 0.6 alpha (Note.multAlpha for sustains)
+	for _, line in { play.opponentStrumline, play.playerStrumline } do
+		for _, h in line.holdNotes do
+			-- trails are reused, so this goes by the note each one is drawing now
+			if h.psychAlphaFor ~= h.strumTime then
+				h.psychAlphaFor = h.strumTime
+				h.alpha *= 0.6
+			end
+		end
+	end
 	for i, a in self.auras do
 		local line = if i == 1 then play.opponentStrumline else play.playerStrumline
 		local first = line.strums[1]

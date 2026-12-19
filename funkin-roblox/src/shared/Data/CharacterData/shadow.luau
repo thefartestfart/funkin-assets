@@ -5,7 +5,7 @@ return {
 	renderType = "sparrow",
 	assetPath = "dissonance/characters/shadow",
 	scale = 1,
-	flipX = false,
+	flipX = true,
 	offsets = { 211.0, 332.5 },
 	cameraOffsets = { 0, 0 },
 	singTime = 4,

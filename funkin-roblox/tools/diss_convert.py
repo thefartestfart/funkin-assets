@@ -138,7 +138,9 @@ for cid, img in CHAR_FILES.items():
     scale = c.get("scale", 1)
     ow, oh = f[7] * scale / 2, f[8] * scale
     pos = c.get("position", [0, 0])
-    flip = bool(c.get("flip_x")) != (cid in PLAYERS)
+    # Psych flips a player's flip_x (Character: if isPlayer flipX = !flipX), and this port flips the
+    # player slot again, so a player keeps Psych's flip_x as it is
+    flip = bool(c.get("flip_x"))
     anims = []
     for a in c["animations"]:
         e = {"name": a["anim"], "prefix": a["name"], "offsets": a.get("offsets", [0, 0]),
