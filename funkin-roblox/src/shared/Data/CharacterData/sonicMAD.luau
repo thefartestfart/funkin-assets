@@ -6,7 +6,7 @@ return {
 	assetPath = "dissonance/characters/sonicMad",
 	scale = 1,
 	flipX = false,
-	offsets = { 532.0, 662 },
+	offsets = { 266.0, 331.0 },
 	cameraOffsets = { -700, -240 },
 	singTime = 4,
 	healthIcon = {

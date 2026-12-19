@@ -6,7 +6,7 @@ return {
 	assetPath = "dissonance/characters/shadow",
 	scale = 1,
 	flipX = false,
-	offsets = { 422.0, 665 },
+	offsets = { 211.0, 332.5 },
 	cameraOffsets = { 0, 0 },
 	singTime = 4,
 	healthIcon = {

@@ -8,9 +8,12 @@
 --   section 5, red lines of text show up over the screen, and the "ha" events put laughs on a black
 --   screen before the last part.
 --
--- Left out for now: the losing-health restart (the usual game over plays instead), the animated
--- health icons (the usual icons swap instead), the 1 second wait before the song starts, and the
--- ADD and MULTIPLY overlays (not used by the original either).
+-- Psych's HUD layout is kept too: the arrows sit where Psych puts them, and the health icons stay
+-- put at the ends of the bar (small, at 0.4 of their size) instead of riding along it.
+--
+-- Left out for now: the losing-health restart (the usual game over plays instead), the icons'
+-- animation (each shows its first frame), the time bar, the 1 second wait before the song starts,
+-- and the ADD and MULTIPLY overlays (not used by the original either).
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -44,6 +47,33 @@ local SNOW = {
 	{ "snow3", 1, 1700, 700 },
 	{ "snow4", 0.5, 1800, 800 },
 }
+-- Psych's HUD: strums at STRUM_X 42 + 50 (the player's half a screen over), y 50; a strum's left
+-- edge is the strumline's x plus INITIAL_OFFSET (-28.6) in this port
+local PSYCH_STRUM_X, PSYCH_STRUM_Y = 92 + 0.275 * 104, 50
+-- the animated icons: top-left (950, 590.8) and (200, 590.8) at scale 0.4 of a 310 x 260 frame,
+-- bopping to 0.45 every beat and easing back over 0.75 seconds
+local ICON_P1_CENTER = Vector2.new(950 + 62, 590.8 + 52)
+local ICON_P2_CENTER = Vector2.new(200 + 62, 590.8 + 52)
+
+-- Psych's health bar colours (each character's healthbar_colors): every opponent here is cream
+local DAD_BAR = Color3.fromRGB(254, 248, 215)
+local PLAYER_BAR = Color3.fromRGB(168, 2, 9)
+-- Psych's score line (under the bar, centred) and its rating names, worst first
+local HEALTH_BAR_Y = 720 * 0.89
+local RATING_NAMES = {
+	{ "You Suck!", 0.2 },
+	{ "Meh", 0.4 },
+	{ "Bad", 0.5 },
+	{ "Bruh", 0.6 },
+	{ "Meh", 0.69 },
+	{ "Nice", 0.7 },
+	{ "Good", 0.8 },
+	{ "Great", 0.9 },
+	{ "Sick!", 1 },
+}
+-- Psych's time bar: 400 wide, centred, moved to y 10 by the stage script (its text to y 5)
+local TIME_BAR_X, TIME_BAR_Y, TIME_BAR_W, TIME_BAR_H = (GAME_W - 400) / 2, 10, 400, 20
+
 -- the part of the world the camera can show (staticCamera at its widest zoom, 0.2)
 local VIEW_L, VIEW_T, VIEW_R, VIEW_B = 2460 - 3300, 1050 - 1900, 3260 + 3300, 1550 + 1900
 
@@ -174,6 +204,31 @@ function Dissonance.new(play: any): any
 	end
 	self.intro = label(40, 3)
 	self.laughs = label(80, 4)
+
+	-- Psych's score line and time bar, on the HUD
+	local function hudLabel(name: string, size: number, outline: number): any
+		local t = BitmapText.label("vcr-bmp")
+		t.Name = name
+		t.TextSize = size
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.TextXAlignment = Enum.TextXAlignment.Center
+		t.Outline = outline
+		t.Instance.ZIndex = 803
+		t.Parent = hud
+		return t
+	end
+	self.scoreLine = hudLabel("PsychScore", 20, 1)
+	self.timeText = hudLabel("PsychTime", 32, 2)
+	local function box(color: Color3, z: number): Frame
+		local f = Instance.new("Frame")
+		f.BackgroundColor3 = color
+		f.BorderSizePixel = 0
+		f.ZIndex = z
+		f.Parent = hud
+		return f
+	end
+	self.timeBack = box(Color3.new(0, 0, 0), 801)
+	self.timeFill = box(Color3.new(1, 1, 1), 802)
 	self.gameFlash = ScreenFx.new(play.gameLayer, 5000)
 	self.hudFlash = ScreenFx.new(play.hudLayer, 5000)
 
@@ -259,6 +314,13 @@ function Dissonance:reset()
 	self:resetState()
 	-- onSongStart: the HUD comes in at half
 	self.play.hudAlpha = 0.5
+	local opp, ply = self.play.opponentStrumline, self.play.playerStrumline
+	if opp and ply then
+		local y = if opp.y < 360 then PSYCH_STRUM_Y else opp.y
+		opp:setPosition(PSYCH_STRUM_X, y)
+		ply:setPosition(PSYCH_STRUM_X + GAME_W / 2, y)
+	end
+	self.iconBeatT = 1
 end
 
 function Dissonance:setZoom(z: number, seconds: number)
@@ -357,6 +419,7 @@ function Dissonance:sectionHit(sec: number)
 end
 
 function Dissonance:beatHit(beat: number)
+	self.iconBeatT = 0
 	if (beat >= 72 and beat <= 199) or (beat >= 264 and beat <= 319) or (beat >= 431 and beat <= 558) then
 		self.play:handleEvent({ kind = "AddCameraZoom", value = {} })
 	end
@@ -521,6 +584,33 @@ function Dissonance:update(dt: number, songPos: number)
 		a.alpha = if i == 1 then 1 else self.aura2
 	end
 
+	-- the icons stay at the bar's ends, small, bopping on the beat (sineOut from 0.45 back to 0.4)
+	local hud = play.hud
+	if hud then
+		self.iconBeatT = (self.iconBeatT or 1) + dt
+		local k = math.clamp(self.iconBeatT / 0.75, 0, 1)
+		local scale = 0.45 - 0.05 * math.sin(k * math.pi / 2)
+		for icon, center in { [hud.iconP1] = ICON_P1_CENTER, [hud.iconP2] = ICON_P2_CENTER } do
+			if icon.bopTween then
+				icon.bopTween:cancel()
+				icon.bopTween = nil
+			end
+			icon:setGraphicSize(math.floor(310 * scale))
+			icon:updateHitbox()
+			icon.x = center.X - icon.width / 2
+			icon.y = center.Y - icon.height / 2
+			icon.flipX = false
+		end
+		hud.red.BackgroundColor3 = DAD_BAR
+		hud.green.BackgroundColor3 = PLAYER_BAR
+		hud.scoreX = -10000 -- Psych's own score line takes its place
+		self.scoreLine.Text = self:psychScoreText()
+		local length = if play.songAudio then play.songAudio:length() else 0
+		self.songPercent = if length > 0 then math.clamp(songPos / length, 0, 1) else 0
+		local left = math.max(0, math.floor((length - math.max(songPos, 0)) / 1000))
+		self.timeText.Text = string.format("%d:%02d", left // 60, left % 60)
+	end
+
 	self.gameFlash:update(dt)
 	self.hudFlash:update(dt)
 	for _, c in self.dads do
@@ -551,8 +641,65 @@ function Dissonance:render(camera: any)
 end
 
 -- drawn with the HUD (camHUD), and camOther over it
+-- PlayState.updateScore: "Score: 0 | Misses: 0 | Rating: Sick! (100%) - SFC"
+function Dissonance:psychScoreText(): string
+	local play = self.play
+	local t = play.tallies or {}
+	local score = math.floor(play.songScore or 0)
+	local misses = t.missed or 0
+	local played = (t.sick or 0) + (t.good or 0) + (t.bad or 0) + (t.meh or 0) + misses
+	local rating = "?"
+	if played > 0 then
+		local hit = (t.sick or 0) + (t.good or 0) * 0.67 + (t.bad or 0) * 0.34
+		local pct = hit / played
+		local name = "Perfect!!"
+		if pct < 1 then
+			for _, r in RATING_NAMES do
+				if pct < r[2] then
+					name = r[1]
+					break
+				end
+			end
+		end
+		local fc = ""
+		if (t.sick or 0) > 0 then
+			fc = "SFC"
+		end
+		if (t.good or 0) > 0 then
+			fc = "GFC"
+		end
+		if (t.bad or 0) > 0 or (t.meh or 0) > 0 then
+			fc = "FC"
+		end
+		if misses > 0 and misses < 10 then
+			fc = "SDCB"
+		elseif misses >= 10 then
+			fc = "Clear"
+		end
+		local shown = math.floor(pct * 10000) / 100
+		rating = string.format("%s (%s%%) - %s", name, tostring(shown), fc)
+	end
+	return string.format("Score: %d | Misses: %d | Rating: %s", score, misses, rating)
+end
+
 function Dissonance:renderHud(camera: any)
 	local hudAlpha = self.play.hudAlpha or 1
+	-- Psych's score line and time bar
+	local score = self.scoreLine
+	Sprite.place(score.Instance, camera, 0, HEALTH_BAR_Y + 36, GAME_W, 24)
+	score.TextTransparency = 1 - hudAlpha
+	score.Instance.Visible = hudAlpha > 0
+	Sprite.place(self.timeBack, camera, TIME_BAR_X, TIME_BAR_Y, TIME_BAR_W, TIME_BAR_H)
+	local fillW = (TIME_BAR_W - 6) * (self.songPercent or 0)
+	Sprite.place(self.timeFill, camera, TIME_BAR_X + 3, TIME_BAR_Y + 3, fillW, TIME_BAR_H - 6)
+	self.timeBack.BackgroundTransparency = 1 - hudAlpha
+	self.timeFill.BackgroundTransparency = 1 - hudAlpha
+	self.timeBack.Visible = hudAlpha > 0
+	self.timeFill.Visible = hudAlpha > 0 and fillW > 0
+	local timeText = self.timeText
+	Sprite.place(timeText.Instance, camera, 0, 5, GAME_W, 36)
+	timeText.TextTransparency = 1 - hudAlpha
+	timeText.Instance.Visible = hudAlpha > 0
 	for _, a in self.auras do
 		local was = a.alpha
 		a.alpha = was * hudAlpha
@@ -603,6 +750,10 @@ function Dissonance:destroy()
 		end
 	end
 	self.other:Destroy()
+	self.scoreLine:Destroy()
+	self.timeText:Destroy()
+	self.timeBack:Destroy()
+	self.timeFill:Destroy()
 	self.gameFlash:destroy()
 	self.hudFlash:destroy()
 end
