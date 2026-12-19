@@ -28,11 +28,12 @@ The uploader never saves your key. It asks for it each time, and what you paste 
 hidden.
 
 ### 3. Your Roblox user ID
-The uploader already sends everything to account **11480223972** (set as `DEFAULT_USER_ID`
-near the top of `upload_to_roblox.py`), so you don't type it. To use another account, run it
-with `--user` and that account's ID, or change that line. If the account changes from the
-last run, it starts over: every file is uploaded again to the new account, and the old IDs
-are cleared from `AssetIds.luau`.
+The uploader keeps uploading to the account it used last time (saved in
+`upload/upload_progress.json`), so you don't type it. On a first run it uses account
+**11588340659** (set as `DEFAULT_USER_ID` near the top of `upload_to_roblox.py`). To use another
+account, run it with `--user` and that account's ID. If the account changes from the last run,
+it starts over: every file is uploaded again to the new account, and the old IDs are cleared
+from `AssetIds.luau`.
 
 To find an account's ID, open its Roblox profile in a browser. The number in the address is your user ID:
 `roblox.com/users/`**`123456789`**`/profile`.
@@ -50,7 +51,7 @@ play in games owned by whoever uploaded it.
    `images` and `audio` folders (the `roblox-upload` folder from the GitHub zip).
 2. Double-click `upload_to_roblox.bat`.
 3. Paste your API key (right-click pastes in the black window) and press Enter.
-4. Wait. Each line shows one batch of 50. The whole set is about 7351 files (6869 pictures and 482 sounds).
+4. Wait. Each line shows one batch of 50. The whole set is about 2624 files (2346 pictures and 278 sounds).
 
 When it ends you get a short summary, and a new `AssetIds.luau` sits next to the
 `images` folder (if you run it inside the full `funkin-roblox` folder instead, it updates

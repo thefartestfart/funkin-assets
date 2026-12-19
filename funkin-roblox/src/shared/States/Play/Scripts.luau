@@ -19,7 +19,6 @@ local Whitty = require(script.Parent.Whitty)
 local Kapi = require(script.Parent.Kapi)
 local Dissonance = require(script.Parent.Dissonance)
 local Sky = require(script.Parent.Sky)
-local ExtraEvents = require(script.Parent.ExtraEvents)
 
 local GAME_W = 1280
 
@@ -168,11 +167,6 @@ function Scripts.attach(play: any): any
 		self.sky = Sky.new(play)
 	end
 
-	-- song events that mods add as scripts (Corruption + Extras' fades, flashes, bars, pictures...)
-	if ExtraEvents.wants(play) then
-		self.extra = ExtraEvents.new(play)
-	end
-
 	-- pico-speaker.hxc
 	local girl = play.stage:getCharacter("girl")
 	if girl and girl.charId == "pico-speaker" and girl.playAnimation then
@@ -211,9 +205,6 @@ function Scripts:prefetch()
 	if self.sky then
 		self.sky:prefetch()
 	end
-	if self.extra then
-		self.extra:prefetch()
-	end
 end
 
 -- the conductor's beat and step, every frame (stage scripts' onBeatHit / onStepHit)
@@ -233,9 +224,6 @@ function Scripts:onTime(beat: number, step: number)
 	if self.sky then
 		self.sky:onTime(beat, step)
 	end
-	if self.extra then
-		self.extra:onTime(beat, step)
-	end
 end
 
 -- the player hit or missed a note (onNoteHit / onNoteMiss)
@@ -252,9 +240,6 @@ function Scripts:playerNoteHit(n: any)
 	if self.sky then
 		self.sky:playerNoteHit(n)
 	end
-	if self.extra then
-		self.extra:playerNoteHit(n)
-	end
 end
 
 function Scripts:playerNoteMiss(n: any)
@@ -269,9 +254,6 @@ function Scripts:playerNoteMiss(n: any)
 	end
 	if self.sky then
 		self.sky:playerNoteMiss(n)
-	end
-	if self.extra then
-		self.extra:playerNoteMiss(n)
 	end
 end
 
@@ -296,9 +278,6 @@ function Scripts:songEvent(e: any)
 	if self.sky then
 		self.sky:songEvent(e)
 	end
-	if self.extra then
-		self.extra:songEvent(e)
-	end
 end
 
 -- the opponent hit a note (onNoteHit for a note that isn't the player's)
@@ -308,9 +287,6 @@ function Scripts:opponentNoteHit(n: any)
 	end
 	if self.sky then
 		self.sky:opponentNoteHit(n)
-	end
-	if self.extra then
-		self.extra:opponentNoteHit(n)
 	end
 end
 
@@ -329,9 +305,6 @@ function Scripts:reset()
 	end
 	if self.sky then
 		self.sky:reset()
-	end
-	if self.extra then
-		self.extra:reset()
 	end
 	if self.pico then
 		self.picoQueue = table.clone(self.picoNotes)
@@ -385,9 +358,6 @@ function Scripts:update(dt: number, songPos: number)
 	if self.sky then
 		self.sky:update(dt, songPos)
 	end
-	if self.extra then
-		self.extra:update(dt, songPos)
-	end
 
 	local pico = self.pico
 	if pico and self.picoQueue then
@@ -440,9 +410,6 @@ function Scripts:render(camera: any)
 	if self.sky then
 		self.sky:render(camera)
 	end
-	if self.extra then
-		self.extra:render(camera)
-	end
 	for _, t in self.tankmen do
 		t.sprite:render(camera)
 	end
@@ -462,9 +429,6 @@ function Scripts:renderHud(camera: any)
 	if self.sky then
 		self.sky:renderHud(camera)
 	end
-	if self.extra then
-		self.extra:renderHud(camera)
-	end
 end
 
 function Scripts:setVisible(on: boolean)
@@ -482,9 +446,6 @@ function Scripts:setVisible(on: boolean)
 	end
 	if self.sky then
 		self.sky:setVisible(on)
-	end
-	if self.extra then
-		self.extra:setVisible(on)
 	end
 	for _, t in self.tankmen do
 		t.sprite.gui.Visible = on and t.sprite.visible
@@ -511,10 +472,6 @@ function Scripts:destroy()
 	if self.sky then
 		self.sky:destroy()
 		self.sky = nil
-	end
-	if self.extra then
-		self.extra:destroy()
-		self.extra = nil
 	end
 	for _, t in self.tankmen do
 		t.sprite:destroy()

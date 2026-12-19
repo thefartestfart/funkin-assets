@@ -207,7 +207,7 @@ function Play:create(layer: Frame)
 
 	-- the stage and characters (camGame)
 	self.stage = Stage.new(self.gameLayer, playData.stage or "mainStage", self.characters)
-	-- stages and characters the chart's events switch to (Corruption's ChangeStage / ChangeCharacter), made up front
+	-- stages and characters the chart's events switch to (ChangeStage / ChangeCharacter events), made up front
 	for _, e in chart.events or {} do
 		local v = e.value
 		if type(v) == "table" then
@@ -668,32 +668,6 @@ end
 
 function Play:goodNoteHit(n: any, eventTime: number)
 	local conductor = Conductor.instance
-	local noteKind = n.noteData and n.noteData.kind
-	if noteKind == "corrupt" then
-		-- CorruptNote: not scored, a quarter of the health bar gone, and the boy flinches
-		self.playerStrumline:hitNote(n, false, conductor.songPosition)
-		self.health -= 25 / 100 * HEALTH_MAX
-		local boy = self.stage:getCharacter("boy")
-		if boy and boy:hasAnimation("hit") then
-			boy:playAnimation("hit", true, true)
-		end
-		Audio.playOnce("event_corrupt" .. math.random(1, 3), 0.5 + math.random() * 0.1)
-		return
-	elseif noteKind == "bullet" then
-		-- BulletNote: the opponent shoots and the boy dodges; it doesn't count as a note
-		self.playerStrumline:hitNote(n, false, conductor.songPosition)
-		self.tallies.totalNotes -= 1
-		Audio.playOnce("event_hankshoot", 1)
-		local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")
-		if dad and dad:hasAnimation("shoot") then
-			dad.canPlayOtherAnims = true
-			dad:playAnimation("shoot", true, true)
-		end
-		if boy and boy:hasAnimation("dodge") then
-			boy:playAnimation("dodge", true, false)
-		end
-		return
-	end
 	local latencyMs = (os.clock() - eventTime) * 1000
 	local noteDiff = math.floor(conductor.songPosition - n.strumTime - latencyMs)
 	local score = scoreNote(noteDiff)
@@ -779,17 +753,6 @@ function Play:playComboDropAnimation(comboCount: number)
 end
 
 function Play:onNoteMiss(n: any)
-	local missKind = n.noteData and n.noteData.kind
-	if missKind == "corrupt" then
-		-- letting a corrupt note go by is what you're meant to do
-		n.visible = false
-		return
-	elseif missKind == "bullet" then
-		-- a bullet that isn't dodged hits: a quarter of the health bar
-		Audio.playOnce("event_gunshotPierce", 1)
-		self.health -= 0.5
-		return
-	end
 	local comboBefore = self.tallies.combo
 	self:applyScore(-100, "miss", HEALTH_MISS_PENALTY, true)
 	self:playComboDropAnimation(comboBefore)

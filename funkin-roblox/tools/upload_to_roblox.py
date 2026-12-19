@@ -45,8 +45,9 @@ MAX_FILE_BYTES = 20 * 1024 * 1024  # Roblox's per-upload limit
 MAX_TRIES = 6                      # per request, for rate limits and server errors
 POLL_TIMEOUT = 180                 # seconds to wait for Roblox to finish one asset
 PROGRESS_NAME = "upload_progress.json"
-# the Roblox account everything is uploaded to, unless --user or --group says otherwise
-DEFAULT_USER_ID = "11480223972"
+# the Roblox account everything is uploaded to, unless --user or --group says otherwise, or the
+# last run's account saved in upload_progress.json
+DEFAULT_USER_ID = "11588340659"
 
 KINDS = {
     # folder: (assetType, AssetIds.luau section, {extension: content type})
@@ -458,13 +459,13 @@ def ask_creator(args, progress: dict) -> dict:
         return {"groupId": str(args.group)}
     if args.user:
         return {"userId": str(args.user)}
-    if DEFAULT_USER_ID:
-        return {"userId": DEFAULT_USER_ID}
     saved = progress.get("creator")
     if isinstance(saved, dict) and saved:
         who = "group" if "groupId" in saved else "user"
         print(f"Uploading as {who} {list(saved.values())[0]} (from last time).")
         return saved
+    if DEFAULT_USER_ID:
+        return {"userId": DEFAULT_USER_ID}
     while True:
         raw = input("Your Roblox user ID (the number in your profile link), "
                     "or g123456 for a group: ").strip()
