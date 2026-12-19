@@ -117,7 +117,7 @@ def compose(dump, out, up, ids):
             if fx: src=src.transpose(Image.FLIP_LEFT_RIGHT)
             if fy: src=src.transpose(Image.FLIP_TOP_BOTTOM)
         sw,sh=round(abs(w)),round(abs(h))
-        im=src.resize((sw,sh))
+        im=src.resize((sw,sh),Image.LANCZOS)
         if icol not in ('nil','','255,255,255'):
             cr,cg,cb=(int(float(v)) for v in icol.split(','))
             rr,gg,bb_,aa=im.split()
@@ -127,7 +127,7 @@ def compose(dump, out, up, ids):
             a=im.getchannel('A').point(lambda v:int(v*(1-tr))); im.putalpha(a)
         cx=bx+px*bw-ax*w+w/2; cy=by+py*bh-ay*h+h/2
         if float(rot)!=0:
-            im=im.rotate(-float(rot),expand=True)
+            im=im.rotate(-float(rot),expand=True,resample=Image.BICUBIC)
         canvas.alpha_composite(im,(round(cx-im.width/2),round(cy-im.height/2)))
     canvas.convert('RGB').save(out)
 
