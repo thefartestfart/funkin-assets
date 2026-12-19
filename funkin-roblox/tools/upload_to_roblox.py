@@ -45,6 +45,8 @@ MAX_FILE_BYTES = 20 * 1024 * 1024  # Roblox's per-upload limit
 MAX_TRIES = 6                      # per request, for rate limits and server errors
 POLL_TIMEOUT = 180                 # seconds to wait for Roblox to finish one asset
 PROGRESS_NAME = "upload_progress.json"
+# the Roblox account everything is uploaded to, unless --user or --group says otherwise
+DEFAULT_USER_ID = "11480223972"
 
 KINDS = {
     # folder: (assetType, AssetIds.luau section, {extension: content type})
@@ -382,7 +384,7 @@ def luau_str(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def write_luau(path: str, ids: dict[str, dict[str, str]], all_names: dict[str, list[str]]):
+def write_luau(path: str, ids: dict[str, dict[str, str]], all_names: dict[str, list[str]], reset: bool = False):
     """ids: section -> {name: asset id}. all_names: section -> every file name found.
     Updates the file in place if it exists (keeps its order and comments), adding any
     names it lacks; otherwise writes a fresh one."""
@@ -424,6 +426,8 @@ def write_luau(path: str, ids: dict[str, dict[str, str]], all_names: dict[str, l
             raw_name = m.group(2).replace('\\"', '"').replace("\\\\", "\\")
             seen[section].add(raw_name)
             aid = ids.get(section, {}).get(raw_name)
+            if reset and not aid:
+                aid = "0"  # starting over on another account: its old IDs don't work there
             if aid:
                 line = f'{m.group(1)}["{m.group(2)}"] = "rbxassetid://{aid}",'
         out.append(line)
@@ -454,6 +458,8 @@ def ask_creator(args, progress: dict) -> dict:
         return {"groupId": str(args.group)}
     if args.user:
         return {"userId": str(args.user)}
+    if DEFAULT_USER_ID:
+        return {"userId": DEFAULT_USER_ID}
     saved = progress.get("creator")
     if isinstance(saved, dict) and saved:
         who = "group" if "groupId" in saved else "user"
@@ -504,6 +510,16 @@ def main(argv=None) -> int:
     files = progress["files"]
     migrate_renamed(files)
 
+    fresh = False
+    # uploads belong to the account (or group) that made them: for another one, start over
+    creator = None if args.dry_run and not (args.user or args.group or DEFAULT_USER_ID) else ask_creator(args, progress)
+    saved = progress.get("creator")
+    if creator and isinstance(saved, dict) and saved and saved != creator and files:
+        print(f"Last time uploaded to {saved}, now to {creator}: everything gets uploaded again "
+              "to the new one.")
+        files.clear()
+        fresh = True
+
     jobs, too_big = collect_jobs(folder, args.only)
     if not jobs and not too_big:
         print(f"No images or sounds found in {folder}.")
@@ -541,7 +557,7 @@ def main(argv=None) -> int:
         return 0
 
     if todo:
-        creator = ask_creator(args, progress)
+        creator = creator or ask_creator(args, progress)
         progress["creator"] = creator
         client = Client(get_key(), args.api_base)
         batch = max(1, min(args.batch, 100))
@@ -596,7 +612,7 @@ def main(argv=None) -> int:
         rec = files.get(job.key, {})
         if rec.get("status") == "done" and rec.get("sha1") == job.sha1:
             ids[job.section][job.name] = rec["assetId"]
-    write_luau(luau_path, ids, all_names)
+    write_luau(luau_path, ids, all_names, reset=fresh)
 
     # Summary
     got = sum(len(v) for v in ids.values())
