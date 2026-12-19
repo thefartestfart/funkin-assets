@@ -89,6 +89,16 @@ When it ends you get a short summary, and a new `AssetIds.luau` sits next to the
 - **A few files failed**: run the uploader again. It retries only the files without an ID.
 - **"still processing"**: Roblox hadn't finished those yet. Run it again to collect their
   IDs; they won't be uploaded twice.
+- **"Failed to load" in the game**: the loading screen names each file that failed, such as
+  `picture characters_boy_1` or `sound freakyMenu`. Two things usually cause it:
+  - **Pictures still in Roblox's review.** Run `upload_to_roblox.bat --check`. It asks Roblox
+    about every file that was in review and lists which are approved, rejected or still
+    waiting. Rejected ones get their ID taken out of `AssetIds.luau`. Paste the new
+    `AssetIds.luau` into Studio afterwards.
+  - **Sounds owned by another account.** Roblox only plays a sound in places owned by the
+    account (or group) that uploaded it. Open the place in Studio while signed in to the
+    uploading account and publish it from there, or give the place permission to use the
+    sounds on each sound's page in the Creator Hub.
 - To send again files that Roblox's moderation rejected (after you change them), run
   `upload_to_roblox.bat --retry-failed`.
 

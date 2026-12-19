@@ -115,7 +115,11 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 				ContentProvider:PreloadAsync(batch, function(contentId: string, status: Enum.AssetFetchStatus)
 					answered[contentId] = true
 					if status ~= Enum.AssetFetchStatus.Success then
-						table.insert(self.failed, contentId .. " (" .. status.Name .. ")")
+						local name = Assets.nameOf(contentId)
+						table.insert(
+							self.failed,
+							(if name then name .. ", " else "") .. contentId .. " (" .. status.Name .. ")"
+						)
 						Assets.forgetFetched(contentId)
 					end
 				end)
@@ -126,7 +130,10 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 			for j = i, math.min(i + BATCH - 1, #items) do
 				local id = items[j].id
 				if not answered[id] and not ok then
-					table.insert(self.failed, id .. " (no answer)")
+					table.insert(
+						self.failed,
+						(if Assets.nameOf(id) then Assets.nameOf(id) .. ", " else "") .. id .. " (no answer)"
+					)
 					Assets.forgetFetched(id)
 				end
 			end

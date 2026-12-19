@@ -92,6 +92,23 @@ function Assets.forgetFetched(id: string)
 	fetched[id] = nil
 end
 
+-- The file name an asset ID belongs to, such as "picture characters_boy_1" or "sound freakyMenu",
+-- so a failed load can say what it was
+local nameOfId: { [string]: string }? = nil
+function Assets.nameOf(id: string): string?
+	if not nameOfId then
+		local map = {}
+		for key, v in AssetIds.Images do
+			map[v] = "picture " .. key
+		end
+		for key, v in AssetIds.Sounds do
+			map[v] = "sound " .. key
+		end
+		nameOfId = map
+	end
+	return (nameOfId :: any)[id]
+end
+
 function Assets.imageId(key: string): string?
 	local id = AssetIds.Images[Names.clean(key)]
 	if isRealId(id) then

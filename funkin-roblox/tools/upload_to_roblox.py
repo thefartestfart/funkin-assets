@@ -282,6 +282,69 @@ def upload_one(client: Client, job: Job, creator: dict, record: dict, index: int
 
 # --------------------------------------------------------------------- files etc.
 
+def check_review(args, progress, progress_path, files, jobs, luau_path, all_names, creator) -> int:
+    """--check: asks Roblox for the moderation state of every file that was still in review."""
+    keys = [k for k, r in files.items() if r.get("status") == "done" and r.get("assetId")
+            and str(r.get("state", "")).lower() != "approved"]
+    if not keys:
+        print("Nothing is waiting on Roblox's review.")
+        return 0
+    print(f"Asking Roblox about {len(keys)} files that were still in review...")
+    client = Client(get_key(), args.api_base)
+
+    def one(key):
+        rec = files[key]
+        try:
+            resp = client.request("GET", f"{client.base}/assets/{rec['assetId']}?readMask=moderationResult")
+        except Permanent as e:
+            return key, None, str(e)
+        return key, (resp.get("moderationResult") or {}).get("moderationState", ""), None
+
+    approved, rejected, waiting, unknown = [], [], [], []
+    with futures.ThreadPoolExecutor(max_workers=8) as pool:
+        for key, state, err in pool.map(one, keys):
+            rec = files[key]
+            low = (state or "").lower()
+            if err or not state:
+                unknown.append((key, err or "no answer"))
+            elif low == "rejected":
+                files[key] = {"sha1": rec.get("sha1"), "status": "rejected", "assetId": rec["assetId"]}
+                rejected.append(key)
+            else:
+                rec["state"] = state
+                (approved if low == "approved" else waiting).append(key)
+    save_progress(progress_path, progress)
+
+    ids = {"Images": {}, "Sounds": {}}
+    for job in jobs:
+        rec = files.get(job.key, {})
+        if rec.get("status") == "done" and rec.get("sha1") == job.sha1:
+            ids[job.section][job.name] = rec["assetId"]
+    write_luau(luau_path, ids, all_names, reset=False)
+
+    print("\n========== Review check ==========")
+    print(f"{len(approved)} approved now. They load in the game.")
+    if waiting:
+        print(f"{len(waiting)} still in Roblox's review (they show blank until approved):")
+        for k in sorted(waiting)[:40]:
+            print("  " + k)
+        if len(waiting) > 40:
+            print(f"  ...and {len(waiting) - 40} more")
+    if rejected:
+        print(f"{len(rejected)} rejected by Roblox moderation. Their IDs are taken out of AssetIds.luau:")
+        for k in sorted(rejected)[:40]:
+            print("  " + k)
+        if len(rejected) > 40:
+            print(f"  ...and {len(rejected) - 40} more (see {PROGRESS_NAME})")
+    if unknown:
+        print(f"{len(unknown)} couldn't be checked:")
+        for k, why in sorted(unknown)[:10]:
+            print(f"  {k}: {why}")
+    if client.rate_limited:
+        print(f"Roblox asked me to slow down {client.rate_limited} times; I waited each time.")
+    return 0
+
+
 def sha1_of(path: str) -> str:
     h = hashlib.sha1()
     with open(path, "rb") as f:
@@ -496,6 +559,9 @@ def main(argv=None) -> int:
     p.add_argument("--retry-failed", action="store_true",
                    help="also send again files Roblox's moderation rejected last time")
     p.add_argument("--dry-run", action="store_true", help="list what would be sent, send nothing")
+    p.add_argument("--check", action="store_true",
+                   help="ask Roblox again about files that were still in review, and list which "
+                        "ones are approved, rejected or still waiting (uploads nothing)")
     p.add_argument("--api-base", default=os.environ.get("ROBLOX_ASSETS_API", DEFAULT_API_BASE),
                    help=argparse.SUPPRESS)
     args = p.parse_args(argv)
@@ -549,6 +615,9 @@ def main(argv=None) -> int:
     if audio_todo:
         print(f"Heads up: {audio_todo} of them are sounds. Roblox lets ID-verified accounts upload "
               "2,000 sounds every 30 days, and others 100.")
+
+    if args.check:
+        return check_review(args, progress, progress_path, files, jobs, luau_path, all_names, creator)
 
     if args.dry_run:
         for job in todo[:20]:
