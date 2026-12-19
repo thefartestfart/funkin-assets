@@ -30,7 +30,7 @@ hidden.
 ### 3. Your Roblox user ID
 The uploader keeps uploading to the account it used last time (saved in
 `upload/upload_progress.json`), so you don't type it. On a first run it uses account
-**11588340659** (set as `DEFAULT_USER_ID` near the top of `upload_to_roblox.py`). To use another
+**12227821697** (set as `DEFAULT_USER_ID` near the top of `upload_to_roblox.py`). To use another
 account, run it with `--user` and that account's ID. If the account changes from the last run,
 it starts over: every file is uploaded again to the new account, and the old IDs are cleared
 from `AssetIds.luau`.

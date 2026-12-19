@@ -46,8 +46,7 @@ local DEFAULT_DIFFICULTY = "normal"
 local DEFAULT_DIFFICULTY_LIST = { "easy", "normal", "hard" }
 local DEFAULT_DIFFICULTY_LIST_FULL = { "easy", "normal", "hard", "harder", "nightmare" }
 -- LevelRegistry.listBaseGameEntryIds: always first, in this order
-local BASE_LEVELS =
-	{ "tutorial", "week1", "week2", "week3", "week4", "week5", "week6", "week7", "weekend1", "sserafim" }
+local BASE_LEVELS = { "tutorial", "week1", "week2", "week3", "week4", "week5", "week6", "week7", "weekend1" }
 local STEPS_PER_BEAT = 4
 local TRACKLIST_COLOR = Color3.fromRGB(0xE5, 0x57, 0x77)
 

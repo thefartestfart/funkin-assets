@@ -421,42 +421,6 @@ return {
 		flipX = false,
 		name = "Spooky Kids",
 	},
-	["sserafim-chaewon"] = {
-		id = "boy",
-		isPixel = false,
-		flipX = false,
-		name = "Kim Chaewon",
-	},
-	["sserafim-eunchae"] = {
-		id = "boy",
-		isPixel = false,
-		flipX = false,
-		name = "Hong Eunchae",
-	},
-	["sserafim-girl"] = {
-		id = "girl",
-		isPixel = false,
-		flipX = false,
-		name = "Girl (SSERAFIM)",
-	},
-	["sserafim-kazuha"] = {
-		id = "kazuha",
-		isPixel = false,
-		flipX = false,
-		name = "Kazuha",
-	},
-	["sserafim-sakura"] = {
-		id = "boy",
-		isPixel = false,
-		flipX = false,
-		name = "Sakura",
-	},
-	["sserafim-yunjin"] = {
-		id = "boy",
-		isPixel = false,
-		flipX = false,
-		name = "Huh Yunjin",
-	},
 	["tankman-bloody"] = {
 		id = "tankman",
 		isPixel = false,

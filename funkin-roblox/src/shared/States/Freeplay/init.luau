@@ -51,8 +51,7 @@ local DEFAULT_VARIATION = "default"
 local DEFAULT_DIFFICULTY_LIST = { "easy", "normal", "hard" }
 local DEFAULT_DOTS_GROUP_POS = { 260, 170 }
 local FADE_IN_DELAY = 0.25
-local BASE_LEVELS =
-	{ "tutorial", "week1", "week2", "week3", "week4", "week5", "week6", "week7", "weekend1", "sserafim" }
+local BASE_LEVELS = { "tutorial", "week1", "week2", "week3", "week4", "week5", "week6", "week7", "weekend1" }
 
 -- static vars: where freeplay was left last time
 local rememberedSongId: string? = "tutorial"

@@ -47,7 +47,7 @@ POLL_TIMEOUT = 180                 # seconds to wait for Roblox to finish one as
 PROGRESS_NAME = "upload_progress.json"
 # the Roblox account everything is uploaded to, unless --user or --group says otherwise, or the
 # last run's account saved in upload_progress.json
-DEFAULT_USER_ID = "11588340659"
+DEFAULT_USER_ID = "12227821697"
 
 KINDS = {
     # folder: (assetType, AssetIds.luau section, {extension: content type})

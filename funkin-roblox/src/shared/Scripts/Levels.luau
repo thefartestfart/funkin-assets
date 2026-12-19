@@ -10,13 +10,6 @@ local Save = require(script.Parent.Parent.Engine.Save)
 
 local Levels = {}
 
--- scripts/levels/sserafim.hxc
-Levels.sserafim = {
-	getSongDisplayNames = function(_difficultyId: string): { string }
-		return { "SPAGHETTI", "(feat. j-hope of BTS)", "(Clean ver.)" }
-	end,
-}
-
 -- scripts/levels/weekend1.hxc
 Levels.weekend1 = {
 	isUnlocked = function(): boolean
