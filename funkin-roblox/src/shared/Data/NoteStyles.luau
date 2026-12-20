@@ -7,6 +7,7 @@ return {
 			atlas = "NOTE_assets2",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple", "blue", "green", "red" },
 		},
 		strum = {
@@ -68,6 +69,7 @@ return {
 			atlas = "notes/NOTE_assets",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple0000", "blue0000", "green0000", "red0000" },
 		},
 		strum = {
@@ -134,6 +136,7 @@ return {
 			atlas = "dissonance/NOTE_assets",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple0", "blue0", "green0", "red0" },
 		},
 		strum = {
@@ -180,6 +183,7 @@ return {
 			atlas = "dpz/kapi/notestyle/week1/notes",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "noteLeft", "noteDown", "noteUp", "noteRight" },
 		},
 		strum = {
@@ -257,6 +261,7 @@ return {
 			atlas = "dpz/kapi/notestyle/week2/notes",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "noteLeft", "noteDown", "noteUp", "noteRight" },
 		},
 		strum = {
@@ -329,6 +334,7 @@ return {
 			atlas = "dpz/kapi/notestyle/pyoro/pyoro-arrows",
 			scale = 6.0,
 			pixel = true,
+			animated = true,
 			prefixes = { "noteLeft", "noteDown", "noteUp", "noteRight" },
 		},
 		strum = {
@@ -401,6 +407,7 @@ return {
 			atlas = "exenoteStrumline",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple", "blue", "green", "red" },
 		},
 		strum = {
@@ -462,6 +469,7 @@ return {
 			atlas = "pixelUI/zalgo",
 			scale = 6.0,
 			pixel = true,
+			animated = false,
 			prefixes = { "Left", "Down", "Up", "Right" },
 		},
 		strum = {
@@ -536,6 +544,7 @@ return {
 			atlas = "notes/ReRun_NOTE_assets",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple0", "blue0", "green0", "red0" },
 		},
 		strum = {
@@ -597,6 +606,7 @@ return {
 			atlas = "NOTE_rerun",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple", "blue", "green", "red" },
 		},
 		strum = {
@@ -658,6 +668,7 @@ return {
 			atlas = "notes/NOTE_assets_SRerunsa",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple0", "blue0", "green0", "red0" },
 		},
 		strum = {
@@ -727,6 +738,7 @@ return {
 			atlas = "NOTE_assets_spooky",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple", "blue", "green", "red" },
 		},
 		strum = {

@@ -1383,6 +1383,7 @@ def build_mod_notestyles(build, ids_needed):
             nd = note.get("data") or {}
             out["note"] = {"atlas": atlas(note["assetPath"]), "scale": note.get("scale", 1),
                            "pixel": bool(note.get("isPixel")),
+                           "animated": bool(note.get("animated")),
                            "prefixes": [(nd.get(dr) or {}).get("prefix", "note" + dr.capitalize()) for dr in NOTE_DIRS]}
         strum = a.get("noteStrumline")
         if strum and strum.get("assetPath"):

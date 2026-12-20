@@ -438,6 +438,10 @@ function Strumline:buildNote(note: any)
 	local s = self:_newNoteSprite()
 	local dir = note.data
 	s:play(DIR_NAMES[dir + 1], true)
+	-- NoteSprite only runs its animation when the style says the note is animated. Otherwise it
+	-- stays on the first frame: in most mod sheets the prefix "purple" also catches "purple hold
+	-- piece" and "purple hold end", so playing through would flash the hold pieces in place.
+	s.paused = self.style.note.animated ~= true
 	if not s.data then
 		(s.gui :: TextLabel).BackgroundColor3 = HOLD_COLORS[dir + 1]
 	end

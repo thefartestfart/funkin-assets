@@ -73012,6 +73012,7 @@ return {
 			atlas = "NOTE_assets2",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple", "blue", "green", "red" },
 		},
 		strum = {
@@ -73073,6 +73074,7 @@ return {
 			atlas = "notes/NOTE_assets",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple0000", "blue0000", "green0000", "red0000" },
 		},
 		strum = {
@@ -73139,6 +73141,7 @@ return {
 			atlas = "dissonance/NOTE_assets",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple0", "blue0", "green0", "red0" },
 		},
 		strum = {
@@ -73185,6 +73188,7 @@ return {
 			atlas = "dpz/kapi/notestyle/week1/notes",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "noteLeft", "noteDown", "noteUp", "noteRight" },
 		},
 		strum = {
@@ -73262,6 +73266,7 @@ return {
 			atlas = "dpz/kapi/notestyle/week2/notes",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "noteLeft", "noteDown", "noteUp", "noteRight" },
 		},
 		strum = {
@@ -73334,6 +73339,7 @@ return {
 			atlas = "dpz/kapi/notestyle/pyoro/pyoro-arrows",
 			scale = 6.0,
 			pixel = true,
+			animated = true,
 			prefixes = { "noteLeft", "noteDown", "noteUp", "noteRight" },
 		},
 		strum = {
@@ -73406,6 +73412,7 @@ return {
 			atlas = "exenoteStrumline",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple", "blue", "green", "red" },
 		},
 		strum = {
@@ -73467,6 +73474,7 @@ return {
 			atlas = "pixelUI/zalgo",
 			scale = 6.0,
 			pixel = true,
+			animated = false,
 			prefixes = { "Left", "Down", "Up", "Right" },
 		},
 		strum = {
@@ -73541,6 +73549,7 @@ return {
 			atlas = "notes/ReRun_NOTE_assets",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple0", "blue0", "green0", "red0" },
 		},
 		strum = {
@@ -73602,6 +73611,7 @@ return {
 			atlas = "NOTE_rerun",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple", "blue", "green", "red" },
 		},
 		strum = {
@@ -73663,6 +73673,7 @@ return {
 			atlas = "notes/NOTE_assets_SRerunsa",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple0", "blue0", "green0", "red0" },
 		},
 		strum = {
@@ -73732,6 +73743,7 @@ return {
 			atlas = "NOTE_assets_spooky",
 			scale = 0.7,
 			pixel = false,
+			animated = false,
 			prefixes = { "purple", "blue", "green", "red" },
 		},
 		strum = {
@@ -115333,7 +115345,8 @@ local DIRS = { "Left", "Down", "Up", "Right" }
 export type Style = {
 	id: string,
 	pixel: boolean,
-	note: { atlas: string, scale: number, prefix: (dir: number) -> string },
+	-- animated: the note plays its frames (note.animated); otherwise it shows the first one
+	note: { atlas: string, scale: number, animated: boolean?, prefix: (dir: number) -> string },
 	strum: {
 		atlas: string,
 		scale: number,
@@ -115538,6 +115551,7 @@ local function fromData(d: any): Style
 		style.note = {
 			atlas = d.note.atlas,
 			scale = d.note.scale,
+			animated = d.note.animated == true,
 			prefix = function(dir)
 				return d.note.prefixes[dir + 1]
 			end,
@@ -120919,6 +120933,10 @@ function Strumline:buildNote(note: any)
 	local s = self:_newNoteSprite()
 	local dir = note.data
 	s:play(DIR_NAMES[dir + 1], true)
+	-- NoteSprite only runs its animation when the style says the note is animated. Otherwise it
+	-- stays on the first frame: in most mod sheets the prefix "purple" also catches "purple hold
+	-- piece" and "purple hold end", so playing through would flash the hold pieces in place.
+	s.paused = self.style.note.animated ~= true
 	if not s.data then
 		(s.gui :: TextLabel).BackgroundColor3 = HOLD_COLORS[dir + 1]
 	end

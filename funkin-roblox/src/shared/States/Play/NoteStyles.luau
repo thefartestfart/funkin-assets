@@ -10,7 +10,8 @@ local DIRS = { "Left", "Down", "Up", "Right" }
 export type Style = {
 	id: string,
 	pixel: boolean,
-	note: { atlas: string, scale: number, prefix: (dir: number) -> string },
+	-- animated: the note plays its frames (note.animated); otherwise it shows the first one
+	note: { atlas: string, scale: number, animated: boolean?, prefix: (dir: number) -> string },
 	strum: {
 		atlas: string,
 		scale: number,
@@ -215,6 +216,7 @@ local function fromData(d: any): Style
 		style.note = {
 			atlas = d.note.atlas,
 			scale = d.note.scale,
+			animated = d.note.animated == true,
 			prefix = function(dir)
 				return d.note.prefixes[dir + 1]
 			end,
