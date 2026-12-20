@@ -17,8 +17,8 @@ return {
 			offsets = { 0, 0 },
 		},
 		{
-			name = "pissed",
-			prefix = "Pissed",
+			name = "concordiaed",
+			prefix = "Concordiaed",
 			offsets = { 0, 0 },
 		},
 		{

@@ -455,8 +455,8 @@ local PICO_DAD_IDLES: { [number]: string } = {
 	[433] = "",
 	[569] = "",
 	[639] = "",
-	[819] = "-pissed",
-	[1311] = "-pissed",
+	[819] = "-concordiaed",
+	[1311] = "-concordiaed",
 	[966] = "-gunfight",
 	[1088] = "-cool",
 }

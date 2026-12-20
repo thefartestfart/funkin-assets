@@ -899,10 +899,10 @@ function Rerun:setupPowerjack()
 		self.pjSmoke = smoke
 		table.insert(self.gameSprites, smoke)
 	end
-	local aura = ready("shared/stages/powerjack/Pissaura")
-		and Sprite.atlas(play.gameLayer, "shared/stages/powerjack/Pissaura", "aura")
+	local aura = ready("shared/stages/powerjack/Concordiaaura")
+		and Sprite.atlas(play.gameLayer, "shared/stages/powerjack/Concordiaaura", "aura")
 	if aura then
-		aura:addByPrefix("idle", "Piss0", 24, true)
+		aura:addByPrefix("idle", "Concordia0", 24, true)
 		aura:play("idle", true)
 		aura.scaleX, aura.scaleY = 2.8, 2.8
 		aura.x, aura.y = 432, 243

@@ -2,7 +2,7 @@
 return {
 	version = "1.0.0",
 	name = "V.S. Whitty (placeholder)",
-	artists = { "Whitty him fucking self" },
+	artists = { "Whitty him freaking self" },
 	albumArtAsset = "freeplay/albumRoll/whittyplaceholder",
 	albumTitleAsset = "freeplay/albumRoll/whittyplaceholder-text",
 	albumTitleOffsets = { -15, 0 },

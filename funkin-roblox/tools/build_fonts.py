@@ -34,6 +34,8 @@ TTF_FONTS = [
     ("credits", "LiberationMono-Regular.ttf", 48),
     ("credits_b", "LiberationMono-Bold.ttf", 48),
 ]
+# fonts whose letters are all cut the full line height (see build_ttf): the freeplay song names
+FULL_LINE_FONTS = {"5by7", "5by7_b"}
 # AngelCode bitmap fonts: name in game, .fnt file
 BMP_FONTS = [
     ("vcr-bmp", "vcr-bmp.fnt"),  # the score under the health bar
@@ -71,7 +73,7 @@ def shelf_pack(sizes):
     return places, page + 1
 
 
-def write_font(name, source, size, ascent, descent, line_height, glyphs, ids_needed, kerning=None):
+def write_font(name, source, size, ascent, descent, line_height, glyphs, ids_needed, kerning=None, tag=""):
     """glyphs: list of (codepoint, image or None, ox, oy, advance)."""
     with_img = [g for g in glyphs if g[1] is not None]
     places, page_count = shelf_pack([g[1].size for g in with_img])
@@ -89,7 +91,7 @@ def write_font(name, source, size, ascent, descent, line_height, glyphs, ids_nee
     os.makedirs(os.path.join(UPLOAD, "images"), exist_ok=True)
     keys = []
     for p, img in enumerate(pages):
-        key = f"textfont_{name.replace('-', '_')}_{p + 1}"
+        key = f"textfont_{name.replace('-', '_')}{tag}_{p + 1}"
         from build_assets import save_png
         save_png(img, os.path.join(UPLOAD, "images", key + ".png"))
         ids_needed["Images"].append(key)
@@ -147,23 +149,37 @@ def build_ttf(name, path, size, ids_needed):
 
     # letters the font doesn't have come out as its "missing letter" box; leave those out
     _, missing = mask_of("\ue000")
-    glyphs = []
+    found = []
     for cp in CHARS:
         ch = chr(cp)
         bbox, mask = mask_of(ch)
         if cp > 126 and mask == missing:
             continue
+        found.append((cp, ch, bbox))
+    # In FULL_LINE_FONTS every letter is cut the full height of the line (same top, same height), so in Roblox they
+    # all round to the same whole pixels and sit on one straight line. Cut to each letter's own
+    # height, small text came out with letters a pixel higher or lower than their neighbours.
+    full_line = name in FULL_LINE_FONTS
+    top = min([0] + [b[1] for _, _, b in found if b[3] > b[1]])
+    bottom = max([ascent + descent] + [b[3] for _, _, b in found if b[3] > b[1]])
+    glyphs = []
+    for cp, ch, bbox in found:
         adv = font.getlength(ch)
         x0, y0, x1, y1 = bbox
         if x1 <= x0 or y1 <= y0:
             glyphs.append((cp, None, 0, 0, adv))
             continue
+        if full_line:
+            y0, y1 = top, bottom
         img = Image.new("RGBA", (x1 - x0 + PAD * 2, y1 - y0 + PAD * 2), (255, 255, 255, 0))
         alpha = Image.new("L", img.size, 0)
         ImageDraw.Draw(alpha).text((PAD - x0, PAD - y0), ch, font=font, fill=255, anchor="la")
         img.putalpha(alpha)
         glyphs.append((cp, img, x0 - PAD, y0 - PAD, adv))
-    write_font(name, os.path.basename(path), size, ascent, descent, ascent + descent, glyphs, ids_needed)
+    # "_line": letters cut the full line height. A new name, so an ID uploaded for the older
+    # picture (letters cut to their own height) is never used with these letter places
+    write_font(name, os.path.basename(path), size, ascent, descent, ascent + descent, glyphs, ids_needed,
+               tag="_line" if full_line else "")
 
 
 def build_bmp(name, fnt_path, ids_needed):

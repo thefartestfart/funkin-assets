@@ -5,8 +5,8 @@
 -- Like FlxSpriteGroup, every piece's position is relative to the capsule's x, y.
 -- Each capsule draws in its own frame, so a later capsule draws over an earlier one.
 -- Not included: rank badges and sparkles (no scores to rank yet), the "new" badge,
--- the blur shader on the glow (an outline stands in for it) and the grey shader on
--- capsules that aren't picked (they're darkened instead).
+-- and the blur shader on the glow (an outline stands in for it). The original's grey shader on
+-- capsules that aren't picked is made but never put on anything, so those capsules aren't darkened.
 
 local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
@@ -22,7 +22,10 @@ local REAL_SCALED = 0.8
 local X_FRAMES = { 1.7, 1.8, 0.85, 0.85, 0.97, 0.97, 1 }
 local X_POS_LERP = { 0, 0, 0.16, 0.16, 0.22, 0.22, 0.245 }
 local X_POS_OUT_LERP = { 0.245, 0.75, 0.98, 0.98, 1.2 }
-local UNSELECTED_TINT = Color3.fromRGB(150, 150, 150) -- stands in for the 80% grey shader
+-- the dark inside of a capsule, behind the song name. An unselected name is drawn at 60% alpha in
+-- the original; here it's mixed with this colour instead, because the outline is made of
+-- overlapping copies of each letter that would add back up to a solid colour if faded one by one
+local CAPSULE_INSIDE = Color3.fromRGB(10, 10, 16)
 local WHITE = Color3.new(1, 1, 1)
 
 -- MathUtil.smoothLerpPrecision
@@ -158,6 +161,7 @@ function SongMenuItem.new(fp, zIndex: number)
 		tooLong = false,
 		offsetX = 0,
 		alpha = 1,
+		selAlpha = 1,
 		visible = true,
 		blurredVisible = true,
 		scale = 1,
@@ -591,10 +595,10 @@ function SongMenuItem:updateSelected()
 	local isSelected = self.selected or self.forceHighlight
 	local t = self.songText
 	t.alpha = if isSelected then 1 else 0.6
+	t.selAlpha = t.alpha
 	t.blurredVisible = isSelected
 	self.capsule.offsetX = if isSelected then 0 else -5
 	self.capsule:play(if isSelected then "selected" else "unselected")
-	self.capsule.color = if isSelected then WHITE else UNSELECTED_TINT
 	self.favIcon.alpha = if isSelected then 1 else 0.6
 	if t.tooLong then
 		self:resetText()
@@ -690,9 +694,11 @@ function SongMenuItem:render(cam)
 		local label = t.label
 		label.Position = UDim2.fromScale(-t.offsetX / w + 2 / w, 0)
 		label.Size = UDim2.fromScale(t.width / w, 1)
-		label.TextColor3 = t.color
-		label.TextTransparency = 1 - t.alpha
-		label.OutlineColor = t.flickerGlow or t.glowColor
+		-- the selected-or-not 60% is mixed into the colours; any fade on top of it is a transparency
+		local sel = t.selAlpha or 1
+		label.TextColor3 = CAPSULE_INSIDE:Lerp(t.color, sel)
+		label.TextTransparency = 1 - math.clamp(t.alpha / sel, 0, 1)
+		label.OutlineColor = CAPSULE_INSIDE:Lerp(t.flickerGlow or t.glowColor, sel)
 		label.Outline = if t.blurredVisible then 2.5 else 1.5
 	end
 end

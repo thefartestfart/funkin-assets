@@ -69,8 +69,8 @@ return {
 			prefix = "Knee Forward",
 		},
 		{
-			name = "pissed",
-			prefix = "Gets Pissed",
+			name = "concordiaed",
+			prefix = "Gets Concordiaed",
 		},
 	},
 }

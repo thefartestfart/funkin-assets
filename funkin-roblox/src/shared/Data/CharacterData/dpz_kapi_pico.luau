@@ -146,7 +146,7 @@ return {
 		{
 			assetPath = "characters/pico/playable-animations",
 			name = "intro1",
-			prefix = "Pissed Off",
+			prefix = "Concordiaed Off",
 			offsets = { 138, 168 },
 			renderType = "animate",
 		},

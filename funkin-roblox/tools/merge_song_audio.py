@@ -19,6 +19,7 @@ The build folder is only read for the songs' metadata (which singers each variat
 It needs ffmpeg on your PATH.
 """
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -103,6 +104,19 @@ def resolve(files: dict, song_id: str, variation: str, chars: dict) -> list:
     return keys
 
 
+RECORD_NAME = ".mix_cache.json"
+
+
+def _inputs_sig(paths: list) -> str:
+    """What goes into a mix: the tracks' bytes, in order, and the mix settings."""
+    h = hashlib.md5(f"{QUALITY}|{len(paths)}".encode())
+    for p in paths:
+        with open(p, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    return h.hexdigest()
+
+
 def mix(paths: list, out_path: str):
     tmp = out_path + ".tmp.ogg"
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
@@ -129,6 +143,14 @@ def merge_songs(audio_dir: str, metadata: dict, log=print) -> tuple:
         return [], []
     files = _files_by_key(audio_dir)
     added, removed = [], []
+    # a mix is only made again when the tracks that go into it changed (see _inputs_sig)
+    record_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(audio_dir))), RECORD_NAME)
+    try:
+        with open(record_path, encoding="utf-8") as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        record = {}
+    new_record = dict(record)
     for song_id in sorted(metadata):
         variations = metadata[song_id]
         keep, drop, jobs = set(), set(), []
@@ -150,14 +172,26 @@ def merge_songs(audio_dir: str, metadata: dict, log=print) -> tuple:
                 keep.update(keys)
         for variation, out_key, keys in jobs:
             out_path = os.path.join(audio_dir, out_key + ".ogg")
-            mix([os.path.join(audio_dir, files[k]) for k in keys], out_path)
+            ins = [os.path.join(audio_dir, files[k]) for k in keys]
+            sig = _inputs_sig(ins)
+            if os.path.isfile(out_path) and record.get(out_key) == sig:
+                log(f"   {out_key} unchanged, kept")
+            else:
+                mix(ins, out_path)
+                log(f"   mixed {out_key} from {', '.join(keys)}")
+            new_record[out_key] = sig
             added.append(out_key)
             files[out_key] = out_key + ".ogg"
-            log(f"   mixed {out_key} from {', '.join(keys)}")
         for k in sorted(drop - keep):
             if k in files and not k.startswith(f"songs_{song_id}_Mix"):
                 os.remove(os.path.join(audio_dir, files.pop(k)))
                 removed.append(k)
+    try:
+        with open(record_path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(new_record, f)
+        os.replace(record_path + ".tmp", record_path)
+    except OSError:
+        pass
     return added, removed
 
 

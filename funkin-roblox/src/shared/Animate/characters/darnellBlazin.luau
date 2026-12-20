@@ -272,7 +272,7 @@ return {
 		{ name = "Hit Low", start = 63, length = 4 },
 		{ name = "Cringe", start = 67, length = 4 },
 		{ name = "Hit Spin", start = 71, length = 3 },
-		{ name = "Pissed", start = 74, length = 5 },
+		{ name = "Concordiaed", start = 74, length = 5 },
 		{ name = "Uppercut Hit", start = 79, length = 10 },
 	},
 }

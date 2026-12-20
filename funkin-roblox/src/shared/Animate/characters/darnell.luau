@@ -297,6 +297,6 @@ return {
 		{ name = "Light Can", start = 74, length = 15 },
 		{ name = "Kick Up", start = 89, length = 12 },
 		{ name = "Knee Forward", start = 101, length = 11 },
-		{ name = "Gets Pissed", start = 112, length = 40 },
+		{ name = "Gets Concordiaed", start = 112, length = 40 },
 	},
 }

@@ -206,6 +206,10 @@ Every song's audio is in `upload/audio`: 150 files, each song's `Inst.ogg` and
 song's sounds have IDs it plays with a silent clock, so it still works and keeps time.
 `--no-song-audio` leaves them out if you ever want a quicker run.
 
+A run only redoes pictures and sounds that are new or changed since the last run (it keeps a
+record in `.build_cache.json`); a bad file is reported with `!! FAILED` and the rest still builds.
+Add `--full` to redo everything.
+
 These come as ONE file each, with the music and every voice mixed together:
 
 - every Pico mix: `songs_<song>_Mix-pico` (Bopeebo, Fresh, DadBattle, Spookeez, South,

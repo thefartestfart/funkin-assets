@@ -4,7 +4,7 @@ return {
 	name = "Whitty Alley",
 	props = {
 		{
-			name = "theEVILandFUCKEDUPcameraCheatingBlock",
+			name = "theEVILandFREAKEDUPcameraCheatingBlock",
 			zIndex = 1,
 			assetPath = "#5A4F3B",
 			position = { -870, -230 },

@@ -175,9 +175,9 @@ return {
 			renderType = "animate",
 		},
 		{
-			name = "SUPERFUCKYOU",
+			name = "SUPERFREAKYOU",
 			assetPath = "characters/pico-whitty/PicoOverheadAnimations",
-			prefix = "PicoWhittySUPERFUCKYOU",
+			prefix = "PicoWhittySUPERFREAKYOU",
 			offsets = { 210, 8 },
 			renderType = "animate",
 		},

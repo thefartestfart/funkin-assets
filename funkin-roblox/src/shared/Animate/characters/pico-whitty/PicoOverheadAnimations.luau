@@ -451,7 +451,7 @@ return {
 	labels = {
 		{ name = "PicoWhittyLookAtThisCHUD", start = 0, length = 21 },
 		{ name = "PicoWhittyYapping", start = 21, length = 99 },
-		{ name = "PicoWhittySUPERFUCKYOU", start = 120, length = 20 },
+		{ name = "PicoWhittySUPERFREAKYOU", start = 120, length = 20 },
 		{ name = "PicoWhittyDodge", start = 140, length = 15 },
 		{ name = "PicoWhittyCheese", start = 155, length = 16 },
 		{ name = "PicoWhittyEepy", start = 171, length = 265 },

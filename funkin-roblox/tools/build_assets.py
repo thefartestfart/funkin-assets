@@ -8,6 +8,8 @@ Usage (on the PC that has the game):
 
 Options:
     --no-song-audio          skip copying song audio
+    --full                   redo every picture and sound (normally only new or changed ones are redone;
+                             the record of what was made is .build_cache.json)
     --import-charts FOLDER   also import Psych Engine and Codename Engine songs from a mod folder
                              (their charts are kept as they are; the game converts them)
 
@@ -257,7 +259,10 @@ def save_png(img, path):
     if img.width == 0 or img.height == 0:
         # a sheet with nothing on it (Sonic.exe Rerun's invisible girls): one clear pixel
         img = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
+    keep_old_upload(path)
     img.save(path)
+    # remembered under the clean name too: upload files are renamed to it at the end of the run
+    _SNAPSHOT["written"].add(os.path.join(os.path.dirname(os.path.abspath(path)), clean(os.path.basename(path))))
 
 
 def save_pages(key, crops, places, page_count, ids_needed):
@@ -2400,6 +2405,8 @@ def apply_angle_masks():
         path = os.path.join(UPLOAD, "images", key + ".png")
         if not os.path.exists(path):
             continue
+        if os.path.abspath(path) not in _SNAPSHOT["written"]:
+            continue  # not made again this run (unchanged since the last), so it's already cut
         im = Image.open(path).convert("RGBA")
         w, h = im.size
         ss = 4
@@ -2414,22 +2421,44 @@ def apply_angle_masks():
         from PIL import ImageChops
 
         im.putalpha(ImageChops.multiply(a, mask))
+        keep_old_upload(path)
         im.save(path)
     print(f"ok angle mask cut into {len(ANGLE_MASK_KEYS)} freeplay backdrop(s)")
 
 
+_SNAPSHOT = {"dir": None, "kept": set(), "written": set()}
+
+
 def snapshot_upload_images():
-    """Copies the pictures already in upload/images aside before a rebuild (see restore_unchanged_images)."""
+    """Starts keeping the pictures in upload/images aside (see restore_unchanged_images). A picture
+    is only copied aside right before something writes over it (keep_old_upload), so the pictures
+    a run leaves alone cost nothing."""
     import tempfile
 
-    src = os.path.join(UPLOAD, "images")
-    if not os.path.isdir(src):
+    if not os.path.isdir(os.path.join(UPLOAD, "images")):
         return None
-    tmp = tempfile.mkdtemp(prefix="funkin_upload_")
-    for name in os.listdir(src):
-        if name.endswith(".png"):
-            shutil.copyfile(os.path.join(src, name), os.path.join(tmp, name))
-    return tmp
+    _SNAPSHOT["dir"] = tempfile.mkdtemp(prefix="funkin_upload_")
+    _SNAPSHOT["kept"] = set()
+    return _SNAPSHOT["dir"]
+
+
+def keep_old_upload(path):
+    """Copies a picture in upload/images aside before it's written over (once per run)."""
+    tmp = _SNAPSHOT["dir"]
+    if not tmp:
+        return
+    path = os.path.abspath(path)
+    if os.path.dirname(path) != os.path.abspath(os.path.join(UPLOAD, "images")) or not path.endswith(".png"):
+        return
+    # kept under the clean name, the one the file has after the run (and had after the last one)
+    name = clean(os.path.basename(path))
+    if name in _SNAPSHOT["kept"]:
+        return
+    old = path if os.path.isfile(path) else os.path.join(os.path.dirname(path), name)
+    if not os.path.isfile(old):
+        return
+    _SNAPSHOT["kept"].add(name)
+    shutil.copyfile(old, os.path.join(tmp, name))
 
 
 def restore_unchanged_images(tmp):
@@ -2476,45 +2505,47 @@ def main():
     if os.path.isdir(mods_dir):
         MERGE_ROOTS[:] = [os.path.join(mods_dir, m, "_merge") for m in sorted(os.listdir(mods_dir))
                           if os.path.isdir(os.path.join(mods_dir, m, "_merge"))]
+    from build_cache import install, step, finish
+    install(globals(), PROJECT, full="--full" in sys.argv[2:])
     kept = snapshot_upload_images()
     for rel in manifest.get("atlases", []):
-        ok &= build_atlas(build, rel, ids_needed)
+        ok &= step(build_atlas, build, rel, ids_needed)
     for rel in manifest.get("images", []):
-        ok &= build_image(build, rel, ids_needed)
+        ok &= step(build_image, build, rel, ids_needed)
     for rel, size in manifest.get("grids", {}).items():
-        ok &= build_grid(build, rel, size[0], size[1], ids_needed)
+        ok &= step(build_grid, build, rel, size[0], size[1], ids_needed)
     for rel in manifest.get("animate", []):
-        ok &= build_animate(build, rel, ids_needed)
+        ok &= step(build_animate, build, rel, ids_needed)
     for name, rel in manifest.get("sounds", {}).items():
-        ok &= copy_audio(build, rel, name, ids_needed)
+        ok &= step(copy_audio, build, rel, name, ids_needed)
     for rel in manifest.get("texts", []):
-        ok &= build_text(build, rel, ids_needed)
+        ok &= step(build_text, build, rel, ids_needed)
     if manifest.get("story"):
-        ok &= build_story(build, ids_needed)
+        ok &= step(build_story, build, ids_needed)
     if manifest.get("freeplay"):
-        ok &= build_freeplay(build, ids_needed)
+        ok &= step(build_freeplay, build, ids_needed)
     if manifest.get("options"):
-        ok &= build_options(build, ids_needed)
+        ok &= step(build_options, build, ids_needed)
     if manifest.get("charselect", True):
-        ok &= build_charselect(build, ids_needed)
+        ok &= step(build_charselect, build, ids_needed)
     if manifest.get("credits", True):
-        ok &= build_credits(build, ids_needed)
+        ok &= step(build_credits, build, ids_needed)
     if manifest.get("gameplay"):
-        ok &= build_gameplay(build, ids_needed, song_audio="--no-song-audio" not in sys.argv[2:])
+        ok &= step(build_gameplay, build, ids_needed, song_audio="--no-song-audio" not in sys.argv[2:])
     if manifest.get("characters"):
-        ok &= build_characters(build, ids_needed)
+        ok &= step(build_characters, build, ids_needed)
     if manifest.get("results"):
-        ok &= build_results(build, ids_needed)
+        ok &= step(build_results, build, ids_needed)
     if manifest.get("stickers", True):
-        ok &= build_stickers(build, ids_needed)
+        ok &= step(build_stickers, build, ids_needed)
     if manifest.get("fonts", True):
         from build_fonts import build_fonts
-        ok &= build_fonts(build, ids_needed)
+        ok &= step(build_fonts, build, ids_needed)
     args = sys.argv[2:]
     if "--import-charts" in args:
         i = args.index("--import-charts")
         if i + 1 < len(args):
-            ok &= import_charts(args[i + 1], ids_needed, song_audio="--no-song-audio" not in args)
+            ok &= step(import_charts, args[i + 1], ids_needed, song_audio="--no-song-audio" not in args)
         else:
             print("!! --import-charts needs a folder after it")
             ok = False
@@ -2524,6 +2555,7 @@ def main():
     apply_angle_masks()
     restore_unchanged_images(kept)
     missing = write_asset_ids(ids_needed)
+    ok &= finish()
     print()
     print(f"Files to upload are in {UPLOAD}")
     if missing:

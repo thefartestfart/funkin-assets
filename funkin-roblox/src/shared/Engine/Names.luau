@@ -9,6 +9,7 @@
 -- Only whole name parts change: a name is split at capitals, digits, "-", "_", "/" and so
 -- on, so "bfAndGF" becomes "boyAndGIRL" but "assets" or "classic" stay as they are. The
 -- case of each part is kept (BF -> BOY, Bf -> Boy, bf -> boy).
+-- A few swear words are also replaced inside parts (see INSIDE).
 
 local Names = {}
 
@@ -102,6 +103,46 @@ local function matchCase(word: string, like: string): string
 	return word
 end
 
+-- swear words replaced wherever they appear inside a part (names.py's INSIDE), longest first
+local INSIDE: { { string } } = {
+	{ "fucking", "freaking" },
+	{ "fuck", "freak" },
+	{ "piss", "concordia" },
+}
+
+local function inside(part: string): string
+	local low = string.lower(part)
+	local any = false
+	for _, pair in INSIDE do
+		if string.find(low, pair[1], 1, true) then
+			any = true
+			break
+		end
+	end
+	if not any then
+		return part
+	end
+	local out = table.create(#part)
+	local i, n = 1, #part
+	while i <= n do
+		local matched = false
+		for _, pair in INSIDE do
+			local w = pair[1]
+			if string.sub(low, i, i + #w - 1) == w then
+				table.insert(out, matchCase(pair[2], string.sub(part, i, i + #w - 1)))
+				i += #w
+				matched = true
+				break
+			end
+		end
+		if not matched then
+			table.insert(out, string.sub(part, i, i))
+			i += 1
+		end
+	end
+	return table.concat(out)
+end
+
 -- The clean version of a name (or a path: "/" is kept).
 function Names.clean(name: string): string
 	local out = table.create(8)
@@ -113,7 +154,7 @@ function Names.clean(name: string): string
 		else
 			local low = string.lower(part)
 			local new = WORDS[low] or JOINED[low]
-			table.insert(out, if new then matchCase(new, part) else part)
+			table.insert(out, if new then matchCase(new, part) else inside(part))
 		end
 		prev = part
 	end

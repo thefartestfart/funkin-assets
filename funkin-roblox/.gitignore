@@ -1,2 +1,5 @@
 test-output/
 upload/upload_progress.json
+.build_cache.json
+.mix_cache.json
+tools/__pycache__/

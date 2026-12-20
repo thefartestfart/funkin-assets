@@ -1065,8 +1065,8 @@ function Results:timerThenSongName(timerLength: number, autoScroll: boolean)
 	clock:tweenProps(small, { y = (122 - 5) + barOffset }, 0.5, Ease.expoOut, nil, 0.85)
 
 	songName.y = -songName.height
-	local fuckedupnumber = -(songName.width * 0.5) * math.sin(math.rad(songName.angle)) - 10
-	clock:tweenProps(songName, { y = (diffYTween - 25 - fuckedupnumber) + barOffset }, 0.5, Ease.expoOut, nil, 0.9)
+	local freakedupnumber = -(songName.width * 0.5) * math.sin(math.rad(songName.angle)) - 10
+	clock:tweenProps(songName, { y = (diffYTween - 25 - freakedupnumber) + barOffset }, 0.5, Ease.expoOut, nil, 0.9)
 	songName.x = small.x + 94
 
 	clock:wait(timerLength, function()

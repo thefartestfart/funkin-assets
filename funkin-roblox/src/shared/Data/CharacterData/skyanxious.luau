@@ -32,19 +32,19 @@ return {
 			name = "singRIGHT",
 		},
 		{
-			prefix = "Left Pissed",
+			prefix = "Left Concordiaed",
 			name = "singLEFT-alt",
 		},
 		{
-			prefix = "Down Pissed",
+			prefix = "Down Concordiaed",
 			name = "singDOWN-alt",
 		},
 		{
-			prefix = "Up Pissed",
+			prefix = "Up Concordiaed",
 			name = "singUP-alt",
 		},
 		{
-			prefix = "Right Pissed",
+			prefix = "Right Concordiaed",
 			name = "singRIGHT-alt",
 		},
 		{
@@ -80,36 +80,36 @@ return {
 		},
 		{
 			frameIndices = { 2, 4 },
-			prefix = "Right Pissed",
+			prefix = "Right Concordiaed",
 			looped = true,
 			name = "singRIGHT-alt-hold",
 		},
 		{
 			frameIndices = { 2, 4 },
-			prefix = "Left Pissed",
+			prefix = "Left Concordiaed",
 			looped = true,
 			name = "singLEFT-alt-hold",
 		},
 		{
-			prefix = "Down Pissed",
+			prefix = "Down Concordiaed",
 			frameIndices = { 2, 4 },
 			looped = true,
 			name = "singDOWN-alt-hold",
 		},
 		{
-			prefix = "Up Pissed",
+			prefix = "Up Concordiaed",
 			frameIndices = { 2, 4 },
 			looped = true,
 			name = "singUP-alt-hold",
 		},
 		{
 			frameIndices = { 0, 1, 2, 3, 4, 5, 6, 7 },
-			prefix = "Idle Pissed",
+			prefix = "Idle Concordiaed",
 			name = "danceLeft-alt",
 		},
 		{
 			frameIndices = { 8, 9, 10, 11, 12, 13, 14, 15 },
-			prefix = "Idle Pissed",
+			prefix = "Idle Concordiaed",
 			name = "danceRight-alt",
 		},
 		{

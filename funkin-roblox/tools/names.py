@@ -8,6 +8,7 @@ name you see and upload is the clean one.
 Only whole name parts change: a name is split at capitals, digits, "-", "_", "/" and so
 on, so "bfAndGF" becomes "boyAndGIRL" but "assets" or "classic" stay as they are. The
 case of each part is kept (BF -> BOY, Bf -> Boy, bf -> boy).
+A few swear words are also replaced inside parts (see INSIDE).
 """
 
 # whole parts (compared lower case)
@@ -29,6 +30,34 @@ JOINED = {
     "gfpixel": "girlpixel",
     "freeplayerect": "freeplayharder",
 }
+
+
+# Swear words taken out wherever they appear inside a part, not only as a whole part
+# (Pissaura -> Concordiaaura, SUPERFUCKYOU -> SUPERFREAKYOU). The case of the matched letters is kept.
+# Longer words first, so "fucking" becomes "freaking" and not "freaking" by way of "fuck".
+INSIDE = (
+    ("fucking", "freaking"),
+    ("fuck", "freak"),
+    ("piss", "concordia"),
+)
+
+
+def _inside(part):
+    low = part.lower()
+    if not any(w in low for w, _ in INSIDE):
+        return part
+    out = []
+    i = 0
+    while i < len(part):
+        for w, new in INSIDE:
+            if low.startswith(w, i):
+                out.append(_match_case(new, part[i:i + len(w)]))
+                i += len(w)
+                break
+        else:
+            out.append(part[i])
+            i += 1
+    return "".join(out)
 
 
 # Exact-case parts that, inside a path or an asset key (right after "/" or "_"), would clean
@@ -91,7 +120,7 @@ def clean(name):
             out.append(PATH_CLASHES[part])
         else:
             new = WORDS.get(low) or JOINED.get(low)
-            out.append(_match_case(new, part) if new else part)
+            out.append(_match_case(new, part) if new else _inside(part))
         prev = part
     return "".join(out)
 

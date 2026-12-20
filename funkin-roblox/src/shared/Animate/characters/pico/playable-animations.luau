@@ -389,7 +389,7 @@ return {
 		{ name = "Down Miss", start = 75, length = 25 },
 		{ name = "Hey", start = 100, length = 8 },
 		{ name = "Cheer", start = 108, length = 9 },
-		{ name = "Pissed Off", start = 117, length = 63 },
+		{ name = "Concordiaed Off", start = 117, length = 63 },
 		{ name = "Gun Reload", start = 180, length = 15 },
 		{ name = "Hit", start = 195, length = 15 },
 		{ name = "Shoot", start = 210, length = 7 },
