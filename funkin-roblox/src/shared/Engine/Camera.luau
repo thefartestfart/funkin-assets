@@ -27,6 +27,9 @@ function Camera.new()
 	self.maxScrollY = nil :: number?
 	self._targetX = 0
 	self._targetY = 0
+	-- FlxCamera.targetOffset: added to the followed point (a song script nudges the camera with it)
+	self.targetOffsetX = 0
+	self.targetOffsetY = 0
 	-- FlxCamera.zoom: everything this camera draws is scaled around the middle of the screen
 	self.zoom = 1
 	return self
@@ -85,8 +88,8 @@ function Camera:_target(): (number, number)
 	local dz = self.deadzone
 	if dz == nil then
 		-- LOCKON deadzone for a 1x1 target: ((W-1)/2, (H-1)/2 - 0.25)
-		local tx = (self.followX :: number) - (Canvas.WIDTH - 1) / 2
-		local ty = (self.followY :: number) - ((Canvas.HEIGHT - 1) / 2 - 0.25)
+		local tx = (self.followX :: number) + self.targetOffsetX - (Canvas.WIDTH - 1) / 2
+		local ty = (self.followY :: number) + self.targetOffsetY - ((Canvas.HEIGHT - 1) / 2 - 0.25)
 		return self:_bound(tx, ty)
 	end
 	-- FlxCamera.updateFollow with a deadzone: push the scroll target only as far as

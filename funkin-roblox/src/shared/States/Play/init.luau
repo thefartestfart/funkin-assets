@@ -217,7 +217,10 @@ function Play:create(layer: Frame)
 		if type(v) == "table" then
 			if e.kind == "ChangeStage" and type(v.stageid) == "string" then
 				self.stage:preloadStage(Names.clean(v.stageid))
-			elseif (e.kind == "ChangeCharacter" or e.kind == "ChangeCharacterCL") and type(v.newchar) == "string" then
+			elseif
+				(e.kind == "ChangeCharacter" or e.kind == "ChangeCharacterCL" or e.kind == "ChangeCharacters")
+				and type(v.newchar) == "string"
+			then
 				local slot = EVENT_SLOTS[Names.clean(tostring(v.character or ""))]
 				if slot then
 					self.stage:preloadCharacter(slot, Names.clean(v.newchar))
@@ -443,6 +446,11 @@ function Play:handleEvent(e: any)
 		if type(v) == "number" then
 			char = v
 		elseif type(v) == "table" then
+			if v.char == nil then
+				-- FocusCameraSongEvent with no target reads the whole value as the target, which
+				-- matches no case, so the camera stays put (Sonic.exe Rerun's charts have these)
+				return
+			end
 			char = tonumber(v.char) or 0
 			ox, oy = tonumber(v.x) or 0, tonumber(v.y) or 0
 			duration = tonumber(v.duration) or 4
@@ -580,7 +588,7 @@ function Play:handleEvent(e: any)
 			self.stageZoom = self.stage.cameraZoom
 			self.currentCameraZoom = self.stageZoom
 		end
-	elseif kind == "ChangeCharacter" or kind == "ChangeCharacterCL" then
+	elseif kind == "ChangeCharacter" or kind == "ChangeCharacterCL" or kind == "ChangeCharacters" then
 		-- ChangeCharacterEvent(CL): a new character in the old one's place, with its health icon
 		if type(v) == "table" and type(v.newchar) == "string" then
 			local slot = EVENT_SLOTS[Names.clean(tostring(v.character or ""))]
@@ -696,7 +704,7 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	end
 	self.songAudio:setPlayerVolume(1)
 	local boy = self.stage:getCharacter("boy")
-	if not self:girlSings(n) and boy then
+	if not self:girlSings(n) and boy and boy.noteHit then
 		boy:noteHit(n.direction, n.noteData and n.noteData.kind)
 	end
 	self.scripts:playerNoteHit(n)
@@ -716,9 +724,14 @@ end
 
 -- SingNotes.hxc: "gf-sing" notes are the girl's alone (true: nobody else sings), "duet" notes are sung
 -- by the girl as well
+-- Sonic.exe Rerun's GFNote.hxc and GFsing.hxc: "GF" and "GF Sing" notes are the girl's alone, and its
+-- "duetplay" notes are sung by the girl as well
+local GIRL_ONLY_KINDS = { ["gf-sing"] = true, GF = true, ["GF Sing"] = true }
+local GIRL_TOO_KINDS = { duet = true, duetplay = true }
+
 function Play:girlSings(n: any): boolean
 	local kind = n.noteData and n.noteData.kind
-	if kind ~= "gf-sing" and kind ~= "duet" then
+	if not (kind and (GIRL_ONLY_KINDS[kind] or GIRL_TOO_KINDS[kind])) then
 		return false
 	end
 	local girl = self.stage:getCharacter("girl")
@@ -726,7 +739,7 @@ function Play:girlSings(n: any): boolean
 		girl:playSingAnimation(n.direction, false)
 		girl.holdTimer = 0
 	end
-	return kind == "gf-sing"
+	return GIRL_ONLY_KINDS[kind] == true
 end
 
 -- BaseCharacter.playComboAnimation (girl only)
@@ -853,7 +866,7 @@ function Play:processNotes(dt: number)
 			end
 			self.songAudio:setOpponentVolume(1)
 			local dad = self.stage:getCharacter("dad")
-			if not self:girlSings(n) and dad then
+			if not self:girlSings(n) and dad and dad.noteHit then
 				dad:noteHit(n.direction, n.noteData and n.noteData.kind)
 			end
 			self.scripts:opponentNoteHit(n)
@@ -1395,8 +1408,11 @@ function Play:render()
 	end
 	-- a song script can fade the whole HUD (camHUD.alpha), notes and all
 	local hudAlpha = self.hudAlpha or 1
-	self.opponentStrumline.alpha = if self.opponentStrumline.hidden then 0 else hudAlpha
-	self.playerStrumline.alpha = if self.playerStrumline.hidden then 0 else hudAlpha
+	-- (and a song script can fade one side's arrows on their own)
+	self.opponentStrumline.alpha = if self.opponentStrumline.hidden
+		then 0
+		else hudAlpha * (self.opponentStrumAlpha or 1)
+	self.playerStrumline.alpha = if self.playerStrumline.hidden then 0 else hudAlpha * (self.playerStrumAlpha or 1)
 	self.opponentStrumline:render(self.camHUD)
 	self.playerStrumline:render(self.camHUD)
 	self.hud:render(self.camHUD, hudAlpha)

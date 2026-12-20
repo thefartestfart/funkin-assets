@@ -74,6 +74,8 @@ local function newIcon(parent: Instance, charId: string, isPlayer: boolean)
 	return s
 end
 
+Hud.newIcon = newIcon
+
 -- player / opponent: character ids for the icons
 function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string, noteStyle: any)
 	local self = setmetatable({}, Hud) :: any
@@ -243,7 +245,9 @@ end
 
 -- alpha (0 to 1) fades the health bar, icons and score together (camHUD.alpha in a song script)
 function Hud:render(camera: any, alpha: number?)
-	local a = alpha or 1
+	-- a song script can also fade (or hide) the bar and icons, or the score text, on their own
+	local a = (alpha or 1) * (self.barAlpha or 1)
+	local scoreA = (alpha or 1) * (self.scoreTextAlpha or 1)
 	local bg, p1, p2 = self.healthBarBG, self.iconP1, self.iconP2
 	local bgA, p1A, p2A = bg.alpha, p1.alpha, p2.alpha
 	bg.alpha, p1.alpha, p2.alpha = bgA * a, p1A * a, p2A * a
@@ -263,10 +267,10 @@ function Hud:render(camera: any, alpha: number?)
 	local z = if camera and camera.zoom then camera.zoom else 1
 	Sprite.place(self.scoreText, camera, self.scoreX, self.scoreY, 0, 0)
 	self.scoreZoom.Scale = z
-	if self.scoreAlpha ~= a then
-		self.scoreAlpha = a
-		self.scoreText.TextTransparency = 1 - a
-		self.scoreText.Visible = a > 0
+	if self.scoreAlpha ~= scoreA then
+		self.scoreAlpha = scoreA
+		self.scoreText.TextTransparency = 1 - scoreA
+		self.scoreText.Visible = scoreA > 0
 	end
 	for _, p in self.popups do
 		p.sprite:render(camera)

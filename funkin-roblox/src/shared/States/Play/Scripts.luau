@@ -9,6 +9,7 @@
 --   Vs Hijinx: mods/hijinx/scripts/stages/hijinx.hxc, in Hijinx.luau
 --   Vs Whitty: its song, stage and character scripts, in Whitty.luau
 --   Vs Kapi: its song and stage scripts, in Kapi.luau
+--   VS Sonic.exe Rerun: its HUD, song, stage and event scripts, in Rerun.luau
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -19,6 +20,7 @@ local Whitty = require(script.Parent.Whitty)
 local Kapi = require(script.Parent.Kapi)
 local Dissonance = require(script.Parent.Dissonance)
 local Sky = require(script.Parent.Sky)
+local Rerun = require(script.Parent.Rerun)
 
 local GAME_W = 1280
 
@@ -167,6 +169,14 @@ function Scripts.attach(play: any): any
 		self.sky = Sky.new(play)
 	end
 
+	-- VS Sonic.exe Rerun's HUD, song, stage and event scripts (most of its songs skip the countdown)
+	if Rerun.wants(play) then
+		self.rerun = Rerun.new(play)
+		if Rerun.skipsCountdown(play) then
+			self.skipCountdown = true
+		end
+	end
+
 	-- pico-speaker.hxc
 	local girl = play.stage:getCharacter("girl")
 	if girl and girl.charId == "pico-speaker" and girl.playAnimation then
@@ -205,6 +215,9 @@ function Scripts:prefetch()
 	if self.sky then
 		self.sky:prefetch()
 	end
+	if self.rerun then
+		self.rerun:prefetch()
+	end
 end
 
 -- the conductor's beat and step, every frame (stage scripts' onBeatHit / onStepHit)
@@ -224,6 +237,9 @@ function Scripts:onTime(beat: number, step: number)
 	if self.sky then
 		self.sky:onTime(beat, step)
 	end
+	if self.rerun then
+		self.rerun:onTime(beat, step)
+	end
 end
 
 -- the player hit or missed a note (onNoteHit / onNoteMiss)
@@ -240,6 +256,9 @@ function Scripts:playerNoteHit(n: any)
 	if self.sky then
 		self.sky:playerNoteHit(n)
 	end
+	if self.rerun then
+		self.rerun:playerNoteHit(n)
+	end
 end
 
 function Scripts:playerNoteMiss(n: any)
@@ -254,6 +273,9 @@ function Scripts:playerNoteMiss(n: any)
 	end
 	if self.sky then
 		self.sky:playerNoteMiss(n)
+	end
+	if self.rerun then
+		self.rerun:playerNoteMiss(n)
 	end
 end
 
@@ -278,6 +300,9 @@ function Scripts:songEvent(e: any)
 	if self.sky then
 		self.sky:songEvent(e)
 	end
+	if self.rerun then
+		self.rerun:songEvent(e)
+	end
 end
 
 -- the opponent hit a note (onNoteHit for a note that isn't the player's)
@@ -287,6 +312,9 @@ function Scripts:opponentNoteHit(n: any)
 	end
 	if self.sky then
 		self.sky:opponentNoteHit(n)
+	end
+	if self.rerun then
+		self.rerun:opponentNoteHit(n)
 	end
 end
 
@@ -305,6 +333,9 @@ function Scripts:reset()
 	end
 	if self.sky then
 		self.sky:reset()
+	end
+	if self.rerun then
+		self.rerun:reset()
 	end
 	if self.pico then
 		self.picoQueue = table.clone(self.picoNotes)
@@ -358,6 +389,9 @@ function Scripts:update(dt: number, songPos: number)
 	if self.sky then
 		self.sky:update(dt, songPos)
 	end
+	if self.rerun then
+		self.rerun:update(dt, songPos)
+	end
 
 	local pico = self.pico
 	if pico and self.picoQueue then
@@ -410,6 +444,9 @@ function Scripts:render(camera: any)
 	if self.sky then
 		self.sky:render(camera)
 	end
+	if self.rerun then
+		self.rerun:render(camera)
+	end
 	for _, t in self.tankmen do
 		t.sprite:render(camera)
 	end
@@ -429,6 +466,9 @@ function Scripts:renderHud(camera: any)
 	if self.sky then
 		self.sky:renderHud(camera)
 	end
+	if self.rerun then
+		self.rerun:renderHud(camera)
+	end
 end
 
 function Scripts:setVisible(on: boolean)
@@ -446,6 +486,9 @@ function Scripts:setVisible(on: boolean)
 	end
 	if self.sky then
 		self.sky:setVisible(on)
+	end
+	if self.rerun then
+		self.rerun:setVisible(on)
 	end
 	for _, t in self.tankmen do
 		t.sprite.gui.Visible = on and t.sprite.visible
@@ -472,6 +515,10 @@ function Scripts:destroy()
 	if self.sky then
 		self.sky:destroy()
 		self.sky = nil
+	end
+	if self.rerun then
+		self.rerun:destroy()
+		self.rerun = nil
 	end
 	for _, t in self.tankmen do
 		t.sprite:destroy()

@@ -113,6 +113,7 @@ local function makeProp(parent: Instance, lib: string, prop: any)
 	s.flipY = prop.flipY == true
 	s.danceEvery = prop.danceEvery or 0
 	s.propName = prop.name
+	s.propPath = if string.sub(asset, 1, 1) == "#" then nil else plib .. "/" .. asset
 	return s
 end
 

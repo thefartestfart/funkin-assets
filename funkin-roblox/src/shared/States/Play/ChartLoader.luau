@@ -88,7 +88,7 @@ function ChartLoader.notesFor(chart: Chart, strumlineIndex: number): { Note }
 	local out = {}
 	for _, n in chart.notes do
 		if math.floor(n.data / 4) % 2 == strumlineIndex then
-			table.insert(out, { time = n.time, data = n.data % 4, length = n.length, kind = n.kind })
+			table.insert(out, { time = n.time, data = n.data % 4, length = n.length, kind = n.kind, params = n.params })
 		end
 	end
 	return out

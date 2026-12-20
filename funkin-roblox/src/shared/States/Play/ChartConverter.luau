@@ -31,7 +31,7 @@
 
 local ChartConverter = {}
 
-export type Note = { time: number, data: number, length: number, kind: string? }
+export type Note = { time: number, data: number, length: number, kind: string?, params: any? }
 export type Event = { time: number, kind: string, value: any }
 export type TimeChange = { t: number, bpm: number, n: number, d: number }
 export type Chart = {
@@ -169,6 +169,7 @@ local function fromVSlice(data: any, opts: Options): Chart
 			data = math.floor(num(n.d, 0)),
 			length = math.max(0, num(n.l, 0)),
 			kind = if type(k) == "string" and k ~= "" then k else nil,
+			params = if type(n.p) == "table" then n.p else nil,
 		})
 	end
 	local events: { Event } = {}

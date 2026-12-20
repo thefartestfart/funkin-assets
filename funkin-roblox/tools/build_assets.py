@@ -89,11 +89,38 @@ def find_in_build(build, rel, ext):
         p = os.path.join(build, base, rel + ext)
         if os.path.isfile(p):
             found.append(p)
+    if not found and os.path.isdir(mods):
+        # mods are made on Windows, where Sh-BF.png answers for sh-bf: try the mod files whatever their case
+        for mod in sorted(os.listdir(mods)):
+            for lib in MOD_LIBS:
+                p = _case_insensitive(os.path.join(mods, mod, lib), rel + ext)
+                if p:
+                    found.append(p)
     if not found:
         return None
     if len(found) > 1:
         print(f"   note: {rel}{ext} exists in more than one place, using {found[0]}")
     return found[0]
+
+
+_LISTINGS = {}
+
+
+def _case_insensitive(root, rel):
+    """root/rel with each part of rel matched without regard to case, or None."""
+    cur = root
+    for part in rel.split("/"):
+        if not os.path.isdir(cur):
+            return None
+        names = _LISTINGS.get(cur)
+        if names is None:
+            names = {n.lower(): n for n in os.listdir(cur)}
+            _LISTINGS[cur] = names
+        real = names.get(part.lower())
+        if real is None:
+            return None
+        cur = os.path.join(cur, real)
+    return cur if os.path.isfile(cur) else None
 
 
 def lua_str(s):
@@ -227,6 +254,9 @@ def save_png(img, path):
                 return
         except Exception:
             pass
+    if img.width == 0 or img.height == 0:
+        # a sheet with nothing on it (Sonic.exe Rerun's invisible girls): one clear pixel
+        img = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
     img.save(path)
 
 
@@ -1258,6 +1288,24 @@ for _sid, _list in (("theShift", SKY_CANDY), ("theShiftErect", SKY_CANDY + _sky(
 # sounds that stage and song scripts play by hand: stage id -> [(sound name in the game, path)]
 WHITTY_CAR_SOUNDS = [(f"whitty_carPass{i}", f"sounds/whitty/carPass{i}") for i in range(4)]
 WHITTY_MISS_SOUNDS = [(f"whitty_Badnoise{i}", f"sounds/whitty/Badnoise{i}") for i in range(1, 4)]
+# VS Sonic.exe Rerun (mods/rerun: modules/EXEhud.hxc, songs/*.hxc, stages/*.hxc, events/*.hxc), drawn by
+# Play/Rerun.luau: the Rerun score panel and the health bars, Twisted's intro, Fiddle Riddle's Sunky bar,
+# Powerjack's emerald bar and smoke, Enterprise's Majin bar and backgrounds, Hide and Seek's scream and hand,
+# the Sunky clouds, the picture and transition events
+RERUN_SCRIPT_SPRITES = [("shared", p, "image") for p in (
+    "rerunUI/ui", "hudnew1", "hudnew2", "hudnew3", "rerunUI/healthbar/twisted/Black",
+    "rerunUI/healthbar/twisted/Red", "rerunUI/healthbar/twisted/HealthBar", "Showimage/text1", "twistedfront",
+    "stages/enterprise/bg", "stages/enterprise/barra1", "stages/enterprise/blue", "stages/enterprise/black",
+    "stages/sunky/cloud1", "stages/sunky/cloud2", "stages/sunky/cloud3", "stages/sunky/cloud4", "transition")] + \
+    [("shared", p) for p in (
+        "rerunUI/Numbers", "Healthbar_assets", "hud/piracy", "intro", "Healthbar_sunky", "hud/HP_Bar",
+        "hud/HP_Emerald", "hud/HP_Icon", "stages/powerjack/smoke", "stages/powerjack/Pissaura",
+        "stages/enterprise/bg2", "bubble", "H", "hand", "scrimbo-sm-transition")]
+RERUN_STAGES = ("diablo", "hide and seek start", "last-chance-pixel", "nes", "piracy", "powerjack", "rerun",
+                "smoke", "sunky", "twisted", "woods")
+for _rid in RERUN_STAGES:
+    STAGE_SCRIPT_SPRITES[_rid] = RERUN_SCRIPT_SPRITES
+
 STAGE_SCRIPT_SOUNDS = {
     "whittyAlley": WHITTY_MISS_SOUNDS,
     "whittyAlleyErect": WHITTY_CAR_SOUNDS + WHITTY_MISS_SOUNDS,
@@ -1343,13 +1391,21 @@ def build_mod_notestyles(build, ids_needed):
                             "confirm": [pre(dr, "Confirm") for dr in NOTE_DIRS]}
         hold = a.get("holdNote")
         if hold and hold.get("assetPath"):
-            rel = "images/" + _style_path(hold["assetPath"])
+            grid = _style_path(hold["assetPath"])
+            rel = "images/" + grid
             png = find_in_build(build, rel, ".png")
+            hlib = hold["assetPath"].split(":", 1)[0] if ":" in hold["assetPath"] else None
+            if not png and hlib and hlib not in ("shared", "default", "preload"):
+                # only in a week library (like week6:weeb/pixelUI/arrowEndsNew): built under that name
+                png = find_lib(build, hlib, rel, ".png")
+                if png:
+                    grid = hlib + "/" + grid
+                    rel = "images/" + grid
             if png:
                 W, H = Image.open(png).size
                 ok &= build_grid(build, rel, W // 8, H, ids_needed, png=png)
                 pixel = bool(hold.get("isPixel"))
-                out["hold"] = {"grid": _style_path(hold["assetPath"]), "scale": hold.get("scale", 1), "frameW": W // 8, "frameH": H,
+                out["hold"] = {"grid": grid, "scale": hold.get("scale", 1), "frameW": W // 8, "frameH": H,
                                "endOffset": 1 if pixel else 0.5, "bottomClip": 1 if pixel else 0.9,
                                "offsets": hold.get("offsets") or [0, 0]}
             else:
@@ -1567,6 +1623,11 @@ def build_gameplay(build, ids_needed, song_audio=True):
     for asset in sorted(event_images):
         rel = "images/shared/" + asset
         png = find_lib(build, "shared", "images/" + asset, ".png")
+        if not png:
+            # Sonic.exe Rerun's own ShowImageEvent keeps its pictures in images/Showimage
+            png = find_lib(build, "shared", "images/Showimage/" + asset, ".png")
+            if png:
+                rel = "images/shared/Showimage/" + asset
         if not png:
             print(f"!! MISSING event picture images/{asset}.png")
             ok = False

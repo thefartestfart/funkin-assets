@@ -1,0 +1,2443 @@
+--!strict
+-- VS Sonic.exe Rerun (mods/rerun): the parts of its scripts that gameplay needs, rewritten by hand.
+--
+--   modules/EXEhud.hxc               the Rerun score panel (score digits and the x1 to x9 multiplier that
+--                                    grows every 100 notes in a row), the ring health bar, Twisted's bar,
+--                                    Third Party's pixel bar, the dimmed opponent arrows and the health
+--                                    the opponent's notes take
+--   modules/CamMovementModule*.hxc   the camera leans the way each note points
+--   songs/*.hxc                      no countdown; Twisted's black screen, front bar and intro; Fiddle
+--                                    Riddle's Sunky bar; Powerjack's emerald bar, black bars and flashes;
+--                                    Enterprise's Majin bar, the TV switching between the two sides
+--   stages/hide and seek.hxc         the dark stage, the fire rising, the scream and the hand
+--   stages/sunky.hxc                 the clouds drifting by
+--   stages/smoke.hxc                 the scenery running past, the switch to the mirrors, the transition
+--   stages/diablofinal.hxc           the two props swinging back and forth
+--   stages/nes.hxc                   the TV border and the static
+--   stages/twist2.hxc                the drop at step 1640
+--   characters/ct*.hxc, neseggman    Tails' notes take health; Eggman floats
+--   events/*.hxc                     HUD zoom pulses, camera flashes and fades, the white and red
+--                                    flashes, HUD fades, lyrics, the "camera follow ++" event, stage prop
+--                                    fades, character swaps, character fades and tints, the picture on the
+--                                    HUD, the black bars, the transition picture, Set Cam Zoom
+--   notekinds/PlayAnimationNote.hxc  "play-anim" notes play the note's own animation
+--
+-- Left out: the videos and the Stranger Danger cutscene, the colour shaders (black and white, chromatic
+-- aberration, pixelation, the VHS look, the vignette), the Powerjack comic pages and its 5% blue easter
+-- egg, Enterprise's after-images, Markiplier on Fiddle Riddle's HUD (Sunky sings those notes), the Sunky
+-- tutorial mechanic, the Zalgo HUD, Scroll Switch and Camera Twist, the camera turning upside down on Smoke and
+-- Mirrors, Third Party's stage sequence, Scrimbo's pick-the-right-one game, the NES glitch, and the after-image ghosts on Hide and Seek's double notes.
+
+local Funkin = script.Parent.Parent.Parent
+local Sprite = require(Funkin.Engine.Sprite)
+local Assets = require(Funkin.Engine.Assets)
+local Clock = require(Funkin.Engine.Clock)
+local Conductor = require(Funkin.Engine.Conductor)
+local Names = require(Funkin.Engine.Names)
+local Preferences = require(Funkin.Engine.Preferences)
+local ScreenFx = require(Funkin.Engine.ScreenFx)
+local Hud = require(script.Parent.Hud)
+
+local GAME_W, GAME_H = 1280, 720
+local WHITE = Color3.new(1, 1, 1)
+local BLACK = Color3.new(0, 0, 0)
+local HEALTH_MAX = 2
+local DEFAULT_BOP = 1.015
+
+local SONGS = {
+	["drop-and-roll"] = true,
+	enterprise = true,
+	fiddle_riddle = true,
+	["hide-and-seek-v5"] = true,
+	["last-chance"] = true,
+	powerjack = true,
+	["smoke-and-mirrors"] = true,
+	["stranger-danger"] = true,
+	["third-party"] = true,
+	["top-loader"] = true,
+	twisted = true,
+}
+
+-- songs/*.hxc skip the countdown
+local NO_COUNTDOWN = {
+	["drop-and-roll"] = true,
+	["hide-and-seek-v5"] = true,
+	["last-chance"] = true,
+	["top-loader"] = true,
+	["smoke-and-mirrors"] = true,
+	twisted = true,
+	fiddle_riddle = true,
+	enterprise = true,
+	powerjack = true,
+}
+
+-- EXEhud.hxc's song lists
+local RERUN_UI = {
+	["hide-and-seek-v5"] = true,
+	["smoke-and-mirrors"] = true,
+	enterprise = true,
+	twisted = true,
+	["stranger-danger"] = true,
+	powerjack = true,
+	fiddle_riddle = true,
+	["drop-and-roll"] = true,
+	["third-party"] = true,
+}
+local SPECIAL_HUD = {
+	["hide-and-seek-v5"] = true,
+	["smoke-and-mirrors"] = true,
+	["stranger-danger"] = true,
+	["drop-and-roll"] = true,
+	twisted = true,
+	["third-party"] = true,
+}
+-- the colour shaders on the score digits (a tint here)
+local NUMBER_TINT = {
+	powerjack = Color3.new(1, 0.878, 0.4),
+	enterprise = Color3.new(0.063, 0.165, 0.42),
+	["third-party"] = Color3.new(0.72, 0.1, 1),
+}
+local MULT_Y = { 30, 30, 30, 20, 20, 30, 30, 30, 30 }
+local MULT_SX = { 0.8, 0.7, 0.7, 0.75, 0.7, 0.7, 0.7, 0.7, 0.7 }
+local MULT_SY = { 0.8, 0.9, 0.9, 0.9, 1.0, 0.9, 0.9, 0.9, 0.9 }
+local DIGIT_NAMES = { "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine" }
+
+-- CamMovementModule.hxc and CamMovementModulePixel.hxc: how far the camera leans on each note
+local NOTE_CAMERA =
+	{ twisted = 20, ["stranger-danger"] = 20, ["third-party"] = 20, ["last-chance"] = 5, ["top-loader"] = 5 }
+
+-- the colour lists of the extra-events flash, fade and lyrics events
+local EVENT_COLORS = {
+	[0] = Color3.fromRGB(0, 0, 0),
+	Color3.fromRGB(0, 0, 255),
+	Color3.fromRGB(165, 42, 42),
+	Color3.fromRGB(0, 255, 255),
+	Color3.fromRGB(128, 128, 128),
+	Color3.fromRGB(0, 128, 0),
+	Color3.fromRGB(0, 255, 0),
+	Color3.fromRGB(255, 0, 255),
+	Color3.fromRGB(255, 165, 0),
+	Color3.fromRGB(128, 0, 128),
+	Color3.fromRGB(255, 0, 0),
+	Color3.fromRGB(0, 0, 0), -- 11: transparent
+	Color3.fromRGB(255, 255, 255),
+	Color3.fromRGB(255, 255, 0),
+	Color3.fromRGB(237, 2, 111),
+}
+local NAMED_COLORS = {
+	white = Color3.new(1, 1, 1),
+	black = Color3.new(0, 0, 0),
+	red = Color3.fromRGB(255, 0, 0),
+	blue = Color3.fromRGB(0, 0, 255),
+	green = Color3.fromRGB(0, 128, 0),
+	yellow = Color3.fromRGB(255, 255, 0),
+	gray = Color3.fromRGB(128, 128, 128),
+	purple = Color3.fromRGB(128, 0, 128),
+	orange = Color3.fromRGB(255, 165, 0),
+}
+
+local function hexColor(s: any): Color3?
+	local hex = string.match(string.upper(tostring(s or "")), "(%x%x%x%x%x%x)$")
+	if not hex then
+		return nil
+	end
+	return Color3.fromRGB(
+		tonumber(string.sub(hex, 1, 2), 16) :: number,
+		tonumber(string.sub(hex, 3, 4), 16) :: number,
+		tonumber(string.sub(hex, 5, 6), 16) :: number
+	)
+end
+
+local function ready(path: string): boolean
+	return Assets.hasData("Atlases", path) or Assets.hasData("Images", path)
+end
+
+-- a stage prop's picture: the stage names it with its library in front, the build may not
+local function propPicture(prop: any): string?
+	local path = prop.propPath or ""
+	if ready(path) then
+		return path
+	end
+	local bare = string.gsub(path, "^[%w_]+/", "", 1)
+	return if ready(bare) then bare else nil
+end
+
+local function easeOf(name: any): ((number) -> number)?
+	if type(name) ~= "string" or name == "" or name == "INSTANT" then
+		return nil
+	end
+	return (Clock.Ease :: any)[name] or Clock.Ease.linear
+end
+
+local function stepSeconds(steps: number): number
+	return Conductor.instance:stepLengthMs() * steps / 1000
+end
+
+local function findProp(stage: any, name: string): any?
+	for _, p in stage.props do
+		if p.propName == name then
+			return p
+		end
+	end
+	return nil
+end
+
+local function slotOf(name: any): string?
+	local n = Names.clean(string.lower(tostring(name or "")))
+	if n == "boy" or n == "player" then
+		return "boy"
+	elseif n == "girl" then
+		return "girl"
+	elseif n == "dad" or n == "opponent" then
+		return "dad"
+	end
+	return nil
+end
+
+-- a picture pinned to the screen
+local function hudImage(layer: Instance, path: string, z: number, label: string?): any?
+	if not ready(path) then
+		return nil
+	end
+	local s = Sprite.image(layer, path, WHITE, Vector2.new(16, 16), label or path)
+	s.scrollX, s.scrollY = 0, 0
+	s.zIndex = z
+	return s
+end
+
+local function hudAtlas(layer: Instance, path: string, z: number, label: string?): any?
+	if not ready(path) then
+		return nil
+	end
+	local s = Sprite.atlas(layer, path, label or path)
+	s.scrollX, s.scrollY = 0, 0
+	s.zIndex = z
+	return s
+end
+
+-- FlxSprite.clipRect: a box that cuts off what is drawn outside it. The sprite inside draws on a
+-- full-screen frame moved so its coordinates stay the game's.
+local function newClip(layer: Instance, z: number): any
+	local outer = Instance.new("Frame")
+	outer.Name = "Clip"
+	outer.BackgroundTransparency = 1
+	outer.ClipsDescendants = true
+	outer.ZIndex = z
+	outer.Parent = layer
+	local inner = Instance.new("Frame")
+	inner.Name = "Screen"
+	inner.BackgroundTransparency = 1
+	inner.Parent = outer
+	return { outer = outer, inner = inner }
+end
+
+local function placeClip(c: any, camera: any, x: number, y: number, w: number, h: number)
+	local z = if camera and camera.zoom then camera.zoom else 1
+	local left = GAME_W / 2 + (x - GAME_W / 2) * z
+	local top = GAME_H / 2 + (y - GAME_H / 2) * z
+	local cw, ch = math.max(w * z, 0.001), math.max(h * z, 0.001)
+	c.outer.Visible = w > 0.5 and h > 0.5
+	c.outer.Position = UDim2.fromScale(left / GAME_W, top / GAME_H)
+	c.outer.Size = UDim2.fromScale(cw / GAME_W, ch / GAME_H)
+	c.inner.Position = UDim2.fromScale(-left / cw, -top / ch)
+	c.inner.Size = UDim2.fromScale(GAME_W / cw, GAME_H / ch)
+end
+
+local function newText(layer: Instance, z: number): TextLabel
+	local t = Instance.new("TextLabel")
+	t.Name = "Lyrics"
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.Arcade
+	t.TextColor3 = WHITE
+	t.TextStrokeColor3 = BLACK
+	t.TextStrokeTransparency = 0
+	t.TextScaled = false
+	t.TextWrapped = true
+	t.ZIndex = z
+	t.Visible = false
+	t.Parent = layer
+	return t
+end
+
+local Rerun = {}
+Rerun.__index = Rerun
+
+function Rerun.wants(play: any): boolean
+	return SONGS[play.songId] == true
+end
+
+function Rerun.skipsCountdown(play: any): boolean
+	return NO_COUNTDOWN[play.songId] == true
+end
+
+function Rerun.new(play: any): any
+	local self = setmetatable({}, Rerun) :: any
+	self.play = play
+	self.clock = play.clock
+	self.stage = play.stage
+	self.song = play.songId
+	self.layer = play.hudLayer
+	self.handles = {}
+	self.sprites = {} -- HUD sprites drawn with camHUD
+	self.gameSprites = {} -- sprites drawn with camGame
+	self.overSprites = {} -- sprites over everything (camCutscene)
+	self.images = {}
+	self.lastStep = -1
+	self.lastBeat = -1
+	self.propStart = {}
+
+	self.gameFx = ScreenFx.new(play.gameLayer, 1999999)
+	self.hudFx = ScreenFx.new(play.hudLayer, 2000000)
+	self.topFx = ScreenFx.new(play.overlayLayer, 2000000)
+	self.flashFx = ScreenFx.new(play.hudLayer, 1999990)
+	-- camGame.alpha, drawn as a black sheet over the game
+	local cover = Instance.new("Frame")
+	cover.Name = "GameAlpha"
+	cover.BorderSizePixel = 0
+	cover.BackgroundColor3 = BLACK
+	cover.Size = UDim2.fromScale(1, 1)
+	cover.ZIndex = 1999998
+	cover.Visible = false
+	cover.Parent = play.gameLayer
+	self.cover = cover
+	self.gameAlpha = 1
+
+	-- LyricsEvent.hxc (40px, at y 610) and the extra-events lyrics
+	self.lyrics = newText(play.hudLayer, 1500)
+	self.lyrics.TextSize = 40
+	self.addLyrics = newText(play.hudLayer, 1500)
+
+	-- CinematicBarsEvent.hxc
+	self.bars = {}
+	for i = 1, 2 do
+		local bar = Instance.new("Frame")
+		bar.Name = "CinematicBar"
+		bar.BorderSizePixel = 0
+		bar.BackgroundColor3 = BLACK
+		bar.ZIndex = 1
+		bar.Visible = false
+		bar.Parent = play.hudLayer
+		self.bars[i] = { gui = bar, size = 0 }
+	end
+
+	self.hud = {}
+	if RERUN_UI[self.song] then
+		self:setupRerunUI()
+	end
+	if self.song == "third-party" then
+		self:setupThirdParty()
+	elseif self.song == "twisted" then
+		self:setupTwistedHud()
+	elseif SPECIAL_HUD[self.song] then
+		self:setupSpecialHud()
+	end
+	if self.song == "twisted" then
+		self:setupTwistedSong()
+	elseif self.song == "fiddle_riddle" then
+		self:setupFiddle()
+	elseif self.song == "powerjack" then
+		self:setupPowerjack()
+	elseif self.song == "enterprise" then
+		self:setupEnterprise()
+	end
+	self:setupStage()
+	return self
+end
+
+------------------------------------------------------------------------ EXEhud.hxc
+
+function Rerun:setupRerunUI()
+	local L = self.layer
+	local ui = hudImage(L, "shared/rerunUI/ui", 5, "RERUN")
+	if ui then
+		ui:setGraphicSize(GAME_W, GAME_H)
+		ui:updateHitbox()
+		ui.x, ui.y = 0, 0
+		table.insert(self.sprites, ui)
+	end
+	local path = "shared/rerunUI/Numbers"
+	if not ready(path) then
+		return
+	end
+	local tint = NUMBER_TINT[self.song] or WHITE
+	self.mults = {}
+	for i = 1, 9 do
+		local m = hudAtlas(L, path, 2000, "x") :: any
+		m:addByPrefix("idle", DIGIT_NAMES[i + 1], 24, false)
+		m:play("idle", true)
+		m.scaleX, m.scaleY = MULT_SX[i], MULT_SY[i]
+		m:updateHitbox()
+		m.y = MULT_Y[i]
+		m.visible = i == 1
+		m.color = tint
+		self.mults[i] = m
+		table.insert(self.sprites, m)
+	end
+	local x = hudAtlas(L, path, 2000, "x") :: any
+	x:addByPrefix("idle", "x", 24, false)
+	x:play("idle", true)
+	x.scaleX, x.scaleY = 0.8, 0.8
+	x:updateHitbox()
+	x.color = tint
+	self.theX = x
+	table.insert(self.sprites, x)
+	self.digits = {}
+	for i = 1, 12 do
+		local d = hudAtlas(L, path, 2000, "0") :: any
+		d.scaleX, d.scaleY = 0.5, 0.5
+		d.color = tint
+		d.visible = false
+		d.char = ""
+		self.digits[i] = d
+		table.insert(self.sprites, d)
+	end
+	self.multiplier = 1
+	self.bonus = 0
+end
+
+function Rerun:baseScore(): number
+	local t = self.play.tallies
+	return t.sick * 350 + t.good * 200 + t.bad * 100 + t.meh * 50
+end
+
+function Rerun:updateRerunUI()
+	if not self.mults then
+		return
+	end
+	-- updateRerunMultiplier: one level per 100 notes in a row, up to 9
+	local t = self.play.tallies
+	local target = math.clamp(math.floor(t.combo / 100) + 1, 1, 9)
+	-- the bonus for the notes hit since last frame (onNoteHit: the base score times the multiplier, less one)
+	local last = self.lastTallies or { sick = 0, good = 0, bad = 0, meh = 0 }
+	if self.multiplier > 1 then
+		local gained = (t.sick - last.sick) * 350
+			+ (t.good - last.good) * 200
+			+ (t.bad - last.bad) * 100
+			+ (t.meh - last.meh) * 50
+		local extra = gained * self.multiplier - gained
+		if extra > 0 then
+			self.bonus += extra
+			self.play.songScore += extra
+		end
+	end
+	self.lastTallies = { sick = t.sick, good = t.good, bad = t.bad, meh = t.meh }
+	if target ~= self.multiplier then
+		self.mults[self.multiplier].visible = false
+		self.multiplier = target
+		local m = self.mults[target]
+		m.visible = true
+		local sx, sy = MULT_SX[target], MULT_SY[target]
+		self.clock:cancelTweensOf(m)
+		m.scaleX, m.scaleY = sx * 1.31, sy * 1.31
+		self:track(self.clock:tweenProps(m, { scaleX = sx, scaleY = sy }, 0.35, Clock.Ease.cubeOut))
+		local x = self.theX
+		self.clock:cancelTweensOf(x)
+		x.scaleX, x.scaleY = 1.05, 1.05
+		self:track(self.clock:tweenProps(x, { scaleX = 0.8, scaleY = 0.8 }, 0.35, Clock.Ease.cubeOut))
+	end
+	-- updateRerunMultiplierPosition: the digit and the x, centred at the top
+	local m = self.mults[self.multiplier]
+	local digitW = m.frameWidth * m.scaleX
+	local xW = self.theX.frameWidth * self.theX.scaleX
+	local startX = GAME_W * 0.5 - (digitW + 10 + xW) * 0.5
+	m.x, m.y = startX, MULT_Y[self.multiplier]
+	self.theX.x, self.theX.y = startX + digitW + 10, 60
+	-- updateRerunScoreDisplay: right-aligned digits at the bottom right, 55 px apart
+	local score = math.max(0, math.floor(self:baseScore() + self.bonus))
+	local text = tostring(score)
+	local n = math.min(#text, #self.digits)
+	local startD = 1170 - (n - 1) * 55
+	for i, d in self.digits do
+		if i <= n then
+			local ch = string.sub(text, i, i)
+			if d.char ~= ch then
+				d.char = ch
+				d:addByPrefix("idle", DIGIT_NAMES[(tonumber(ch) or 0) + 1], 24, false)
+				d:play("idle", true)
+			end
+			d.visible = true
+			d.x, d.y = startD + (i - 1) * 55, 640
+		else
+			d.visible = false
+		end
+	end
+end
+
+-- setupNoHUD: the stock health bar, icons and score go away
+function Rerun:hideStockHud()
+	self.hideStock = true
+end
+
+-- setupNormalSpecialHUD: the frame, its red fill, the ring and the opponent's icon at the top left
+function Rerun:setupSpecialHud()
+	self:hideStockHud()
+	local L = self.layer
+	local h = self.hud
+	h.kind = "special"
+	h.empty = hudImage(L, "shared/hudnew3", 6, "HP")
+	h.fillClip = newClip(L, 7)
+	h.fill = hudImage(h.fillClip.inner, "shared/hudnew2", 7, "HP")
+	h.main = hudImage(L, "shared/hudnew1", 8, "HP")
+	for _, s in { h.empty, h.fill, h.main } do
+		s.scaleX, s.scaleY = 1.1, 1.1
+		s:updateHitbox()
+		s.x, s.y = 10, 23
+	end
+	local ring = hudAtlas(L, "shared/Healthbar_assets", 9, "RING")
+	if ring then
+		ring:addByPrefix("idle", "RingNormal", 24, true)
+		ring:addByPrefix("down", "RingCracked", 24, true)
+		ring:addByPrefix("roto", "RingShattered", 24, true)
+		ring:addByPrefix("transitionDown", "CrackTransition", 24, false)
+		ring:addByPrefix("transitionroto", "Explode", 24, false)
+		ring:play("idle", true)
+		ring.scaleX, ring.scaleY = 0.46, 0.46
+		h.ring = ring
+		h.ringAnim = ""
+		h.ringBase = { -60, -35 }
+	end
+	local dad = self.stage:getCharacter("dad")
+	local icon = Hud.newIcon(L, if dad then dad.charId else "face", false)
+	icon.scaleX, icon.scaleY = 0.8, 0.8
+	icon:updateHitbox()
+	icon.x, icon.y = 25, 112
+	icon.zIndex = 9
+	h.icon = icon
+	h.parts = { h.empty, h.main, h.ring, h.icon }
+end
+
+function Rerun:placeRing(x: number, y: number)
+	local ring = self.hud.ring
+	ring:updateHitbox()
+	ring.x = x + (ring.frameWidth - ring.width) * 0.5
+	ring.y = y + (ring.frameHeight - ring.height) * 0.5
+end
+
+function Rerun:updateSpecialHud()
+	local h = self.hud
+	local hp = self.play.health
+	-- updateRingAnimation
+	local ring = h.ring
+	if ring then
+		local target = if hp > 1.45 then "roto" elseif hp > 0.75 then "down" else "idle"
+		if h.ringAnim ~= target then
+			h.ringAnim = target
+			if target == "down" then
+				h.transitioning = true
+				ring:play("transitionDown", true)
+				h.ringBase = { -60, -35 }
+			elseif target == "roto" then
+				h.transitioning = true
+				ring:play("transitionroto", true)
+				h.ringBase = { -285, -235 }
+			else
+				h.transitioning = false
+				ring:play(target, true)
+				h.ringBase = { -60, -35 }
+			end
+		end
+		if h.transitioning and ring.finished then
+			h.transitioning = false
+			ring:play(h.ringAnim, true)
+			h.ringBase = if h.ringAnim == "roto" then { -240, -235 } else { -60, -35 }
+		end
+		self:placeRing(h.ringBase[1], h.ringBase[2])
+	end
+	-- updateIconPosition
+	local want = if hp < 1.4 then "idle" else "losing"
+	if h.icon:getCurrentAnimation() ~= want then
+		h.icon:play(want, true)
+	end
+end
+
+-- updateHealthFill: the red part shows from the right, 80 to 460 of the frame's 580 px
+function Rerun:renderSpecialFill(camera: any)
+	local h = self.hud
+	local fill = h.fill
+	if not fill or not h.fillClip then
+		return
+	end
+	local p = math.clamp(self.play.health, 0, HEALTH_MAX) / HEALTH_MAX
+	local scale = fill.frameWidth / 580
+	local visible = math.clamp((80 + (460 - 80) * p) * scale, 0, fill.frameWidth)
+	local clipX = fill.frameWidth - visible
+	placeClip(
+		h.fillClip,
+		camera,
+		fill.x + clipX * fill.scaleX,
+		fill.y,
+		visible * fill.scaleX,
+		fill.frameHeight * fill.scaleY
+	)
+	h.fillClip.outer.Visible = h.fillClip.outer.Visible and (h.alpha or 1) > 0
+	fill.alpha = h.alpha or 1
+	fill:render(camera)
+end
+
+-- setupTwistedHUD: the long bar along the bottom
+function Rerun:setupTwistedHud()
+	self:hideStockHud()
+	local L = self.layer
+	local h = self.hud
+	h.kind = "twisted"
+	h.empty = hudImage(L, "shared/rerunUI/healthbar/twisted/Black", 6, "HP")
+	h.fillClip = newClip(L, 7)
+	h.fill = hudImage(h.fillClip.inner, "shared/rerunUI/healthbar/twisted/Red", 7, "HP")
+	h.main = hudImage(L, "shared/rerunUI/healthbar/twisted/HealthBar", 8, "HP")
+	for _, s in { h.empty, h.fill, h.main } do
+		s.scaleX, s.scaleY = 0.45, 0.45
+		s:updateHitbox()
+		s.x, s.y = 0, 510
+	end
+	h.smooth = 1
+	h.parts = { h.empty, h.main }
+end
+
+function Rerun:renderTwistedFill(camera: any)
+	local h = self.hud
+	local fill = h.fill
+	if not fill then
+		return
+	end
+	local w = math.clamp(math.floor(1150 * math.clamp(h.smooth, 0, 1)), 1, fill.frameWidth)
+	placeClip(h.fillClip, camera, fill.x, fill.y, w * fill.scaleX, fill.frameHeight * fill.scaleY)
+	h.fillClip.outer.Visible = h.fillClip.outer.Visible and (h.alpha or 1) > 0
+	fill.alpha = h.alpha or 1
+	fill:render(camera)
+end
+
+-- setupThirdPartyHUD: a pixel bar with eight states and the opponent's icon
+function Rerun:setupThirdParty()
+	self:hideStockHud()
+	local L = self.layer
+	local h = self.hud
+	h.kind = "thirdParty"
+	local bar = hudAtlas(L, "shared/hud/piracy", 7, "HP")
+	if bar then
+		for i = 0, 7 do
+			bar:addByIndices(tostring(i), "HealthBar", { i }, "", 24, false)
+		end
+		bar:play("6", true)
+		bar.scaleX, bar.scaleY = 0.35, 0.35
+		bar:updateHitbox()
+		bar.x, bar.y = 0, 0
+		bar.pixelated = true
+		h.bar = bar
+	end
+	local dad = self.stage:getCharacter("dad")
+	local icon = Hud.newIcon(L, if dad then dad.charId else "face", false)
+	icon.scaleX, icon.scaleY = 0.8, 0.8
+	icon:updateHitbox()
+	icon.x, icon.y = 70, 25
+	icon.zIndex = 8
+	h.icon = icon
+	h.delay = 0
+	h.frame = -1
+	h.parts = { h.bar, h.icon }
+end
+
+function Rerun:updateThirdParty(dt: number)
+	local h = self.hud
+	h.delay += dt
+	if h.bar and h.delay >= 0.2 then
+		local pct = math.clamp(self.play.health / 2 * 100, 0, 100)
+		local frame = math.clamp(math.floor(6 - pct / 100 * 6), 0, 6)
+		if frame ~= h.frame then
+			h.frame = frame
+			h.bar:play(tostring(frame), true)
+		end
+	end
+	-- the icon copies the stock opponent icon's face
+	local stock = self.play.hud and self.play.hud.iconP2
+	local want = if stock then stock:getCurrentAnimation() else "idle"
+	if want and h.icon:getCurrentAnimation() ~= want then
+		h.icon:play(want, true)
+	end
+end
+
+-- HideSpecialHP / ShowSpecialHP and the game over: the custom bar fades with this
+function Rerun:setSpecialAlpha(a: number)
+	local h = self.hud
+	h.alpha = a
+	for _, s in h.parts or {} do
+		if s then
+			s.alpha = a
+		end
+	end
+end
+
+------------------------------------------------------------------------ songs/Twisted.hxc
+
+function Rerun:setupTwistedSong()
+	local L = self.layer
+	local black = Sprite.solid(L, BLACK, GAME_W, GAME_H, "black")
+	black.scrollX, black.scrollY = 0, 0
+	black.zIndex = 100000
+	black.alpha = 1
+	self.twBlack = black
+	table.insert(self.sprites, black)
+	local bar = hudImage(L, "shared/twistedfront", 2, "TWISTED")
+	if bar then
+		bar.pixelated = true
+		bar:updateHitbox()
+		bar:screenCenter()
+		bar.y += 155
+		bar.x += 30
+		self.twBar = bar
+		table.insert(self.sprites, bar)
+	end
+	local intro = hudAtlas(L, "shared/intro", 2000, "TWISTED")
+	if intro then
+		intro:addByPrefix("on", "Enter", 24, false)
+		intro:addByPrefix("off", "off", 1, false)
+		intro.pixelated = true
+		intro:play("off", true)
+		intro:updateHitbox()
+		intro:screenCenter()
+		intro.visible = false
+		self.twIntro = intro
+		table.insert(self.sprites, intro)
+	end
+end
+
+local function moveY(self: any, s: any?, dy: number, secs: number, ease: any)
+	if s then
+		self:track(self.clock:tweenProps(s, { y = s.y + dy }, secs, ease))
+	end
+end
+
+function Rerun:twistedStep(step: number)
+	local qo, qi = Clock.Ease.quartOut, Clock.Ease.quartIn
+	local bar, black, intro = self.twBar, self.twBlack, self.twIntro
+	local function fade(a: number, secs: number)
+		self.clock:cancelTweensOf(black)
+		self:track(self.clock:tweenProps(black, { alpha = a }, secs, qo))
+	end
+	if step == 4 then
+		moveY(self, bar, -80, 1, qo)
+	elseif step == 23 then
+		fade(0, 1)
+	elseif step == 30 then
+		fade(0, 0.00001)
+	elseif step == 32 then
+		moveY(self, bar, -20, 0.1, qo)
+		fade(0, 0.00001)
+	elseif step == 65 then
+		moveY(self, bar, -20, 0.1, qo)
+	elseif step == 97 then
+		moveY(self, bar, 20, 0.1, qo)
+		if intro then
+			intro:play("on", true)
+			intro.visible = true
+			self:track(self.clock:tweenProps(intro, { alpha = 1 }, 0.2, qo))
+		end
+	elseif step == 111 then
+		moveY(self, bar, 30, 0.05, qo)
+	elseif step == 113 then
+		moveY(self, bar, -30, 0.02, qo)
+	elseif step == 129 then
+		moveY(self, bar, -30, 0.8, qo)
+		if intro then
+			self:track(self.clock:tweenProps(intro, { alpha = 0 }, 0.2, qo))
+		end
+	elseif step == 159 then
+		moveY(self, bar, -20, 1, qo)
+	elseif step == 199 then
+		moveY(self, bar, 20, 1, qi)
+	elseif step == 234 then
+		moveY(self, bar, 30, 0.5, qo)
+	elseif step == 253 then
+		moveY(self, bar, 40, 0.3, qo)
+	elseif step == 283 then
+		moveY(self, bar, 60, 0.3, qi)
+	elseif step == 799 then
+		moveY(self, bar, -120, 1.79, qi)
+	elseif step == 831 then
+		moveY(self, bar, 20, 1.79, qi)
+	elseif step == 1327 then
+		moveY(self, bar, 80, 1, qo)
+	elseif step == 1328 then
+		fade(1, 2)
+	elseif step == 1643 then
+		fade(0, 0.8)
+	elseif step == 2368 then
+		fade(1, 1)
+	elseif step == 2658 then
+		fade(0.2, 0.3)
+	elseif step == 3179 then
+		fade(1, 0.1)
+	elseif step == 3189 then
+		fade(0.2, 0.3)
+	elseif step == 3459 then
+		fade(1, 0.1)
+	end
+end
+
+------------------------------------------------------------------------ songs/Fiddle-Riddle.hxc
+
+function Rerun:setupFiddle()
+	self:hideStockHud()
+	local L = self.layer
+	local bar = hudAtlas(L, "shared/Healthbar_sunky", 799, "SUNKY")
+	if bar then
+		for i = 0, 6 do
+			bar:addByPrefix("fase" .. (6 - i), "Hud000" .. i, 24, false)
+		end
+		bar:play("fase6", true)
+		bar:updateHitbox()
+		bar.x, bar.y = 0, 0
+		self.sunkyBar = bar
+		table.insert(self.sprites, bar)
+	end
+	local dad = self.stage:getCharacter("dad")
+	local icon = Hud.newIcon(L, if dad then dad.charId else "face", false)
+	icon.scaleX, icon.scaleY = 1.3, 1.3
+	icon:updateHitbox()
+	icon.zIndex = 799
+	self.sunkyIcon = icon
+	table.insert(self.sprites, icon)
+	self.strumFade = 1
+end
+
+function Rerun:updateFiddle()
+	local bar, icon = self.sunkyBar, self.sunkyIcon
+	local hp = self.play.health
+	if bar then
+		local fase = if hp <= 0.28
+			then 0
+			elseif hp <= 0.56 then 1
+			elseif hp <= 0.84 then 2
+			elseif hp <= 1.12 then 3
+			elseif hp <= 1.40 then 4
+			elseif hp <= 1.68 then 5
+			else 6
+		if bar:getCurrentAnimation() ~= "fase" .. fase then
+			bar:play("fase" .. fase, true)
+		end
+		icon.x = bar.x + bar.frameWidth * 0.135 - icon.width * 0.5 - 100
+		icon.y = bar.y + icon.height * 2.03 + 100
+	end
+	local want = if hp < 1.6 then "idle" else "losing"
+	if icon:getCurrentAnimation() ~= want then
+		icon:play(want, true)
+	end
+end
+
+------------------------------------------------------------------------ songs/Powerjack.hxc
+
+function Rerun:setupPowerjack()
+	local play = self.play
+	self:hideStockHud()
+	self.hideOpponent = true -- moved 10000 px off the screen
+	self.gameAlpha = 0
+	self.startHealth = 2
+	local L = self.layer
+	-- camBars: two black sheets above the game, under the HUD
+	self.pjBars = {}
+	for i, y in { -2000, 720 } do
+		local f = Instance.new("Frame")
+		f.Name = "PowerjackBar"
+		f.BorderSizePixel = 0
+		f.BackgroundColor3 = BLACK
+		f.ZIndex = 0
+		f.Parent = L
+		self.pjBars[i] = { gui = f, y = y, start = y }
+	end
+	local bar = hudAtlas(L, "shared/hud/HP_Bar", 797, "HP")
+	if bar then
+		for i = 1, 6 do
+			bar:addByPrefix("state_" .. (6 - i), "HP_Bar_" .. i .. "0000", 24, true)
+		end
+		for i = 1, 5 do
+			bar:addByPrefix("to_" .. (5 - i), "HP_Bar_" .. i .. "-" .. (i + 1) .. "000", 12, false)
+		end
+		for i = 1, 4 do
+			bar:addByPrefix("heal_" .. (6 - i), "HP_Bar_" .. i .. "-" .. (i + 1) .. "000", 24, false)
+		end
+		bar.scaleX, bar.scaleY = 0.4, 0.4
+		bar:play("state_5", true)
+		bar.originX, bar.originY, bar.offsetX, bar.offsetY = 0, 0, 0, 0
+		bar.x, bar.y = 250, 80
+	end
+	local gem = hudAtlas(L, "shared/hud/HP_Emerald", 798, "HP")
+	if gem then
+		gem:addByPrefix("idle_green", "HP_Emerald_Good", 24, true)
+		gem:addByPrefix("idle_yellow", "HP_Emerald_Norm", 24, true)
+		gem:addByPrefix("idle_red", "HP_Emerald_Bad", 24, true)
+		gem:addByPrefix("to_yellow", "HP_Emerald_To_Norm", 24, false)
+		gem:addByPrefix("to_red", "HP_Emerald_To_Bad", 24, false)
+		gem.scaleX, gem.scaleY = 0.4, 0.4
+		gem:play("idle_green", true)
+		gem.originX, gem.originY, gem.offsetX, gem.offsetY = 0, 0, 0, 0
+	end
+	local icon = hudAtlas(L, "shared/hud/HP_Icon", 799, "HP")
+	if icon then
+		icon:addByPrefix("normal", "HP_Icon_1", 24, true)
+		icon:addByPrefix("transition", "HP_Icon_2", 16, false)
+		icon:addByPrefix("danger", "HP_Icon_3", 24, true)
+		icon.scaleX, icon.scaleY = 0.6, 0.6
+		icon:play("normal", true)
+		icon.originX, icon.originY, icon.offsetX, icon.offsetY = 0, 0, 0, 0
+	end
+	self.pj = { bar = bar, gem = gem, icon = icon, segment = 5, gemTarget = "idle_green", fight = 1, hudAlpha = 1 }
+	for _, s in { bar, gem, icon } do
+		if s then
+			table.insert(self.sprites, s)
+		end
+	end
+	-- the smoke behind the fight floor and the aura behind Fleetway, added part way through
+	local smoke = ready("shared/stages/powerjack/smoke")
+		and Sprite.atlas(play.gameLayer, "shared/stages/powerjack/smoke", "smoke")
+	if smoke then
+		smoke:addByPrefix("idle", "smoke0", 24, true)
+		smoke:play("idle", true)
+		smoke.scaleX, smoke.scaleY = 1.3, 1.3
+		smoke.x, smoke.y = 290, 350
+		smoke.visible = false
+		local floor = findProp(self.stage, "perspective2")
+		smoke.zIndex = if floor then floor.zIndex - 1 else 10
+		self.pjSmoke = smoke
+		table.insert(self.gameSprites, smoke)
+	end
+	local aura = ready("shared/stages/powerjack/Pissaura")
+		and Sprite.atlas(play.gameLayer, "shared/stages/powerjack/Pissaura", "aura")
+	if aura then
+		aura:addByPrefix("idle", "Piss0", 24, true)
+		aura:play("idle", true)
+		aura.scaleX, aura.scaleY = 2.8, 2.8
+		aura.x, aura.y = 432, 243
+		aura.visible = false
+		local dad = self.stage:getCharacter("dad")
+		aura.zIndex = if dad then (dad.zIndex or 100) - 1 else 99
+		self.pjAura = aura
+		table.insert(self.gameSprites, aura)
+	end
+end
+
+local PJ_GEM_OFFSETS = {
+	idle_green = { 0, 0 },
+	idle_yellow = { 2, 0 },
+	idle_red = { -40, -80 },
+	to_yellow = { 2, 0 },
+	to_red = { -90, -80 },
+}
+local PJ_ICON_OFFSETS = { normal = { 0, 0 }, transition = { -10, -22 }, danger = { -10, -20 } }
+
+function Rerun:updatePowerjackHud()
+	local pj = self.pj
+	local bar, gem, icon = pj.bar, pj.gem, pj.icon
+	if not (bar and gem and icon) then
+		return
+	end
+	local hp = math.clamp(self.play.health, 0, 2)
+	local segment = if hp <= 0
+		then 0
+		elseif hp <= 0.4 then 1
+		elseif hp <= 0.8 then 2
+		elseif hp <= 1.2 then 3
+		elseif hp <= 1.6 then 4
+		else 5
+	if segment ~= pj.segment then
+		local old = pj.segment
+		pj.segment = segment
+		if segment < old then
+			bar:play("to_" .. segment, true)
+		elseif segment >= 2 then
+			bar:play("heal_" .. segment, true)
+		else
+			bar:play("state_" .. segment, true)
+		end
+	end
+	local cur = bar:getCurrentAnimation() or ""
+	if bar.finished and (string.sub(cur, 1, 3) == "to_" or string.sub(cur, 1, 5) == "heal_") then
+		bar:play("state_" .. pj.segment, true)
+	end
+	local want = if segment >= 4 then "idle_green" elseif segment >= 2 then "idle_yellow" else "idle_red"
+	if want ~= pj.gemTarget then
+		if want == "idle_yellow" and pj.gemTarget == "idle_green" then
+			gem:play("to_yellow", true)
+		elseif want == "idle_red" then
+			gem:play("to_red", true)
+			icon:play("transition", true)
+		else
+			gem:play(want, true)
+		end
+		pj.gemTarget = want
+	end
+	local g = gem:getCurrentAnimation()
+	if gem.finished and (g == "to_yellow" or g == "to_red") then
+		gem:play(pj.gemTarget, true)
+		if g == "to_red" then
+			icon:play("danger", true)
+		end
+	end
+	local ic = icon:getCurrentAnimation()
+	if ic == "transition" and icon.finished then
+		icon:play(if segment <= 1 then "danger" else "normal", true)
+	elseif segment <= 1 and ic ~= "danger" and ic ~= "transition" then
+		icon:play("danger", true)
+	elseif segment > 1 and ic == "danger" then
+		icon:play("normal", true)
+	end
+	local go = PJ_GEM_OFFSETS[gem:getCurrentAnimation() or ""] or { 0, 0 }
+	gem.x, gem.y = 70 + go[1], 97 + go[2]
+	local io = PJ_ICON_OFFSETS[icon:getCurrentAnimation() or ""] or { 0, 0 }
+	icon.x, icon.y = 100 + io[1], 107 + io[2]
+end
+
+function Rerun:pjBarsBy(dy: number, secs: number, ease: any)
+	for i, b in self.pjBars do
+		local d = if i == 1 then dy else -dy
+		self:track(self.clock:tween(secs, b.y, b.y + d, ease, function(v)
+			b.y = v
+		end))
+	end
+end
+
+function Rerun:zoomTo(z: number, secs: number, ease: any, onDone: (() -> ())?)
+	local play = self.play
+	if play.zoomTween then
+		play.zoomTween:cancel()
+		play.zoomTween = nil
+	end
+	self:track(self.clock:tween(secs, play.currentCameraZoom, z, ease, function(v)
+		play.currentCameraZoom = v
+	end, onDone))
+end
+
+function Rerun:pjHudParts(a: number, secs: number)
+	for _, s in { self.pj.bar, self.pj.gem, self.pj.icon } do
+		if s then
+			self:track(self.clock:tweenProps(s, { alpha = a }, secs))
+		end
+	end
+end
+
+function Rerun:fadeHud(a: number, secs: number, ease: any?)
+	local play = self.play
+	self:track(self.clock:tween(secs, play.hudAlpha or 1, a, ease, function(v)
+		play.hudAlpha = v
+	end))
+end
+
+local PJ_BG = { "sky", "bg1", "bg2", "bg3", "bg4", "bg5" }
+
+function Rerun:powerjackStep(step: number)
+	local cio, qio = Clock.Ease.cubeInOut, Clock.Ease.quadInOut
+	local red = Color3.fromRGB(255, 0, 0)
+	local stage = self.stage
+	if step == 1 or step == 8 then
+		self.topFx:flash(red, 0.4)
+	elseif step == 4 or step == 12 then
+		self.hudFx:flash(red, 0.4)
+	elseif step == 16 then
+		self:pjBarsBy(50, 2, cio)
+		self.gameAlpha = 1
+		self.gameFx:flash(WHITE, 1)
+		self:fadeHud(0, 1)
+		if self.pjSmoke then
+			self.pjSmoke.visible = true
+		end
+	elseif step == 40 then
+		self.gameAlpha = 1
+	elseif step == 273 then
+		self:pjBarsBy(75, 2, cio)
+	elseif step == 304 then
+		self:fadeHud(1, 5)
+		self:pjBarsBy(-125, 4, cio)
+	elseif step == 528 then
+		self:zoomTo(0.8, 2, cio)
+		self:pjBarsBy(125, 2, cio)
+	elseif step == 560 then
+		self:zoomTo(0.5, 2, cio)
+		self:pjBarsBy(-125, 2, cio)
+	elseif step == 832 then
+		self:pjBarsBy(50, 2, cio)
+	elseif step == 880 then
+		self:pjBarsBy(-75, 4, cio)
+	elseif step == 1036 then
+		self:pjHudParts(0, 1)
+		self:pjBarsBy(450, 2, cio)
+		self.pj.fight = 2
+	elseif step == 1096 then
+		for _, name in { "perspective2", "bgFight" } do
+			local p = findProp(stage, name)
+			if p then
+				p.alpha = 1
+			end
+		end
+		for _, name in PJ_BG do
+			local p = findProp(stage, name)
+			if p then
+				p.alpha = 0
+			end
+		end
+		self:pjBarsBy(-390, 2, cio)
+	elseif step == 1400 then
+		self:pjBarsBy(390, 2, qio)
+		self:fadeHud(0, 2, qio)
+	elseif step == 1424 then
+		local boy = stage:getCharacter("boy")
+		if boy then
+			boy.color = BLACK
+		end
+		self.pj.fight = 3
+		for _, name in { "skyp3", "cloud", "clouds", "stagep3" } do
+			local p = findProp(stage, name)
+			if p then
+				p.alpha = 1
+			end
+		end
+		local floor = findProp(stage, "perspective2")
+		if floor then
+			floor.alpha = 0
+		end
+		for _, name in PJ_BG do
+			local p = findProp(stage, name)
+			if p then
+				p.alpha = 0
+			end
+		end
+	elseif step == 1448 then
+		self:fadeHud(1, 2, qio)
+		self:pjHudParts(1, 1)
+	elseif step == 1512 then
+		self:pjBarsBy(-450, 0.1, qio)
+		if self.pjAura then
+			self.pjAura.visible = true
+		end
+	elseif step == 1576 then
+		self:pjBarsBy(70, 2, qio)
+	elseif step == 1600 then
+		local boy = stage:getCharacter("boy")
+		if boy then
+			self:track(self.clock:tweenColor(boy, 2, BLACK, WHITE, qio))
+		end
+		local cloud = findProp(stage, "cloud")
+		if cloud then
+			self:track(self.clock:tweenProps(cloud, { alpha = 0 }, 1))
+		end
+	elseif step == 1864 then
+		self.gameAlpha = 0
+		self.play.hudAlpha = 0
+		self:pjBarsBy(390, 2, cio)
+	elseif step == 1912 or step == 1920 or step == 1944 or step == 1952 or step == 1984 then
+		self.topFx:flash(red, 0.4)
+	elseif step == 1976 then
+		self.topFx:flash(red, 0.4)
+		self.gameAlpha = 1
+		self:fadeHud(1, 3)
+		self:pjBarsBy(-390, 2, cio)
+	elseif step == 2248 then
+		self.gameAlpha = 0
+	end
+end
+
+function Rerun:powerjackBeat(beat: number)
+	local red = Color3.fromRGB(255, 0, 0)
+	if beat == 256 or beat == 258 then
+		self.gameFx:flash(WHITE, 0.4)
+	elseif beat == 257 or beat == 259 then
+		self.hudFx:flash(WHITE, 0.4)
+	elseif beat == 479 or beat == 481 or beat == 487 or beat == 489 or beat == 495 or beat == 497 then
+		self.hudFx:flash(red, 0.4)
+	end
+end
+
+------------------------------------------------------------------------ songs/Enterprise.hxc
+
+function Rerun:setupEnterprise()
+	local play = self.play
+	self:hideStockHud()
+	self.hideOpponent = true -- moved 10000 px off the screen
+	local L = self.layer
+	local boy, dad, girl =
+		self.stage:getCharacter("boy"), self.stage:getCharacter("dad"), self.stage:getCharacter("girl")
+	if boy then
+		boy.alpha = 0
+	end
+	if girl then
+		girl.alpha = 0
+	end
+	if dad then
+		dad.alpha = 1
+	end
+	if boy and boy.focusPoint then
+		local fx, fy = boy:focusPoint()
+		play.camGame:follow(fx, fy)
+		play.camGame:snapToTarget()
+	end
+	local bg = ready("shared/stages/enterprise/bg")
+		and Sprite.image(play.gameLayer, "shared/stages/enterprise/bg", WHITE, Vector2.new(16, 16), "bg")
+	if bg then
+		bg.x, bg.y = -550, -350
+		bg.scaleX, bg.scaleY = 0.88, 0.88
+		bg:centerOrigin()
+		bg.alpha = 0
+		bg.zIndex = -100
+		self.entBg = bg
+		table.insert(self.gameSprites, bg)
+	end
+	local bg2 = ready("shared/stages/enterprise/bg2")
+		and Sprite.atlas(play.gameLayer, "shared/stages/enterprise/bg2", "bg2")
+	if bg2 then
+		bg2:addByPrefix("idle", "idle0", 48, true)
+		bg2:play("idle", true)
+		bg2.scaleX, bg2.scaleY = 3.6, 3.6
+		bg2.x, bg2.y = 300, 200
+		bg2.visible = false
+		bg2.alpha = 0
+		bg2.zIndex = -100
+		self.entBg2 = bg2
+		table.insert(self.gameSprites, bg2)
+	end
+	-- the Majin bar: the frame, the blue fill and the black part that grows as health drops
+	local x, y = (GAME_W / 2 - 300) - 700, (GAME_H * 0.89 - 500) - 350
+	local frame = hudImage(L, "shared/stages/enterprise/barra1", 849, "HP")
+	local blue = hudImage(L, "shared/stages/enterprise/blue", 849, "HP")
+	local clip = newClip(L, 849)
+	local black = hudImage(clip.inner, "shared/stages/enterprise/black", 849, "HP")
+	for _, s in { frame, blue, black } do
+		if s then
+			s.x, s.y = x, y
+			s.scaleX, s.scaleY = 0.8, 0.8
+			s:centerOrigin()
+			table.insert(self.sprites, s)
+		end
+	end
+	self.entBlack = black
+	self.entClip = clip
+	local icon = Hud.newIcon(L, if dad then dad.charId else "face", false)
+	icon.scaleX, icon.scaleY = 0.8, 0.8
+	icon:updateHitbox()
+	icon.x, icon.y = (GAME_W / 2 - 300) - 250, (GAME_H * 0.89 - 600) - 10
+	icon.zIndex = 850
+	self.entIcon = icon
+	table.insert(self.sprites, icon)
+	local bubble = hudAtlas(play.overlayLayer, "shared/bubble", 100000, "bubble")
+	if bubble then
+		bubble:addByPrefix("Idle", "Idle", 15, false)
+		bubble.visible = false
+		self.entBubble = bubble
+		table.insert(self.overSprites, bubble)
+	end
+end
+
+function Rerun:renderEnterpriseBar(camera: any)
+	local s = self.entBlack
+	if not s then
+		return
+	end
+	-- the black part (clipped from its left edge) covers the health that is gone
+	local p = math.clamp(self.play.health / 2, 0, 1)
+	local w = math.floor(s.frameWidth * (1 - p) + 0.5)
+	local left = s.x + s.originX - s.originX * s.scaleX
+	local top = s.y + s.originY - s.originY * s.scaleY
+	placeClip(self.entClip, camera, left, top, w * s.scaleX, s.frameHeight * s.scaleY)
+	s:render(camera)
+end
+
+function Rerun:entFade(s: any?, a: number, secs: number)
+	if s then
+		self.clock:cancelTweensOf(s)
+		self:track(self.clock:tweenProps(s, { alpha = a }, secs, Clock.Ease.cubeOut))
+	end
+end
+
+function Rerun:entKick(to: number, back: number, secs: number)
+	self:zoomTo(to, 0.01, Clock.Ease.cubeOut, function()
+		self:zoomTo(back, secs, Clock.Ease.cubeOut)
+	end)
+end
+
+-- onTVMajin: 0 and 2 show Majin, 1 the boy
+function Rerun:tvMajin(kind: number, step: number)
+	local stage = self.stage
+	local boy, dad, girl = stage:getCharacter("boy"), stage:getCharacter("dad"), stage:getCharacter("girl")
+	local girlOn = step < 1664 and step >= 1070
+	if kind == 1 then
+		self:entKick(0.8, 0.45, 1.2)
+		self:entFade(boy, 1, 0.7)
+		self:entFade(dad, 0, 0.7)
+		self:entFade(girl, 0, 0.7)
+		if self.entBg and self.entBg.visible then
+			self:entFade(self.entBg, 1, 0.7)
+		end
+		if self.entBg2 and self.entBg2.visible then
+			self:entFade(self.entBg2, 1, 0.7)
+		end
+	else
+		self:entKick(0.8, if kind == 2 then 0.55 else 0.6, 1.2)
+		self:entFade(boy, 0, 0.8)
+		self:entFade(dad, 1, 0.8)
+		if girlOn then
+			self:entFade(girl, 1, 0.8)
+		end
+		if self.entBg and self.entBg.visible then
+			self:entFade(self.entBg, 0, 0.8)
+		end
+		if self.entBg2 and self.entBg2.visible then
+			self:entFade(self.entBg2, 0, 0.8)
+		end
+	end
+end
+
+local ENT_TV_BOY = {
+	[192] = true,
+	[290] = true,
+	[352] = true,
+	[450] = true,
+	[528] = true,
+	[560] = true,
+	[592] = true,
+	[624] = true,
+	[672] = true,
+	[736] = true,
+	[832] = true,
+	[960] = true,
+	[1024] = true,
+	[1280] = true,
+	[1472] = true,
+}
+local ENT_TV_MAJIN = {
+	[256] = true,
+	[322] = true,
+	[384] = true,
+	[512] = true,
+	[544] = true,
+	[576] = true,
+	[607] = true,
+	[640] = true,
+	[704] = true,
+	[767] = true,
+	[896] = true,
+}
+local ENT_ZOOM = {
+	[1135] = { 0.6, 0.2 },
+	[1140] = { 0.65, 0.2 },
+	[1145] = { 0.7, 0.2 },
+	[1154] = { 0.55, 1.2 },
+	[1784] = { 0.6, 0.2 },
+	[1787] = { 0.7, 0.2 },
+	[1790] = { 0.8, 0.2 },
+	[1912] = { 0.6, 0.2 },
+	[1915] = { 0.7, 0.2 },
+	[1918] = { 0.8, 0.2 },
+}
+local MAJIN_BLUE = Color3.fromRGB(14, 5, 173)
+
+function Rerun:enterpriseStep(step: number)
+	local stage = self.stage
+	local boy, dad, girl = stage:getCharacter("boy"), stage:getCharacter("dad"), stage:getCharacter("girl")
+	if step == 128 then
+		self:entKick(0.8, 0.6, 1.2)
+	elseif ENT_TV_BOY[step] then
+		self:tvMajin(1, step)
+	elseif ENT_TV_MAJIN[step] then
+		self:tvMajin(0, step)
+	elseif step == 1408 then
+		self:tvMajin(2, step)
+	elseif step == 1025 or step == 1536 then
+		self:entFade(boy, 0, 2)
+		if self.entBg and self.entBg.visible then
+			self:entFade(self.entBg, 0, 2)
+		end
+		if self.entBg2 and self.entBg2.visible then
+			self:entFade(self.entBg2, 0, 2)
+		end
+	elseif step == 1070 then
+		self:entFade(dad, 1, 2)
+		self:entFade(girl, 1, 2)
+		self:zoomTo(0.55, 1, Clock.Ease.cubeOut)
+	elseif step == 768 or step == 1152 or step == 1665 then
+		self.hudFx:flash(MAJIN_BLUE, 1)
+	elseif step == 1664 then
+		for _, c in { boy, dad } do
+			if c then
+				self.clock:cancelTweensOf(c)
+				c.alpha = 1
+			end
+		end
+		if girl then
+			self.clock:cancelTweensOf(girl)
+			girl.alpha = 0
+		end
+		self:zoomTo(0.5, 0.1, Clock.Ease.cubeOut)
+		self.hudFx:flash(MAJIN_BLUE, 1)
+		if self.entBg then
+			self.entBg.visible = false
+		end
+		if self.entBg2 then
+			self.entBg2.visible = true
+			self.entBg2.alpha = 1
+		end
+	elseif step == 1792 then
+		self.hudFx:flash(MAJIN_BLUE, 1)
+		self:entKick(0.9, 0.5, 0.8)
+	elseif step == 1924 then
+		self.hudFx:flash(MAJIN_BLUE, 1)
+		self:entKick(0.9, 0.5, 1.4)
+	elseif step == 2204 then
+		self:entKick(0.8, 0.5, 1.2)
+		self.hudFx:flash(MAJIN_BLUE, 1)
+		for _, c in { boy, dad, girl, self.entBg, self.entBg2 } do
+			if c and c.visible ~= false then
+				self:entFade(c, 0, 2)
+			end
+		end
+	end
+	local z = ENT_ZOOM[step]
+	if z then
+		self:zoomTo(z[1], z[2], Clock.Ease.cubeOut)
+	end
+	-- showBubble: the speech bubble rises from the bottom
+	if step == 1918 and self.entBubble then
+		local b = self.entBubble
+		b.visible = true
+		b.alpha = 1
+		b:play("Idle", true)
+		b:updateHitbox()
+		b.x = (GAME_W - b.width) / 2
+		b.y = GAME_H + b.height
+		self:track(self.clock:tweenProps(b, { y = (GAME_H - b.height) / 2 }, 1, Clock.Ease.cubeOut))
+	end
+end
+
+------------------------------------------------------------------------ the stage scripts
+
+function Rerun:setupStage()
+	local play = self.play
+	local stageId = play.stage.id
+	-- sunky.hxc: four clouds drifting right
+	if stageId == "sunky" then
+		self.clouds = {}
+		local spots = { { 1430, -550 }, { 700, -650 }, { -100, -630 }, { 250, -530 } }
+		for i = 1, 4 do
+			local path = "shared/stages/sunky/cloud" .. i
+			if ready(path) then
+				local c = Sprite.image(play.gameLayer, path, WHITE, Vector2.new(16, 16), "cloud")
+				c.originX, c.originY = 0, 0
+				c.scaleX, c.scaleY = 1.5, 1.5
+				c.x, c.y = spots[i][1], spots[i][2]
+				c.zIndex = -22
+				table.insert(self.clouds, { sprite = c, speed = ({ 50, 30, 30, 50 })[i] })
+				table.insert(self.gameSprites, c)
+			end
+		end
+	end
+	-- smoke.hxc: each background layer runs right to left in three copies; at step 1885 the smoke
+	-- scenery gives way to the mirrors until step 2399
+	if stageId == "smoke" then
+		self:setupSmoke()
+	end
+	-- hide and seek.hxc: the darkening sheet, the fire, the scream and the hand
+	self.hsFire = {}
+	for _, name in { "FireBG", "fire_left", "fire_right" } do
+		local p = findProp(play.stage, name)
+		if p then
+			table.insert(self.hsFire, { prop = p, y = p.y })
+		end
+	end
+	if self.song == "hide-and-seek-v5" then
+		local dark = Instance.new("Frame")
+		dark.Name = "Darken"
+		dark.BorderSizePixel = 0
+		dark.BackgroundColor3 = BLACK
+		dark.BackgroundTransparency = 1
+		dark.Size = UDim2.fromScale(1, 1)
+		dark.ZIndex = 1999990
+		dark.Parent = play.gameLayer
+		self.hsDark = { gui = dark, alpha = 0 }
+		local scream = hudAtlas(play.overlayLayer, "shared/H", 50, "H")
+		if scream then
+			scream:addByPrefix("scream", "scream", 20, false)
+			scream.visible = false
+			self.hsScream = scream
+			table.insert(self.overSprites, scream)
+		end
+		local hand = hudAtlas(play.overlayLayer, "shared/hand", 50, "hand")
+		if hand then
+			hand:addByPrefix("idle", "idle", 15, false)
+			hand.visible = false
+			self.hsHand = hand
+			table.insert(self.overSprites, hand)
+		end
+	end
+	-- nes.hxc: the TV border sits on the HUD, over the whole screen
+	local border = findProp(play.stage, "border")
+	if border and stageId == "nes" then
+		local path = propPicture(border)
+		local copy = path and hudImage(self.layer, path, 5, "border")
+		if copy then
+			copy:setGraphicSize(GAME_W + 4, GAME_H + 4)
+			copy:updateHitbox()
+			copy.x, copy.y = -2, -2
+			border.alpha = 0
+			table.insert(self.sprites, copy)
+		end
+	end
+end
+
+local SMOKE_LAYERS = {
+	{ "BG5", 250 },
+	{ "BG4", 330 },
+	{ "BG3", 378 },
+	{ "BG2", 490 },
+	{ "BG1", 1050 },
+	{ "BG", 4000, "ground" },
+}
+local MIRROR_LAYERS = { { "floor", 3000 }, { "MIRRORS_BG", 3000 }, { "BGFront", 3000 } }
+
+-- cloneRight: a copy of a prop just to the right of it
+function Rerun:cloneRight(src: any): any?
+	local path = propPicture(src)
+	if not path then
+		return nil
+	end
+	local c = Sprite.image(self.play.gameLayer, path, WHITE, Vector2.new(16, 16), src.propName)
+	c.scaleX, c.scaleY = src.scaleX, src.scaleY
+	c:updateHitbox()
+	c.x, c.y = src.x + src.frameWidth * src.scaleX, src.y
+	c.scrollX, c.scrollY = src.scrollX, src.scrollY
+	c.pixelated = src.pixelated
+	c.alpha = src.alpha
+	c.zIndex = src.zIndex
+	table.insert(self.gameSprites, c)
+	return c
+end
+
+function Rerun:setupSmoke()
+	local stage = self.stage
+	self.smoke = { smokeSets = {}, mirrorSets = {}, smokeProps = {}, mirrorProps = {} }
+	local sm = self.smoke
+	for _, spec in SMOKE_LAYERS do
+		local a = findProp(stage, spec[1])
+		if a then
+			local b = self:cloneRight(a)
+			local c = b and self:cloneRight(b)
+			if b and c then
+				table.insert(sm.smokeSets, { a, b, c, speed = spec[2], ground = spec[3] == "ground" })
+				table.insert(sm.smokeProps, b)
+				table.insert(sm.smokeProps, c)
+			end
+			table.insert(sm.smokeProps, a)
+		end
+	end
+	for _, name in { "BACKGROUND", "LIGHT" } do
+		local p = findProp(stage, name)
+		if p then
+			table.insert(sm.smokeProps, p)
+		end
+	end
+	for _, spec in MIRROR_LAYERS do
+		local a = findProp(stage, spec[1])
+		if a then
+			local b = self:cloneRight(a)
+			local c = b and self:cloneRight(b)
+			if b and c then
+				table.insert(sm.mirrorSets, { a, b, c, speed = spec[2] })
+				table.insert(sm.mirrorProps, b)
+				table.insert(sm.mirrorProps, c)
+			end
+			table.insert(sm.mirrorProps, a)
+		end
+	end
+	local t = hudAtlas(self.play.overlayLayer, "shared/scrimbo-sm-transition", 50, "transition")
+	if t then
+		t:addByPrefix("transition", "transition", 20, false)
+		t.visible = false
+		sm.transition = t
+		table.insert(self.overSprites, t)
+	end
+	self:smokeScenario(true)
+end
+
+function Rerun:smokeScenario(useSmoke: boolean)
+	local sm = self.smoke
+	sm.active = useSmoke
+	for _, p in sm.smokeProps do
+		p.alpha = if useSmoke then 1 else 0
+	end
+	for _, p in sm.mirrorProps do
+		p.alpha = if useSmoke then 0 else 1
+	end
+end
+
+-- moveTriple / moveGroundTriple
+local function moveTriple(set: any, dt: number, spawn: number, despawn: number)
+	local m = set.speed * dt
+	local a, b, c = set[1], set[2], set[3]
+	local w = a.frameWidth * a.scaleX
+	a.x -= m
+	b.x -= m
+	c.x -= m
+	if a.x + w <= despawn then
+		a.x = math.max(b.x, c.x) + w + spawn
+	end
+	if b.x + w <= despawn then
+		b.x = math.max(a.x, c.x) + w + spawn
+	end
+	if c.x + w <= despawn then
+		c.x = math.max(a.x, b.x) + w + spawn
+	end
+end
+
+function Rerun:updateSmoke(dt: number)
+	local sm = self.smoke
+	if sm.active then
+		for _, set in sm.smokeSets do
+			if set.ground then
+				moveTriple(set, dt, 0, -1400)
+			else
+				moveTriple(set, dt, 500, -1600)
+			end
+		end
+	else
+		for _, set in sm.mirrorSets do
+			moveTriple(set, dt, 0, -1600)
+		end
+	end
+end
+
+function Rerun:stageStep(step: number)
+	local stageId = self.play.stage.id
+	local stage = self.stage
+	-- nes.hxc
+	if stageId == "nes" then
+		local static, static2 = findProp(stage, "static"), findProp(stage, "static2")
+		local dad, girl = stage:getCharacter("dad"), stage:getCharacter("girl")
+		local function set(p: any?, a: number)
+			if p then
+				p.alpha = a
+			end
+		end
+		if step == 874 or step == 1952 or step == 3399 then
+			set(static2, 1)
+		elseif step == 1162 then
+			set(static2, 0)
+		elseif step == 2207 then
+			set(static2, 0)
+			set(static, 1)
+			if dad then
+				dad.visible = false
+			end
+		elseif step == 3811 then
+			set(static2, 0)
+			set(static, 0)
+			if girl then
+				girl.visible = false
+			end
+			if dad then
+				dad.visible = true
+			end
+		end
+	end
+	-- smoke.hxc
+	if self.smoke then
+		local t = self.smoke.transition
+		if step == 1040 and t then
+			t.visible = true
+			t.alpha = 1
+			t:play("transition", true)
+			t:setGraphicSize(GAME_W, GAME_H)
+			t:updateHitbox()
+			t:screenCenter()
+		elseif step == 1056 and t then
+			t.visible = false
+		elseif step == 1885 then
+			self:smokeScenario(false)
+		elseif step == 2399 then
+			self:smokeScenario(true)
+		end
+	end
+	-- twist2.hxc
+	if stageId == "twist2" and step == 1640 then
+		local dad, boy = stage:getCharacter("dad"), stage:getCharacter("boy")
+		if dad then
+			local y = dad.y
+			dad.y = y + 100
+			if boy then
+				boy.y = y + 100
+			end
+		end
+	end
+	-- hide and seek.hxc
+	if self.hsDark then
+		if step == 129 or step == 130 then
+			if (self.hsPhase or 0) < 2 then
+				self.hsPhase = 1
+				self.hsDark.alpha = 0.65
+				self:hideFire()
+			end
+		elseif step == 258 and self.hsPhase ~= 2 then
+			self.hsPhase = 2
+			self:track(self.clock:tween(2.5, self.hsDark.alpha, 0, Clock.Ease.cubeInOut, function(v)
+				self.hsDark.alpha = v
+			end))
+			for _, f in self.hsFire do
+				f.prop.y = f.y + 900
+				f.prop.alpha = 0
+				if f.prop.hasAnimation and f.prop:hasAnimation("fire") then
+					f.prop:play("fire", true)
+				end
+				self:track(self.clock:tweenProps(f.prop, { y = f.y, alpha = 1 }, 2.5, Clock.Ease.cubeInOut))
+			end
+		elseif step == 1536 and self.hsScream then
+			local s = self.hsScream
+			s.visible = true
+			s.alpha = 1
+			s:play("scream", true)
+			s:setGraphicSize(GAME_W, GAME_H)
+			s:updateHitbox()
+			s:screenCenter()
+		elseif step == 1545 and self.hsScream then
+			self.hsScream.visible = false
+		elseif step == 1952 and self.hsHand then
+			local h = self.hsHand
+			h.visible = true
+			h.alpha = 1
+			h:play("idle", true)
+			h:updateHitbox()
+			h:screenCenter()
+		end
+	end
+end
+
+function Rerun:hideFire()
+	for _, f in self.hsFire do
+		self.clock:cancelTweensOf(f.prop)
+		f.prop.y = f.y + 900
+		f.prop.alpha = 0
+	end
+end
+
+------------------------------------------------------------------------ events
+
+function Rerun:track(h: any)
+	table.insert(self.handles, h)
+	return h
+end
+
+-- ShowImageEvent.hxc (this mod's own): a picture from images/Showimage on the HUD
+function Rerun:showImage(v: any)
+	local s = hudImage(self.layer, "shared/Showimage/" .. tostring(v.image or "GGMU"), 1000, "image")
+	if not s then
+		return
+	end
+	s.x, s.y = tonumber(v.x) or 0, tonumber(v.y) or 0
+	local scale = tonumber(v.scale) or 1
+	s.scaleX, s.scaleY = scale, scale
+	local entry = { sprite = s }
+	table.insert(self.images, entry)
+	local fadeIn = v.fadeIn ~= false
+	if fadeIn then
+		s.alpha = 0
+		self:track(self.clock:tweenProps(s, { alpha = 1 }, tonumber(v.fadeInTime) or 0.4))
+	end
+	if v.shake == true then
+		local baseX = s.x
+		local strength = tonumber(v.shakeStrength) or 5
+		local speed = tonumber(v.shakeSpeed) or 0.05
+		self:track(self.clock:tweenProps(s, { x = baseX + strength }, speed, nil, function()
+			self:track(self.clock:tweenProps(s, { x = baseX - strength }, speed, nil, function()
+				self:track(self.clock:tweenProps(s, { x = baseX }, speed))
+			end))
+		end))
+	end
+	local function remove()
+		local i = table.find(self.images, entry)
+		if i then
+			table.remove(self.images, i)
+			s:destroy()
+		end
+	end
+	self:track(self.clock:wait(tonumber(v.stay) or 0.6, function()
+		if v.fadeOut ~= false then
+			self:track(self.clock:tweenProps(s, { alpha = 0 }, tonumber(v.fadeOutTime) or 0.4, nil, remove))
+		else
+			remove()
+		end
+	end))
+end
+
+-- TransitionEvent.hxc: a picture over the HUD for a moment
+function Rerun:transition(v: any)
+	if self.transitionPic then
+		self.transitionPic.sprite:destroy()
+		local i = table.find(self.images, self.transitionPic)
+		if i then
+			table.remove(self.images, i)
+		end
+		self.transitionPic = nil
+	end
+	local s = hudImage(self.layer, "shared/" .. tostring(v.v1 or ""), 1000, "transition")
+	if not s then
+		return
+	end
+	s.x, s.y = -600, -300
+	s.scaleX, s.scaleY = 3, 3
+	s:updateHitbox()
+	s.alpha = 0
+	s.pixelated = true
+	local entry = { sprite = s }
+	self.transitionPic = entry
+	table.insert(self.images, entry)
+	local wait = tonumber(v.v2) or 1
+	self:track(self.clock:tweenProps(s, { alpha = 1 }, 0.2, nil, function()
+		self:track(self.clock:wait(wait, function()
+			if self.transitionPic == entry then
+				self.transitionPic = nil
+				local i = table.find(self.images, entry)
+				if i then
+					table.remove(self.images, i)
+				end
+				s:destroy()
+			end
+		end))
+	end))
+end
+
+function Rerun:songEvent(e: any)
+	local kind, v = e.kind, e.value
+	local play = self.play
+	if type(v) ~= "table" then
+		v = {}
+	end
+	if kind == "HUDZoomPulse" then
+		-- CameraBepEvent.hxc: the HUD zooms in, then back out
+		local ease = ({
+			quartin = Clock.Ease.quartIn,
+			quartout = Clock.Ease.quartOut,
+			bounceout = Clock.Ease.bounceOut,
+			sineinout = Clock.Ease.sineInOut,
+		})[string.lower(tostring(v.ease or ""))] or Clock.Ease.linear
+		local cam = play.camHUD
+		if self.hudZoom then
+			self.hudZoom:cancel()
+		end
+		local zoomOut, outSecs = tonumber(v.zoomOut) or 1, tonumber(v.durationOut) or 0.7
+		self.hudZoom = self:track(
+			self.clock:tween(tonumber(v.durationIn) or 0.5, cam.zoom, tonumber(v.zoomIn) or 1.05, ease, function(z)
+				cam.zoom = z
+			end, function()
+				self.hudZoom = self:track(self.clock:tween(outSecs, cam.zoom, zoomOut, ease, function(z)
+					cam.zoom = z
+				end))
+			end)
+		)
+	elseif kind == "extra-events-cameraFlashEvent" then
+		if not Preferences.flashingLights then
+			return
+		end
+		local code = tonumber(v.color) or 12
+		local color = EVENT_COLORS[code] or WHITE
+		if code == 11 then
+			return
+		end
+		local fx = if v.applyToHud == true then self.hudFx else self.gameFx
+		fx:flash(color, stepSeconds(tonumber(v.duration) or 1))
+	elseif kind == "extra-events-cameraFadeEvent" then
+		local fx = if v.applyToHud == true then self.hudFx else self.gameFx
+		local code = tonumber(v.color) or 0
+		if code == 11 then
+			fx.fadeAlpha, fx.fadeDuration = 0, 0
+		else
+			fx:fade(
+				EVENT_COLORS[code] or BLACK,
+				stepSeconds(tonumber(v.duration) or 4),
+				v.shouldFadeIn == true,
+				nil,
+				true
+			)
+		end
+	elseif kind == "Flash Camera" or kind == "Red Flash Camera" then
+		local secs = tonumber(v.v1 or v.value1) or 0.5
+		if secs <= 0 then
+			secs = 0.5
+		end
+		self.flashFx:flash(if kind == "Flash Camera" then WHITE else Color3.fromRGB(255, 0, 0), secs, nil, true)
+	elseif kind == "HUDFadeEvent" then
+		local secs = stepSeconds(tonumber(v.duration) or 4)
+		local target = if v.shouldFadeIn == true then 1 else 0
+		local hud = tonumber(v.hud) or 0
+		if hud == 0 then
+			self:fadeHud(target, secs, if target == 0 then Clock.Ease.quadInOut else nil)
+		elseif hud == 1 and play.hud then
+			local from = play.hud.barAlpha or 1
+			if self.hud.kind then
+				return -- the stock bar is already hidden here
+			end
+			self:track(self.clock:tween(secs, from, target, nil, function(a)
+				play.hud.barAlpha = a
+			end))
+		elseif hud == 2 then
+			self:track(self.clock:tween(secs, self.strumAlpha or 1, target, nil, function(a)
+				self.strumAlpha = a
+			end))
+		end
+	elseif kind == "Lyrics" then
+		-- LyricsEvent.hxc: one line at y 610 until the next
+		local text = tostring(v.v1 or v.value1 or "")
+		self.lyrics.Text = text
+		self.lyrics.Visible = text ~= ""
+		local c = hexColor(v.v2 or v.value2)
+		if c then
+			self.lyrics.TextColor3 = c
+		end
+	elseif kind == "extra-events-addLyricsEvent" then
+		local t = self.addLyrics
+		local text = tostring(v.text or "")
+		t.Text = text
+		t.Visible = text ~= ""
+		t.TextSize = tonumber(v.fontSize) or 32
+		t.TextColor3 = EVENT_COLORS[tonumber(v.textColor) or 12] or WHITE
+		t.TextStrokeColor3 = EVENT_COLORS[tonumber(v.textBorderColor) or 0] or BLACK
+		t.TextTransparency = 1 - (tonumber(v.opacity) or 1)
+		t.Font = Enum.Font.Code
+		self.addLyricsCentered = v.isCentered == true
+	elseif kind == "camBetter" then
+		-- CameraFollowCharacter.hxc: follow a character (with an offset), and lean with its notes
+		play.camGame.targetOffsetX, play.camGame.targetOffsetY = 0, 0
+		local char = tostring(v.char or "bf")
+		if char == "other" then
+			self.camFollow = nil
+			play.camGame:follow(tonumber(v.xPos) or 0, tonumber(v.yPos) or 0)
+		else
+			self.camFollow = {
+				slot = if char == "dad" then "dad" elseif char == "gf" then "girl" else "boy",
+				side = char,
+				keep = v.focused == true,
+				notes = v.noteFollow == true,
+				noteOffset = tonumber(v.noteOffset) or 30,
+				x = tonumber(v.xPos) or 0,
+				y = tonumber(v.yPos) or 0,
+				once = true,
+				timer = 0,
+			}
+		end
+	elseif kind == "cam-movement-offset" then
+		local n = tonumber(v.offsetValue)
+		if n and NOTE_CAMERA[self.song] == 20 then
+			self.noteCamera = n
+		end
+	elseif kind == "AdjustStageProp" then
+		-- AdjustStagePropAction.hxc: a prop fades to a new opacity (a second, quadOut)
+		local p = findProp(self.stage, tostring(v.propName or ""))
+		if p then
+			if self.propStart[p] == nil then
+				self.propStart[p] = p.alpha
+			end
+			self.clock:cancelTweensOf(p)
+			self:track(self.clock:tweenProps(p, { alpha = tonumber(v.alpha) or 1 }, 1, Clock.Ease.quadOut))
+		end
+	elseif kind == "All Character Alpha Changer" then
+		local target = string.lower(tostring(v.target or "all"))
+		local a = tonumber(v.alpha) or 1
+		local secs = tonumber(v.duration) or 4
+		local list = if target == "all" then { "boy", "dad", "girl" } else { slotOf(target) }
+		for _, slot in list do
+			local c = slot and self.stage:getCharacter(slot)
+			if c then
+				self.clock:cancelTweensOf(c)
+				if v.ease == "INSTANT" then
+					c.alpha = a
+				else
+					self:track(self.clock:tweenProps(c, { alpha = a }, secs, easeOf(v.ease or "linear")))
+				end
+			end
+		end
+	elseif kind == "PA HIGH EFFORT | ColorCharacter" then
+		local slot = slotOf(v.character)
+		local c = slot and self.stage:getCharacter(slot)
+		local color = NAMED_COLORS[string.lower(tostring(v.color or "white"))] or hexColor(v.color) or WHITE
+		if c then
+			local secs = stepSeconds(tonumber(v.duration) or 0)
+			if secs <= 0 then
+				c.color = color
+			else
+				self:track(self.clock:tweenColor(c, secs, c.color or WHITE, color))
+			end
+		end
+	elseif kind == "ShowImageEvent" then
+		self:showImage(v)
+	elseif kind == "transition" then
+		self:transition(v)
+	elseif kind == "CinematicBarsEvent" or kind == "CinematicBarsEvent1" then
+		local color = hexColor(v.hexcolor) or BLACK
+		local target = (GAME_H / 2) * (tonumber(v.size) or 0)
+		for _, bar in self.bars do
+			bar.gui.BackgroundColor3 = color
+			if bar.tween then
+				bar.tween:cancel()
+			end
+			if v.tweenBars == false then
+				bar.size = target
+			else
+				local secs = Conductor.instance:beatLengthMs() / 4 / 1000 * (tonumber(v.time) or 0)
+				bar.tween = self:track(self.clock:tween(secs, bar.size, target, easeOf(v.tweenEase), function(s)
+					bar.size = s
+				end))
+			end
+		end
+	elseif kind == "Set Cam Zoom" then
+		local z = tonumber(v.v1 or v.value1)
+		if z then
+			play.currentCameraZoom = z
+			play.stageZoom = z
+		end
+	elseif kind == "HideSpecialHP" then
+		self:setSpecialAlpha(0)
+	elseif kind == "ShowSpecialHP" then
+		self:setSpecialAlpha(1)
+	elseif kind == "FocusCamera" and self.song == "powerjack" and self.pj then
+		-- Powerjack.hxc: each fight frames the two sides its own way
+		local char = tonumber(v.char) or (if type(e.value) == "number" then e.value else 0)
+		local zooms = ({ { 0.5, 1 }, { 0.95, 0.95 }, { 1, 0.5 } })[self.pj.fight]
+		if char == 0 or char == 1 then
+			self:zoomTo(zooms[char + 1], 1, Clock.Ease.cubeOut)
+		end
+	end
+end
+
+------------------------------------------------------------------------ hooks
+
+function Rerun:prefetch() end
+
+function Rerun:reset()
+	for _, h in self.handles do
+		h:cancel()
+	end
+	self.handles = {}
+	for _, img in self.images do
+		img.sprite:destroy()
+	end
+	self.images = {}
+	self.transitionPic = nil
+	self.propStart = self.propStart or {}
+	for p, a in self.propStart do
+		p.alpha = a
+	end
+	self.propStart = {}
+	self.lyrics.Visible = false
+	self.addLyrics.Visible = false
+	self.camFollow = nil
+	self.noteCamera = NOTE_CAMERA[self.song]
+	self.strumAlpha = 1
+	for _, bar in self.bars do
+		bar.size = 0
+	end
+	self.gameFx.fadeAlpha, self.gameFx.fadeDuration, self.gameFx.flashAlpha = 0, 0, 0
+	self.hudFx.fadeAlpha, self.hudFx.fadeDuration, self.hudFx.flashAlpha = 0, 0, 0
+	self.topFx.flashAlpha = 0
+	self.flashFx.flashAlpha = 0
+	self.lastStep, self.lastBeat = -1, -1
+	self.play.hudAlpha = 1
+	if self.song == "powerjack" then
+		self.gameAlpha = 0
+		self.play.health = 2
+		for _, b in self.pjBars or {} do
+			b.y = b.start
+		end
+		if self.pj then
+			self.pj.segment, self.pj.gemTarget, self.pj.fight = 5, "idle_green", 1
+		end
+	else
+		self.gameAlpha = 1
+	end
+	if self.twBlack then
+		self.twBlack.alpha = 1
+	end
+	if self.hsDark then
+		self.hsDark.alpha = 0
+		self.hsPhase = 0
+	end
+	if self.smoke then
+		self:smokeScenario(true)
+		if self.smoke.transition then
+			self.smoke.transition.visible = false
+		end
+	end
+	self.strumFade = 1
+	self.fiddleFaded = false
+	self:setSpecialAlpha(1)
+end
+
+function Rerun:onTime(beat: number, step: number)
+	if step > self.lastStep then
+		for s = math.max(self.lastStep + 1, step - 8), step do
+			if self.song == "twisted" then
+				self:twistedStep(s)
+			elseif self.song == "powerjack" then
+				self:powerjackStep(s)
+			elseif self.song == "enterprise" then
+				self:enterpriseStep(s)
+			end
+			self:stageStep(s)
+		end
+		self.lastStep = step
+	end
+	if beat > self.lastBeat then
+		if self.song == "powerjack" then
+			for b = math.max(self.lastBeat + 1, beat - 2), beat do
+				self:powerjackBeat(b)
+			end
+		end
+		self.lastBeat = beat
+	end
+	-- Fiddle-Riddle.hxc: the opponent's arrows fade out over a second once the song starts
+	if self.song == "fiddle_riddle" and not self.fiddleFaded and step >= 0 then
+		self.fiddleFaded = true
+		self:track(self.clock:tween(1, 1, 0, nil, function(a)
+			self.strumFade = a
+		end))
+	end
+end
+
+-- "play-anim" notes (PlayAnimationNote.hxc): the singer plays the note's animation instead
+local function noteAnim(n: any): (string?, boolean)
+	local params = n.noteData and n.noteData.params
+	if not (n.noteData and n.noteData.kind == "play-anim") then
+		return nil, false
+	end
+	local anim, force = "idle", false
+	for _, p in params or {} do
+		local name = p.n or p.name
+		local value = if p.v ~= nil then p.v else p.value
+		if name == "animation" and value ~= nil then
+			anim = tostring(value)
+			break -- the script stops at the first parameter it reads
+		elseif name == "force" and value ~= nil then
+			force = value == true or value == 1
+			break
+		end
+	end
+	return anim, force
+end
+
+function Rerun:noteHit(n: any, slot: string)
+	local anim, force = noteAnim(n)
+	if anim then
+		local c = self.stage:getCharacter(slot)
+		if c and c.hasAnimation and c:hasAnimation(anim) then
+			c.canPlayOtherAnims = true
+			c:playAnimation(anim, force, force)
+		end
+	end
+	-- CamMovementModule.hxc: the camera leans the way the note points
+	local lean = self.noteCamera
+	local cam = self.play.camGame
+	if lean then
+		cam.targetOffsetX, cam.targetOffsetY = 0, 0
+		local d = n.direction
+		if d == 0 then
+			cam.targetOffsetX = -lean
+		elseif d == 1 then
+			cam.targetOffsetY = lean
+		elseif d == 2 then
+			cam.targetOffsetY = -lean
+		elseif d == 3 then
+			cam.targetOffsetX = lean
+		end
+	end
+	-- camBetter with "follow notes" on: lean for the followed side's notes for a moment
+	local f = self.camFollow
+	if f and f.notes and ((f.side == "dad" and slot == "dad") or (f.side == "bf" and slot == "boy")) then
+		f.timer = 0
+		cam.targetOffsetX, cam.targetOffsetY = 0, 0
+		local d, o = n.direction, f.noteOffset
+		if d == 0 then
+			cam.targetOffsetX = -o
+		elseif d == 1 then
+			cam.targetOffsetY = o
+		elseif d == 2 then
+			cam.targetOffsetY = -o
+		elseif d == 3 then
+			cam.targetOffsetX = o
+		end
+	end
+end
+
+-- characters/ct.hxc and ct-crazy.hxc: every note hit while Tails is on stage takes a little health
+local NOTE_DRAIN = { ct = { 0.3, 0.01 }, ["ct-crazy"] = { 0.2, 0.02 } }
+
+function Rerun:characterDrain()
+	local play = self.play
+	for _, slot in { "boy", "dad", "girl" } do
+		local c = self.stage:getCharacter(slot)
+		local d = c and NOTE_DRAIN[c.charId]
+		if d and play.health > d[1] then
+			play.health -= d[2]
+		end
+	end
+end
+
+function Rerun:playerNoteHit(n: any)
+	self:noteHit(n, "boy")
+	self:characterDrain()
+end
+
+function Rerun:playerNoteMiss(_n: any) end
+
+function Rerun:opponentNoteHit(n: any)
+	self:noteHit(n, "dad")
+	self:characterDrain()
+	local play = self.play
+	-- EXEhud.hxc: on the special HUD songs each opponent note takes a little health
+	if SPECIAL_HUD[self.song] and self.song ~= "third-party" and self.song ~= "twisted" then
+		if play.health > 0.32 then
+			play.health -= 0.024
+		end
+	elseif self.song == "powerjack" and play.health > 0.1 then
+		play.health -= 0.02
+	end
+end
+
+function Rerun:update(dt: number, _songPos: number)
+	local play = self.play
+	self.gameFx:update(dt)
+	self.hudFx:update(dt)
+	self.topFx:update(dt)
+	self.flashFx:update(dt)
+	if self.startHealth and play.startingSong then
+		play.health = self.startHealth
+	end
+	if self.hideOpponent and play.opponentStrumline then
+		play.opponentStrumline.hidden = true
+	end
+	-- setupNoHUD (the HUD is made after this script, so it is hidden here)
+	local stock = play.hud
+	if stock and self.hideStock then
+		stock.barAlpha = 0
+		stock.scoreTextAlpha = 0
+	end
+	-- Twisted.hxc and Enterprise.hxc push the rating and combo pictures off the screen
+	if stock and (self.song == "twisted" or self.song == "enterprise") then
+		for _, p in stock.popups do
+			p.sprite.visible = false
+		end
+	end
+	-- the arrows: EXEhud dims the opponent's to 0.2 (Twisted hides them); HUDFadeEvent fades both
+	local strum = self.strumAlpha or 1
+	play.playerStrumAlpha = strum
+	if self.song == "twisted" then
+		play.opponentStrumAlpha = 0
+	elseif SPECIAL_HUD[self.song] and self.song ~= "third-party" then
+		play.opponentStrumAlpha = 0.2
+	else
+		play.opponentStrumAlpha = strum * (self.strumFade or 1)
+	end
+	-- the camera follow ++ event
+	local f = self.camFollow
+	if f then
+		local c = play.stage:getCharacter(f.slot)
+		if c and c.focusPoint and (f.keep or f.once) then
+			local x, y = c:focusPoint()
+			play.camGame:follow(x + f.x, y + f.y)
+			f.once = false
+		end
+		if f.notes then
+			f.timer += dt
+			if f.timer >= 0.12 then
+				play.camGame.targetOffsetX, play.camGame.targetOffsetY = 0, 0
+			end
+		end
+	end
+	-- the HUD
+	if self.mults then
+		self:updateRerunUI()
+		for _, s in self.sprites do
+			s:update(dt)
+		end
+	else
+		for _, s in self.sprites do
+			s:update(dt)
+		end
+	end
+	local h = self.hud
+	if h.kind == "special" then
+		self:updateSpecialHud()
+	elseif h.kind == "twisted" then
+		h.smooth += (play.health / 2 - h.smooth) * dt * 10
+		h.smooth = math.clamp(h.smooth, 0, 1)
+	elseif h.kind == "thirdParty" then
+		self:updateThirdParty(dt)
+	end
+	for _, s in { h.ring, h.icon, h.bar } do
+		if s then
+			s:update(dt)
+		end
+	end
+	if self.sunkyBar then
+		self:updateFiddle()
+	end
+	if self.pj then
+		self:updatePowerjackHud()
+	end
+	if self.entIcon then
+		local want = if play.health < 1.4 then "idle" else "losing"
+		if self.entIcon:getCurrentAnimation() ~= want then
+			self.entIcon:play(want, true)
+		end
+	end
+	if self.entBubble and self.entBubble.visible and self.entBubble.finished then
+		self.entBubble.visible = false
+	end
+	for _, s in self.gameSprites do
+		s:update(dt)
+	end
+	for _, s in self.overSprites do
+		s:update(dt)
+	end
+	if self.smoke then
+		self:updateSmoke(dt)
+	end
+	-- characters/neseggman.hxc: Eggman bobs up and down
+	for _, slot in { "dad", "boy", "girl" } do
+		local c = self.stage:getCharacter(slot)
+		if c and c.charId == "neseggman" then
+			local fl = self.float
+			if not fl or fl.char ~= c then
+				fl = { char = c, base = c.y, offset = 0, time = 0 }
+				self.float = fl
+			elseif math.abs(c.y - (fl.base + fl.offset)) > 1 then
+				fl.base += c.y - (fl.base + fl.offset)
+			end
+			fl.time += dt
+			fl.offset = math.sin(fl.time * 2.2) * 5
+			c.y = fl.base + fl.offset
+		end
+	end
+	for _, c in self.clouds or {} do
+		local s = c.sprite
+		s.x += dt * c.speed
+		if s.x > GAME_W + 1200 then
+			s.x = -s.frameWidth * s.scaleX - 300
+		end
+	end
+	-- camGame.alpha
+	self.cover.Visible = self.gameAlpha < 1
+	self.cover.BackgroundTransparency = self.gameAlpha
+	if self.hsDark then
+		self.hsDark.gui.BackgroundTransparency = 1 - self.hsDark.alpha
+	end
+end
+
+function Rerun:render(camera: any)
+	for _, s in self.gameSprites do
+		s:render(camera)
+	end
+end
+
+function Rerun:renderHud(camera: any)
+	local play = self.play
+	local a = play.hudAlpha or 1
+	local function draw(s: any)
+		local old = s.alpha
+		s.alpha = old * a
+		s:render(camera)
+		s.alpha = old
+	end
+	for _, s in self.sprites do
+		draw(s)
+	end
+	local h = self.hud
+	for _, s in { h.empty, h.main, h.ring, h.icon, h.bar } do
+		if s then
+			draw(s)
+		end
+	end
+	if h.kind == "special" then
+		self:renderSpecialFill(camera)
+	elseif h.kind == "twisted" then
+		self:renderTwistedFill(camera)
+	end
+	if self.entBlack then
+		self:renderEnterpriseBar(camera)
+	end
+	for _, img in self.images do
+		draw(img.sprite)
+	end
+	for _, s in self.overSprites do
+		s:render(nil)
+	end
+	-- the black bars, the lyrics
+	for i, bar in self.bars do
+		local size = math.max(bar.size, 0)
+		bar.gui.Visible = size > 0.5
+		bar.gui.Size = UDim2.fromScale(1, size / GAME_H)
+		bar.gui.Position = UDim2.fromScale(0, if i == 1 then 0 else (GAME_H - size) / GAME_H)
+	end
+	for i, b in self.pjBars or {} do
+		b.gui.Position = UDim2.fromScale(0, b.y / GAME_H)
+		b.gui.Size = UDim2.fromScale(2000 / GAME_W, 2000 / GAME_H)
+		local _ = i
+	end
+	local z = if camera and camera.zoom then camera.zoom else 1
+	local lyr = self.lyrics
+	lyr.Size = UDim2.fromScale(1, 60 / GAME_H)
+	lyr.Position = UDim2.fromScale(0, (GAME_H / 2 + (610 - GAME_H / 2) * z) / GAME_H)
+	lyr.TextTransparency = 1 - a
+	local add = self.addLyrics
+	add.Size = UDim2.fromScale(1, 60 / GAME_H)
+	local ay = if self.addLyricsCentered
+		then GAME_H / 2 - 30
+		elseif Preferences.downscroll then GAME_H * 0.2
+		else GAME_H * 0.7
+	add.Position = UDim2.fromScale(0, ay / GAME_H)
+end
+
+function Rerun:setVisible(on: boolean)
+	if not on then
+		self.lyrics.Visible = false
+		self.addLyrics.Visible = false
+	end
+	for _, b in self.pjBars or {} do
+		b.gui.Visible = on
+	end
+end
+
+function Rerun:destroy()
+	self:reset()
+	for _, s in self.sprites do
+		s:destroy()
+	end
+	for _, s in self.gameSprites do
+		s:destroy()
+	end
+	for _, s in self.overSprites do
+		s:destroy()
+	end
+	local h = self.hud
+	for _, s in { h.empty, h.main, h.ring, h.icon, h.bar, h.fill } do
+		if s then
+			s:destroy()
+		end
+	end
+	if h.fillClip then
+		h.fillClip.outer:Destroy()
+	end
+	if self.entClip then
+		self.entClip.outer:Destroy()
+	end
+	if self.entBlack then
+		self.entBlack:destroy()
+	end
+	for _, bar in self.bars do
+		bar.gui:Destroy()
+	end
+	for _, b in self.pjBars or {} do
+		b.gui:Destroy()
+	end
+	self.gameFx:destroy()
+	self.hudFx:destroy()
+	self.topFx:destroy()
+	self.flashFx:destroy()
+	self.cover:Destroy()
+	if self.hsDark then
+		self.hsDark.gui:Destroy()
+	end
+	self.lyrics:Destroy()
+	self.addLyrics:Destroy()
+end
+
+return Rerun

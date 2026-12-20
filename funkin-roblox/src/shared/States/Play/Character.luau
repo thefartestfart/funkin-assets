@@ -140,6 +140,13 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 
 	self.baseScale = data.scale or 1
 	self:dance(true)
+	if not self.curPart then
+		-- no idle or dance animation (Sonic.exe Rerun's laughing Scrimbo): show its first animation
+		local first = (data.animations or {})[1]
+		if first and self.animations[first.name] then
+			self:playAnimation(first.name, true)
+		end
+	end
 	self:setScale(self.baseScale)
 	return self
 end
@@ -262,7 +269,7 @@ end
 
 -- the point at the character's feet, relative to its corner
 function Character:characterOrigin(): (number, number)
-	return self.width / 2, self.height
+	return (self.width or 0) / 2, self.height or 0
 end
 
 -- BaseCharacter.setScale: keeps the feet where they are
@@ -298,8 +305,8 @@ function Character:placeOnStage(stageData: any)
 	self.originalX, self.originalY = self.x, self.y
 	local camOff = self.data.cameraOffsets or { 0, 0 }
 	local stageCam = stageData.cameraOffsets or { 0, 0 }
-	self.cameraFocusX = self.x + self.width / 2 + camOff[1] + stageCam[1]
-	self.cameraFocusY = self.y + self.height / 2 + camOff[2] + stageCam[2]
+	self.cameraFocusX = self.x + (self.width or 0) / 2 + camOff[1] + stageCam[1]
+	self.cameraFocusY = self.y + (self.height or 0) / 2 + camOff[2] + stageCam[2]
 	self.stageCameraOffsets = stageCam
 	self.zIndex = stageData.zIndex or 0
 	local scroll = stageData.scroll or { 1, 1 }
@@ -364,6 +371,14 @@ local NO_ANIM_KINDS = { noanim = true }
 -- What the character does when one of its notes is hit (BaseCharacter.onNoteHit with the script's override)
 function Character:noteHit(direction: number, kind: string?, isHold: boolean?)
 	if kind and NO_ANIM_KINDS[kind] then
+		return
+	end
+	-- Sonic.exe Rerun's AltAnimationNote.hxc and altAnim.hxc: sing with "-alt" when there is one
+	if
+		(kind == "Alt Animation" or kind == "altAnim")
+		and self:hasAnimation("sing" .. DIRECTIONS[direction + 1] .. "-alt")
+	then
+		self:playSingAnimation(direction, false, "alt")
 		return
 	end
 	local special = kind and NOTE_KIND_ANIMS[self.charId] and NOTE_KIND_ANIMS[self.charId][kind]
