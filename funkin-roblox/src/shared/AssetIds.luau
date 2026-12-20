@@ -4042,6 +4042,7 @@ return {
 		["songs_fiddle_riddle_Voices"] = "rbxassetid://0",
 		["songs_hide-and-seek-v5_Inst"] = "rbxassetid://0",
 		["songs_last-chance_Inst"] = "rbxassetid://0",
+		["songs_last-chance_Inst_part2"] = "rbxassetid://0",
 		["songs_powerjack_Inst"] = "rbxassetid://0",
 		["songs_powerjack_Voices-fleatway"] = "rbxassetid://0",
 		["songs_powerjack_Voices-sonicPJ"] = "rbxassetid://0",

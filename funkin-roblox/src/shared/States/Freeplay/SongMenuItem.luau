@@ -365,19 +365,27 @@ function SongMenuItem:setPixelIcon(char: string)
 	self.iconChar = char
 	self.iconValid = true
 	local old = self.pixelIcon
-	local icon = Sprite.atlas(self.gui, "freeplay/icons/" .. lastValid .. "pixel", "", Vector2.new(32, 32))
+	-- an icon with an .xml is animated (idle, confirm); one without is a single picture
+	-- (PixelatedIcon.setCharacter: isAnimated), like most of Sonic.exe Rerun's
+	local path = "freeplay/icons/" .. lastValid .. "pixel"
+	local animated = Assets.hasData("Atlases", path) or not Assets.hasData("Images", path)
+	local icon = if animated
+		then Sprite.atlas(self.gui, path, "", Vector2.new(32, 32))
+		else Sprite.image(self.gui, path, Color3.new(0, 0, 0), Vector2.new(32, 32))
 	icon.pixelated = true
 	icon.scaleX, icon.scaleY = 2, 2
 	icon.originX = if char == "parents-christmas" then 140 elseif char == "sserafim-kazuha" then 195 else 100
-	icon:addByPrefix("idle", "idle0", 10, true)
-	icon:addByPrefix("confirm", "confirm0", 10, false)
-	icon:addByPrefix("confirm-hold", "confirm-hold0", 10, true)
-	icon.onFinish = function(name: string)
-		if name == "confirm" then
-			icon:play("confirm-hold")
+	if animated then
+		icon:addByPrefix("idle", "idle0", 10, true)
+		icon:addByPrefix("confirm", "confirm0", 10, false)
+		icon:addByPrefix("confirm-hold", "confirm-hold0", 10, true)
+		icon.onFinish = function(name: string)
+			if name == "confirm" then
+				icon:play("confirm-hold")
+			end
 		end
+		icon:play("idle")
 	end
-	icon:play("idle")
 	icon.rx, icon.ry = old.rx, old.ry
 	icon.zIndex = old.zIndex
 	icon.alpha = old.alpha

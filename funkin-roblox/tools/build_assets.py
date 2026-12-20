@@ -2550,6 +2550,10 @@ def main():
             print("!! --import-charts needs a folder after it")
             ok = False
 
+    # sounds too long for Roblox (7 minutes) are cut into parts the game plays back to back
+    from split_long_sounds import split_long_sounds
+    ok &= step(split_long_sounds, PROJECT, ids_needed, clean, write_module)
+
     clean_upload_names(ids_needed)
     apply_overrides()
     apply_angle_masks()

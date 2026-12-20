@@ -51,7 +51,7 @@ play in games owned by whoever uploaded it.
    `images` and `audio` folders (the `roblox-upload` folder from the GitHub zip).
 2. Double-click `upload_to_roblox.bat`.
 3. Paste your API key (right-click pastes in the black window) and press Enter.
-4. Wait. Each line shows one batch of 50. The whole set is about 4273 files (3960 pictures and 313 sounds); files that are already uploaded are skipped.
+4. Wait. Each line shows one batch of 50. The whole set is about 4274 files (3960 pictures and 314 sounds); files that are already uploaded are skipped.
 
 When it ends you get a short summary, and a new `AssetIds.luau` sits next to the
 `images` folder (if you run it inside the full `funkin-roblox` folder instead, it updates

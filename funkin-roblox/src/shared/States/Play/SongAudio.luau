@@ -9,6 +9,9 @@ local SoundService = game:GetService("SoundService")
 
 local Funkin = script.Parent.Parent.Parent
 local Assets = require(Funkin.Engine.Assets)
+local Names = require(Funkin.Engine.Names)
+-- songs longer than Roblox takes (7 minutes), cut into parts by tools/split_long_sounds.py
+local SoundParts = require(Funkin.Data.SoundParts) :: { [string]: { { key: string, start: number, switch: number } } }
 
 -- Keeping the vocals with the instrumental. Funkin seeks the vocals whenever they drift 40 ms
 -- (PlayState.RESYNC_THRESHOLD), but Roblox reports a sound's TimePosition only roughly, and
@@ -75,6 +78,26 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	self.isMix = isMix
 
 	self.inst, self.hasInst = makeSound(folder, if Assets.hasSoundKey(instKey) then instKey else nil)
+	-- a song too long for one Roblox sound plays its parts back to back; each part starts a little
+	-- before the one before it ends, and the switch happens inside that shared bit
+	self.parts = {} :: { { sound: Sound?, start: number, switch: number } }
+	self.part = 1
+	self.partOffset = 0
+	self.partSilent = false
+	local partList = self.hasInst and SoundParts[Names.clean(instKey)]
+	if partList then
+		for i, p in partList do
+			if i == 1 then
+				table.insert(self.parts, { sound = self.inst, start = 0, switch = 0 })
+			else
+				local s, ok = makeSound(folder, p.key)
+				if not ok then
+					s:Destroy()
+				end
+				table.insert(self.parts, { sound = if ok then s else nil, start = p.start, switch = p.switch })
+			end
+		end
+	end
 
 	local playerChar = (chars.playerVocals and chars.playerVocals[1]) or chars.player
 	local opponentChar = (chars.opponentVocals and chars.opponentVocals[1]) or chars.opponent
@@ -108,18 +131,73 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	self.finished = false
 	self.onComplete = nil :: (() -> ())?
 	if self.hasInst then
-		self.inst.Ended:Connect(function()
-			if self.playing then
-				self.playing = false
-				self.finished = true
+		local function ended(sound: Sound)
+			sound.Ended:Connect(function()
+				-- only the last part ending ends the song; an earlier one ends after the switch
+				if self.playing and sound == self.inst and self.part >= math.max(#self.parts, 1) then
+					self.playing = false
+					self.finished = true
+				end
+			end)
+		end
+		ended(self.inst)
+		for i = 2, #self.parts do
+			local sound = self.parts[i].sound
+			if sound then
+				ended(sound)
 			end
-		end)
+		end
 	end
 	return self
 end
 
+-- the part of a parted song that holds this time (seconds)
+function SongAudio:_partAt(t: number): number
+	local index = 1
+	for i = 2, #self.parts do
+		if t >= self.parts[i].switch then
+			index = i
+		end
+	end
+	return index
+end
+
+-- moves to another part of a parted song. A part with no asset ID yet keeps time as a silent clock.
+function SongAudio:_usePart(index: number, t: number, play: boolean)
+	local old = self.inst
+	local p = self.parts[index]
+	self.part = index
+	self.partOffset = p.start
+	if p.sound then
+		self.inst = p.sound
+		self.partSilent = false
+		if play then
+			p.sound:Play()
+		end
+		p.sound.TimePosition = math.max(0, t - p.start)
+	else
+		self.partSilent = true
+		self.silentTime = t * 1000
+	end
+	for i, q in self.parts do
+		if i ~= index and q.sound and q.sound.IsPlaying then
+			q.sound:Stop()
+		end
+	end
+	if old ~= self.inst and old.IsPlaying then
+		old:Stop()
+	end
+end
+
 -- length in ms (the instrumental's, once Roblox knows it)
 function SongAudio:length(): number
+	local last = self.parts[#self.parts]
+	if last then
+		if last.sound and last.sound.TimeLength > 0 then
+			return (last.start + last.sound.TimeLength) * 1000
+		end
+		return self.fallbackLength
+	end
 	if self.hasInst and self.inst.TimeLength > 0 then
 		return self.inst.TimeLength * 1000
 	end
@@ -128,8 +206,8 @@ end
 
 -- position in ms
 function SongAudio:getTime(): number
-	if self.hasInst then
-		return self.inst.TimePosition * 1000
+	if self.hasInst and not self.partSilent then
+		return (self.inst.TimePosition + self.partOffset) * 1000
 	end
 	return self.silentTime
 end
@@ -138,7 +216,9 @@ function SongAudio:setTime(ms: number)
 	self.silentTime = ms
 	self.drift = {}
 	local t = math.max(0, ms) / 1000
-	if self.hasInst then
+	if #self.parts > 0 then
+		self:_usePart(self:_partAt(t), t, self.playing and self.started)
+	elseif self.hasInst then
 		self.inst.TimePosition = t
 	end
 	for _, v in self.voices do
@@ -152,10 +232,10 @@ function SongAudio:play(fromMs: number?)
 	if fromMs then
 		self:setTime(fromMs)
 	end
-	if self.hasInst then
+	if self.hasInst and not self.partSilent then
 		self.inst:Play()
 		if fromMs then
-			self.inst.TimePosition = math.max(0, fromMs) / 1000
+			self.inst.TimePosition = math.max(0, math.max(0, fromMs) / 1000 - self.partOffset)
 		end
 	end
 	for _, v in self.voices do
@@ -166,7 +246,7 @@ end
 
 function SongAudio:pause()
 	self.playing = false
-	if self.hasInst then
+	if self.hasInst and not self.partSilent then
 		self.inst:Pause()
 	end
 	for _, v in self.voices do
@@ -180,7 +260,7 @@ function SongAudio:resume()
 	end
 	self.drift = {}
 	self.playing = true
-	if self.hasInst then
+	if self.hasInst and not self.partSilent then
 		self.inst:Resume()
 	end
 	for _, v in self.voices do
@@ -205,16 +285,30 @@ function SongAudio:update(dt: number)
 	if not self.playing then
 		return
 	end
-	if not self.hasInst then
+	if not self.hasInst or self.partSilent then
 		self.silentTime += dt * 1000
+		if self.partSilent and self.part < #self.parts then
+			local nextIndex = self:_partAt(self.silentTime / 1000)
+			if nextIndex > self.part then
+				self:_usePart(nextIndex, self.silentTime / 1000, true)
+			end
+		end
 		if self.silentTime >= self.fallbackLength then
 			self.playing = false
 			self.finished = true
 		end
 		return
 	end
+	-- a parted song: switch to the next part inside the bit both parts hold
+	local nextPart = self.parts[self.part + 1]
+	if nextPart and self.inst.TimePosition + self.partOffset >= nextPart.switch then
+		self:_usePart(self.part + 1, self.inst.TimePosition + self.partOffset, true)
+		if self.partSilent then
+			return
+		end
+	end
 	-- PlayState.resyncVocals, made gentle (see the top of this file)
-	local t = self.inst.TimePosition
+	local t = self.inst.TimePosition + self.partOffset
 	local now = os.clock()
 	self.drift = self.drift or {}
 	self.lastSeek = self.lastSeek or {}
