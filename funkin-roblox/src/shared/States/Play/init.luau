@@ -314,10 +314,10 @@ function Play:startCountdownFresh()
 	self.startingSong = true
 	self.countdownStep = -1
 
-	-- camera: start on girl (or the middle), snapped
-	local girl = self.stage:getCharacter("girl") or self.stage:getCharacter("dad")
-	if girl then
-		local x, y = girl:focusPoint()
+	-- camera: PlayState.initCharacters starts it on the opponent ("Camera starts at dad"), snapped
+	local first = self.stage:getCharacter("dad") or self.stage:getCharacter("girl")
+	if first and first.focusPoint then
+		local x, y = first:focusPoint()
 		self.camGame:follow(x, y, CAMERA_FOLLOW_RATE)
 	else
 		self.camGame:follow(GAME_W / 2, GAME_H / 2, CAMERA_FOLLOW_RATE)
