@@ -61,6 +61,7 @@ return {
 			path = "ui/countdown/funkin/",
 			scale = 1.0,
 		},
+		popupsHidden = true,
 	},
 	Twist = {
 		id = "Twist",
@@ -128,6 +129,7 @@ return {
 			path = "ui/countdown/funkin/",
 			scale = 1.0,
 		},
+		popupsHidden = true,
 	},
 	dissonance = {
 		id = "dissonance",
@@ -327,79 +329,6 @@ return {
 			scale = 0.45,
 		},
 	},
-	dpz_kapiPyoro = {
-		id = "dpz_kapiPyoro",
-		fallback = "funkin",
-		note = {
-			atlas = "dpz/kapi/notestyle/pyoro/pyoro-arrows",
-			scale = 6.0,
-			pixel = true,
-			animated = true,
-			prefixes = { "noteLeft", "noteDown", "noteUp", "noteRight" },
-		},
-		strum = {
-			atlas = "dpz/kapi/notestyle/pyoro/pyoro-arrows",
-			scale = 6.0,
-			offsets = { 28, 32 },
-			static = { "staticLeft0", "staticDown0", "staticUp0", "staticRight0" },
-			press = { "pressedLeft0", "pressedDown0", "pressedUp0", "pressedRight0" },
-			confirm = { "confirmLeft0", "confirmDown0", "confirmUp0", "confirmRight0" },
-		},
-		hold = {
-			grid = "dpz/kapi/notestyle/pyoro/pyoroArrowEnds",
-			scale = 6.0,
-			frameW = 9,
-			frameH = 6,
-			endOffset = 1,
-			bottomClip = 1,
-			offsets = { 2, 1 },
-		},
-		splash = {
-			atlas = "dpz/kapi/notestyle/pyoro/pyoroNoteSplash",
-			scale = 4.0,
-			alpha = 1.0,
-			offsets = { 27.5, 18.5 },
-			fps = 33,
-			fpsVariance = 2,
-			enabled = true,
-			prefixes = {
-				{ "purple1", "purple2", "purple3" },
-				{ "blue1", "blue2", "blue3" },
-				{ "green1", "green2", "green3" },
-				{ "orange1", "orange2", "orange3" },
-			},
-		},
-		cover = {
-			atlases = {
-				"dpz/kapi/notestyle/pyoro/pyoroNoteHoldCover",
-				"dpz/kapi/notestyle/pyoro/pyoroNoteHoldCover",
-				"dpz/kapi/notestyle/pyoro/pyoroNoteHoldCover",
-				"dpz/kapi/notestyle/pyoro/pyoroNoteHoldCover",
-			},
-			scale = 6.0,
-			offsets = { 29, -4 },
-			start = { "loop0000", "loop0000", "loop0000", "loop0000" },
-			hold = { "loop", "loop", "loop", "loop" },
-			finish = { "explode", "explode", "explode", "explode" },
-		},
-		countdown = {
-			sounds = {
-				"notestyle_gameplay_countdown_kapi_introTick",
-				"notestyle_gameplay_countdown_kapi_introTick",
-				"notestyle_gameplay_countdown_kapi_introTick",
-				"notestyle_gameplay_countdown_kapi_introGO",
-			},
-			hidden = true,
-		},
-		judgement = {
-			path = "dpz/kapi/notestyle/pyoro/popup/",
-			scale = 4.2,
-		},
-		combo = {
-			path = "dpz/kapi/notestyle/pyoro/popup/num",
-			scale = 4.2,
-		},
-	},
 	exe = {
 		id = "exe",
 		fallback = "funkin",
@@ -461,6 +390,7 @@ return {
 			path = "ui/countdown/funkin/",
 			scale = 1.0,
 		},
+		popupsHidden = true,
 	},
 	lastchance = {
 		id = "lastchance",
@@ -528,6 +458,7 @@ return {
 			path = "ui/countdown/pixel/",
 			scale = 6.0,
 		},
+		popupsHidden = true,
 		judgement = {
 			path = "ui/popup/pixel/",
 			scale = 0,
@@ -598,6 +529,7 @@ return {
 			path = "ui/countdown/funkin/",
 			scale = 1.0,
 		},
+		popupsHidden = true,
 	},
 	seek = {
 		id = "seek",
@@ -660,6 +592,7 @@ return {
 			path = "ui/countdown/funkin/",
 			scale = 1.0,
 		},
+		popupsHidden = true,
 	},
 	sonicblue = {
 		id = "sonicblue",
@@ -722,6 +655,7 @@ return {
 			path = "ui/countdown/funkin/",
 			scale = 1.0,
 		},
+		popupsHidden = true,
 		judgement = {
 			path = "ui/popup/funkin/",
 			scale = 0.001,
@@ -792,5 +726,6 @@ return {
 			path = "ui/countdown/funkin/",
 			scale = 1.0,
 		},
+		popupsHidden = true,
 	},
 }

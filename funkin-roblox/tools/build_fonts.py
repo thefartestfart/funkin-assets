@@ -33,6 +33,10 @@ TTF_FONTS = [
     # Courier New's free, same-width stand-in, kept in tools/fonts
     ("credits", "LiberationMono-Regular.ttf", 48),
     ("credits_b", "LiberationMono-Bold.ttf", 48),
+    # VS Sonic.exe Rerun: LyricsEvent.hxc and ZalgoHUDScript.hxc (NiseSegaSonic), Drop and Roll's lyrics (Sectar)
+    ("nisesega", "NiseSegaSonic.TTF", 48),
+    ("sectar", "Sectar.ttf", 48),
+    ("rocodecoco", "Rocodecoco-Plain.otf", 48),  # Third Party's floating words
 ]
 # fonts whose letters are all cut the full line height (see build_ttf): the freeplay song names
 FULL_LINE_FONTS = {"5by7", "5by7_b"}
@@ -48,7 +52,8 @@ MAX_PAGE = 1024
 
 def find_font(build, filename):
     if build:
-        for base in (os.path.join("assets", "fonts"), "fonts", os.path.join("assets", "preload", "fonts")):
+        for base in (os.path.join("assets", "fonts"), "fonts", os.path.join("assets", "preload", "fonts"),
+                     os.path.join("mods", "rerun", "fonts")):
             p = os.path.join(build, base, filename)
             if os.path.isfile(p):
                 return p

@@ -54,6 +54,7 @@ function Audio.playOnce(key: string, volume: number?)
 		sound:Destroy()
 	end)
 	sound:Play()
+	return sound
 end
 
 -- A looping sound that isn't the music (FunkinSound.load(path, volume, looped)),

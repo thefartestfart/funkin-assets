@@ -20,13 +20,22 @@
 --                                    flashes, HUD fades, lyrics, the "camera follow ++" event, stage prop
 --                                    fades, character swaps, character fades and tints, the picture on the
 --                                    HUD, the black bars, the transition picture, Set Cam Zoom
---   notekinds/PlayAnimationNote.hxc  "play-anim" notes play the note's own animation
+--   notekinds/PlayAnimationNote.hxc  "play-anim" notes play the note's own animation (and the next sing
+--                                    cuts it short, like BaseCharacter's ignoreExclusionPref)
+--   modules/ZalgoHUDScript.hxc       Last Chance and Top Loader's Zalgo bar and score line
+--   modules/PVE_VideoModule.hxc      the videos, as runs of pictures (Engine/Cutscene.luau), and Stranger
+--                                    Danger's opening scene
+--   stages/piracy.hxc                Third Party: Boyfriend's cage in Sonic's hand, the intro words, the
+--                                    stage swaps, the error screen, the floating words and the particles
+--   characters/markiplier.hxc        Markiplier on Fiddle Riddle's HUD sings his notes
+--   events/SunkyMechanic.hxc         the tutorial card and the scrambling hand
+--   events/ScrollSwitchEvent.hxc     the strumlines flip between upscroll and downscroll
+--   events/ChangeColorCharacter.hxc  "White" draws a white copy of the character
 --
--- Left out: the videos and the Stranger Danger cutscene, the colour shaders (black and white, chromatic
--- aberration, pixelation, the VHS look, the vignette), the Powerjack comic pages and its 5% blue easter
--- egg, Enterprise's after-images, Markiplier on Fiddle Riddle's HUD (Sunky sings those notes), the Sunky
--- tutorial mechanic, the Zalgo HUD, Scroll Switch and Camera Twist, the camera turning upside down on Smoke and
--- Mirrors, Third Party's stage sequence, Scrimbo's pick-the-right-one game, the NES glitch, and the after-image ghosts on Hide and Seek's double notes.
+-- Left out (Roblox has no shaders): black and white, chromatic aberration, pixelation, the VHS and CRT
+-- looks (the piracy background is purple static instead), Camera Twist, the camera turning upside down on
+-- Smoke and Mirrors, Powerjack's 5% blue easter egg, Enterprise's after-images, Scrimbo's pick-the-right-one
+-- game, the NES glitch, and the after-image ghosts on Hide and Seek's double notes.
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -35,8 +44,13 @@ local Clock = require(Funkin.Engine.Clock)
 local Conductor = require(Funkin.Engine.Conductor)
 local Names = require(Funkin.Engine.Names)
 local Preferences = require(Funkin.Engine.Preferences)
+local BitmapText = require(Funkin.Engine.BitmapText)
+local Cutscene = require(Funkin.Engine.Cutscene)
+local Controls = require(Funkin.Engine.Controls)
+local Audio = require(Funkin.Engine.Audio)
 local ScreenFx = require(Funkin.Engine.ScreenFx)
 local Hud = require(script.Parent.Hud)
+local Character = require(script.Parent.Character)
 
 local GAME_W, GAME_H = 1280, 720
 local WHITE = Color3.new(1, 1, 1)
@@ -91,11 +105,14 @@ local SPECIAL_HUD = {
 	twisted = true,
 	["third-party"] = true,
 }
--- the colour shaders on the score digits (a tint here)
-local NUMBER_TINT = {
-	powerjack = Color3.new(1, 0.878, 0.4),
-	enterprise = Color3.new(0.063, 0.165, 0.42),
-	["third-party"] = Color3.new(0.72, 0.1, 1),
+-- EXEhud.applyNumberColors: a colour shader on the score digits (colour = tint * the picture's red).
+-- Each tint is its own picture, made by tools/build_assets.py (build_rerun_number_tints).
+local NUMBER_SHEET = {
+	powerjack = "Yellow",
+	enterprise = "Blue",
+	["third-party"] = "Purple",
+	fiddle_riddle = "White",
+	["fiddle-riddle"] = "White",
 }
 local MULT_Y = { 30, 30, 30, 20, 20, 30, 30, 30, 30 }
 local MULT_SX = { 0.8, 0.7, 0.7, 0.75, 0.7, 0.7, 0.7, 0.7, 0.7 }
@@ -243,16 +260,15 @@ local function placeClip(c: any, camera: any, x: number, y: number, w: number, h
 	c.inner.Size = UDim2.fromScale(GAME_W / cw, GAME_H / ch)
 end
 
-local function newText(layer: Instance, z: number): TextLabel
-	local t = Instance.new("TextLabel")
+-- FlxText drawn with one of the mod's fonts (tools/build_fonts.py makes them), centered across the screen
+local function newText(layer: Instance, z: number, font: string?): any
+	local t = BitmapText.label(font or "nisesega")
 	t.Name = "Lyrics"
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.Arcade
 	t.TextColor3 = WHITE
-	t.TextStrokeColor3 = BLACK
-	t.TextStrokeTransparency = 0
-	t.TextScaled = false
-	t.TextWrapped = true
+	t.OutlineColor = BLACK
+	t.Outline = 2
+	t.TextXAlignment = Enum.TextXAlignment.Center
+	t.TextYAlignment = Enum.TextYAlignment.Top
 	t.ZIndex = z
 	t.Visible = false
 	t.Parent = layer
@@ -303,9 +319,10 @@ function Rerun.new(play: any): any
 	self.gameAlpha = 1
 
 	-- LyricsEvent.hxc (40px, at y 610) and the extra-events lyrics
-	self.lyrics = newText(play.hudLayer, 1500)
+	self.lyrics = newText(play.hudLayer, 1500, "nisesega")
 	self.lyrics.TextSize = 40
-	self.addLyrics = newText(play.hudLayer, 1500)
+	self.addLyricsFonts = {}
+	self.addLyrics = self:lyricFont("vcr")
 
 	-- CinematicBarsEvent.hxc
 	self.bars = {}
@@ -330,6 +347,8 @@ function Rerun.new(play: any): any
 		self:setupTwistedHud()
 	elseif SPECIAL_HUD[self.song] then
 		self:setupSpecialHud()
+	elseif self.song == "last-chance" or self.song == "top-loader" then
+		self:setupZalgoHud()
 	end
 	if self.song == "twisted" then
 		self:setupTwistedSong()
@@ -355,11 +374,14 @@ function Rerun:setupRerunUI()
 		ui.x, ui.y = 0, 0
 		table.insert(self.sprites, ui)
 	end
-	local path = "shared/rerunUI/Numbers"
+	local path = "shared/rerunUI/Numbers" .. (NUMBER_SHEET[self.song] or "")
 	if not ready(path) then
-		return
+		path = "shared/rerunUI/Numbers"
+		if not ready(path) then
+			return
+		end
 	end
-	local tint = NUMBER_TINT[self.song] or WHITE
+	local tint = WHITE
 	self.mults = {}
 	for i = 1, 9 do
 		local m = hudAtlas(L, path, 2000, "x") :: any
@@ -464,6 +486,179 @@ function Rerun:updateRerunUI()
 end
 
 -- setupNoHUD: the stock health bar, icons and score go away
+-- ScrollSwitchEvent.hxc: both strumlines flip between upscroll and downscroll, sliding there in 0.4 s
+-- while each arrow spins once
+local STRUM_Y_OFFSET = 24
+function Rerun:scrollSwitch()
+	local play = self.play
+	self.scrollSwitched = true
+	for _, line in { play.playerStrumline, play.opponentStrumline } do
+		if line then
+			line.downscroll = not line.downscroll
+			local target = if line.downscroll then GAME_H - 110 - STRUM_Y_OFFSET else STRUM_Y_OFFSET
+			local from = line.y
+			self:track(self.clock:tween(0.4, 0, 1, Clock.Ease.cubeOut, function(t)
+				line:setPosition(line.x, from + (target - from) * t)
+			end))
+			for _, s in line.strums or {} do
+				s.angle = 0
+				self:track(self.clock:tweenProps(s, { angle = 360 }, 0.4, Clock.Ease.cubeOut, function()
+					s.angle = 0
+				end))
+			end
+		end
+	end
+end
+
+-- one lyric label for each font the extra-events lyrics ask for
+function Rerun:lyricFont(font: string): any
+	local name = if font == "sectar" then "sectar" else "vcr"
+	local t = self.addLyricsFonts[name]
+	if not t then
+		t = newText(self.play.hudLayer, 1500, name)
+		self.addLyricsFonts[name] = t
+	end
+	return t
+end
+
+------------------------------------------------------------------------ ZalgoHUDScript.hxc
+
+-- Last Chance and Top Loader: the stock bar, icons and score give way to the Zalgo bar, a yellow
+-- bar under a blue one cut to the health, and one line of score
+local ZALGO_RANKS = {
+	PERFECT_GOLD = "Perfect! [GOLD]",
+	PERFECT = "Perfect!",
+	EXCELLENT = "Excellent",
+	GREAT = "Great",
+	GOOD = "Good",
+	MEH = "Meh...",
+}
+
+function Rerun:setupZalgoHud()
+	self:hideStockHud()
+	local L = self.layer
+	local h = self.hud
+	h.kind = "zalgo"
+	local barY = (if Preferences.downscroll then GAME_H * 0.1 else GAME_H * 0.9) + 4
+	local frame = hudAtlas(L, "shared/stuff/hud/zalgoBarAnimated", 10, "zalgo bar")
+	local fy = barY - 100
+	local fx = 0
+	if frame then
+		frame:addByPrefix("static", "static", 12, true)
+		frame:addByPrefix("woosh", "woosh", 18, false)
+		frame:addByPrefix("idle", "idle", 12, true)
+		frame:addByPrefix("omg", "omg", 18, false)
+		frame:play("static", true)
+		frame.pixelated = true
+		frame.flipX = true
+		frame.scaleX, frame.scaleY = 5.7, 5.7
+		frame:updateHitbox()
+		frame.y = fy
+		frame.x = (GAME_W - frame.width) / 2
+		fx = frame.x
+		h.zFrame = frame
+	end
+	local barW, barH = 660, 18
+	local bx = if frame then fx + (frame.width - barW) / 2 else (GAME_W - barW) / 2
+	local by = fy + 125
+	local one = Sprite.solid(L, Color3.fromRGB(0xEE, 0xF6, 0x00), barW, barH, "ZalgoYellow")
+	local two = Sprite.solid(L, Color3.fromRGB(0x08, 0x0C, 0xF0), barW, barH, "ZalgoBlue")
+	for i, b in { one, two } do
+		b.scrollX, b.scrollY = 0, 0
+		b.zIndex = 7 + i
+		b.x, b.y = bx, by
+	end
+	h.zOne, h.zTwo, h.zBarX, h.zBarW = one, two, bx, barW
+	local score = newText(L, 11, "nisesega")
+	score.TextSize = 24
+	score.Outline = 1
+	score.Visible = true
+	h.zScore, h.zScoreY = score, fy + 160
+	h.alpha = 1
+	h.zParts = { frame, one, two }
+end
+
+function Rerun:zalgoText(): string
+	local play = self.play
+	local t = play.tallies or {}
+	local total = (t.totalNotesHit or 0) + (t.missed or 0)
+	local acc = 0
+	local rank = "?"
+	if total > 0 then
+		acc = math.max(math.floor(((t.sick or 0) + (t.good or 0) - (t.missed or 0)) / total * 10000 + 0.5) / 100, 0)
+		local c = math.clamp(((t.sick or 0) + (t.good or 0) - (t.missed or 0)) / total, 0, 1)
+		local key = if (t.sick or 0) == total
+			then "PERFECT_GOLD"
+			elseif c == 1 then "PERFECT"
+			elseif c >= 0.9 then "EXCELLENT"
+			elseif c >= 0.8 then "GREAT"
+			elseif c >= 0.6 then "GOOD"
+			else "MEH"
+		rank = ZALGO_RANKS[key] or "?"
+	end
+	return string.format(
+		"SCORE: %d | MISSES: %d | RATING: %s (%d%%) - GFC",
+		math.floor(play.songScore or 0),
+		t.missed or 0,
+		rank,
+		math.floor(acc)
+	)
+end
+
+-- ZalgoHUDEvent: the bar's animation, and hide or show (faded over a second or at once)
+function Rerun:zalgoEvent(v: any)
+	local h = self.hud
+	if h.kind ~= "zalgo" then
+		return
+	end
+	local anim = tostring(v.animation or "static")
+	local frame = h.zFrame
+	if frame then
+		frame:play(
+			if anim == "woosh"
+				then "woosh"
+				elseif anim == "idle" then "idle"
+				elseif anim == "back" then "omg"
+				else "static",
+			true
+		)
+	end
+	local how = tostring(v.hideshow or "none")
+	if how == "hide" or how == "show" then
+		local to = if how == "show" then 1 else 0
+		if v.fade == true then
+			self:track(self.clock:tweenProps(h, { alpha = to }, 1))
+		else
+			h.alpha = to
+		end
+	end
+end
+
+function Rerun:renderZalgoHud(camera: any, a: number)
+	local h = self.hud
+	local alpha = (h.alpha or 1) * a
+	local p = math.clamp(self.play.health / 2, 0, 1)
+	local two = h.zTwo
+	two.scaleX = p
+	two.x = h.zBarX - (1 - p) * h.zBarW / 2
+	for _, s in h.zParts do
+		if s then
+			local old = s.alpha
+			s.alpha = old * alpha
+			s.visible = alpha > 0 and (s ~= two or p > 0)
+			s:render(camera)
+			s.alpha = old
+		end
+	end
+	local score = h.zScore
+	score.Text = self:zalgoText()
+	score.TextTransparency = 1 - alpha
+	score.Visible = alpha > 0
+	local z = if camera and camera.zoom then camera.zoom else 1
+	score.Size = UDim2.fromScale(1, 30 / GAME_H)
+	score.Position = UDim2.fromScale(0, (GAME_H / 2 + (h.zScoreY - GAME_H / 2) * z) / GAME_H)
+end
+
 function Rerun:hideStockHud()
 	self.hideStock = true
 end
@@ -797,6 +992,107 @@ function Rerun:setupFiddle()
 	self.sunkyIcon = icon
 	table.insert(self.sprites, icon)
 	self.strumFade = 1
+	-- characters/markiplier.hxc: Markiplier on the HUD's top left from 100.2 s, singing the
+	-- "Markiplier Sing" notes in place of Sunky
+	local ok, mark = pcall(Character.new, L, "markiplier", "markiplier")
+	if ok and mark then
+		mark.scrollX, mark.scrollY = 0, 0
+		mark.x, mark.y = 0, 0
+		mark.zIndex = 9999
+		mark.visible = false
+		mark.holdTimer = 0
+		self.markiplier = mark
+	end
+end
+
+local MARKIPLIER_AT = 100200
+
+function Rerun:updateMarkiplier(dt: number)
+	local mark = self.markiplier
+	if not mark then
+		return
+	end
+	if not mark.visible then
+		if Conductor.instance.songPosition >= MARKIPLIER_AT then
+			mark.visible = true
+			mark:dance(true)
+		else
+			return
+		end
+	end
+	if mark.curPart then
+		mark.curPart:update(dt)
+	end
+	-- onUpdate: count the sing time down, otherwise dance (forced, every frame)
+	if mark.holdTimer > 0 then
+		mark.holdTimer -= dt
+	else
+		mark:dance(true)
+	end
+end
+
+-- MarkiplierHUDScript.processNotes: once he shows, his notes are his alone (the opponent doesn't sing them)
+function Rerun:takesOpponentNote(n: any): boolean
+	local mark = self.markiplier
+	if not (mark and mark.visible and n.noteData and n.noteData.kind == "Markiplier Sing") then
+		return false
+	end
+	mark:playSingAnimation(n.direction, false)
+	mark.holdTimer = 0.15
+	return true
+end
+
+-- SunkyMechanic.hxc: the tutorial card slides in from the right and back out; the scrambling hand
+-- shows for 3 seconds (the note shuffle needs a module the mod doesn't have, so the notes stay put)
+function Rerun:sunkyMechanic(v: any)
+	local L = self.play.overlayLayer
+	if v.showtutorial == true then
+		local t = self.sunkyTutorial
+		if not t then
+			t = hudAtlas(L, "shared/tutorial", 60, "tutorial")
+			if t then
+				t:addByPrefix("enter", "enter", 24, false)
+				self.sunkyTutorial = t
+				table.insert(self.overSprites, t)
+			end
+		end
+		if t then
+			t:play("enter", true)
+			t:updateHitbox()
+			t.y = (GAME_H - t.height) / 2
+			t.x = GAME_W
+			t.alpha = 1
+			t.visible = true
+			self:track(self.clock:tweenProps(t, { x = GAME_W * 0.6 }, 0.5, Clock.Ease.cubeInOut))
+			self:track(self.clock:tween(3, 0, 1, nil, function() end, function()
+				self:track(self.clock:tweenProps(t, { alpha = 0, x = GAME_W }, 0.5, Clock.Ease.quadOut))
+			end))
+		end
+	end
+	if v.sunkyhand == true then
+		local h = self.sunkyHand
+		if not h then
+			h = hudAtlas(L, "shared/scramblesunky", 61, "hand")
+			if h then
+				h:addByPrefix("enter", "scramble0", 24, false)
+				self.sunkyHand = h
+				table.insert(self.overSprites, h)
+			end
+		end
+		if h then
+			h:play("enter", true)
+			h:updateHitbox()
+			h.y = (GAME_H - h.height) / 2
+			h.x = GAME_W * 0.54
+			h.scaleX, h.scaleY = 1.5, 1.5
+			h.flipY = Preferences.downscroll
+			h.alpha = 1
+			h.visible = true
+			self:track(self.clock:tween(3, 0, 1, nil, function() end, function()
+				h.alpha = 0
+			end))
+		end
+	end
 end
 
 function Rerun:updateFiddle()
@@ -899,6 +1195,30 @@ function Rerun:setupPowerjack()
 		self.pjSmoke = smoke
 		table.insert(self.gameSprites, smoke)
 	end
+	-- camComic: the comic transition and the four comic pages, on their own camera under the HUD
+	local comicCam = { scrollX = 0, scrollY = 0, zoom = 1, alpha = 1 }
+	local comic = {}
+	local tr = hudImage(L, "shared/stages/powerjack/comic/transition", 1, "comic")
+	if tr then
+		tr.scrollX, tr.scrollY = 1, 1
+		tr.scaleX, tr.scaleY = 0.5, 0.5
+		tr.x = (GAME_W - tr.frameWidth) / 2
+		tr.y = (GAME_H - tr.frameHeight) / 2 + 700
+		tr.pixelated = false
+		comic.transition = tr
+	end
+	-- added in this order: comic1, comic3, comic2, comic (the last on top)
+	for i, name in { "comic1", "comic3", "comic2", "comic" } do
+		local c = hudImage(L, "shared/stages/powerjack/comic/" .. name, 1 + i, "comic")
+		if c then
+			c.scrollX, c.scrollY = 1, 1
+			c.visible = false
+			comic[name] = c
+		end
+	end
+	comic.start = tr and tr.y or 0
+	self.pjComic = comic
+	self.pjComicCam = comicCam
 	local aura = ready("shared/stages/powerjack/Concordiaaura")
 		and Sprite.atlas(play.gameLayer, "shared/stages/powerjack/Concordiaaura", "aura")
 	if aura then
@@ -1059,6 +1379,43 @@ function Rerun:powerjackStep(step: number)
 		self:pjHudParts(0, 1)
 		self:pjBarsBy(450, 2, cio)
 		self.pj.fight = 2
+	elseif step == 1056 then
+		local tr = self.pjComic and self.pjComic.transition
+		self.pjComicCam.alpha = 1
+		if tr then
+			self:track(self.clock:tweenProps(tr, { y = tr.y - 700 }, 2, Clock.Ease.cubeOut))
+		end
+	elseif step == 1088 then
+		local tr = self.pjComic and self.pjComic.transition
+		if tr then
+			self:track(self.clock:tweenProps(tr, { y = tr.y - 700 }, 2, Clock.Ease.cubeOut, function()
+				self.pjComicCam.alpha = 0
+			end))
+		end
+	elseif step == 1416 then
+		local c = self.pjComic
+		self.pjComicCam.alpha = 1
+		for _, name in { "comic", "comic1", "comic2", "comic3" } do
+			if c[name] then
+				c[name].visible = true
+				c[name].x, c[name].y = 0, 0
+				c[name].alpha = 1
+			end
+		end
+		if c.comic2 then
+			c.comic2.alpha = 0
+			self:track(self.clock:tweenProps(c.comic2, { alpha = 1 }, 2, Clock.Ease.cubeOut))
+		end
+		self:comicScroll(0, 100)
+	elseif step == 1448 or step == 1472 or step == 1480 or step == 1496 then
+		local to = ({ [1448] = { 1100, 100 }, [1472] = { 0, 800 }, [1480] = { 800, 800 }, [1496] = { 500, 1750 } })[step]
+		self:comicScroll(to[1], to[2])
+		if step == 1448 then
+			self:fadeHud(1, 2, qio)
+			self:pjHudParts(1, 1)
+		elseif step == 1496 then
+			self:track(self.clock:tweenProps(self.pjComicCam, { zoom = 0.6 }, 0.5, Clock.Ease.cubeOut))
+		end
 	elseif step == 1096 then
 		for _, name in { "perspective2", "bgFight" } do
 			local p = findProp(stage, name)
@@ -1098,11 +1455,15 @@ function Rerun:powerjackStep(step: number)
 				p.alpha = 0
 			end
 		end
-	elseif step == 1448 then
-		self:fadeHud(1, 2, qio)
-		self:pjHudParts(1, 1)
 	elseif step == 1512 then
 		self:pjBarsBy(-450, 0.1, qio)
+		self:track(self.clock:tweenProps(self.pjComicCam, { zoom = 5 }, 4, Clock.Ease.cubeOut))
+		local c = self.pjComic
+		for _, name in { "comic1", "comic2", "comic3" } do
+			if c[name] then
+				self:track(self.clock:tweenProps(c[name], { alpha = 0 }, 0.5, Clock.Ease.cubeOut))
+			end
+		end
 		if self.pjAura then
 			self.pjAura.visible = true
 		end
@@ -1133,6 +1494,24 @@ function Rerun:powerjackStep(step: number)
 	end
 end
 
+function Rerun:comicScroll(x: number, y: number)
+	self:track(self.clock:tweenProps(self.pjComicCam, { scrollX = x, scrollY = y }, 0.5, Clock.Ease.cubeOut))
+end
+
+function Rerun:renderComic()
+	local cam = self.pjComicCam
+	local c = self.pjComic
+	for _, name in { "transition", "comic1", "comic3", "comic2", "comic" } do
+		local s = c[name]
+		if s then
+			local old = s.alpha
+			s.alpha = old * cam.alpha
+			s:render(cam)
+			s.alpha = old
+		end
+	end
+end
+
 function Rerun:powerjackBeat(beat: number)
 	local red = Color3.fromRGB(255, 0, 0)
 	if beat == 256 or beat == 258 then
@@ -1142,6 +1521,562 @@ function Rerun:powerjackBeat(beat: number)
 	elseif beat == 479 or beat == 481 or beat == 487 or beat == 489 or beat == 495 or beat == 497 then
 		self.hudFx:flash(red, 0.4)
 	end
+end
+
+-- the white copies of characters (ChangeColorCharacter.hxc's "White")
+function Rerun:setSilhouette(slot: string, on: boolean)
+	self.silhouettes = self.silhouettes or {}
+	local old = self.silhouettes[slot]
+	if not on then
+		if old then
+			if old.sil then
+				old.sil:destroy()
+			end
+			self.silhouettes[slot] = nil
+		end
+		return
+	end
+	local base = self.stage:getCharacter(slot)
+	if not base then
+		return
+	end
+	if old and old.charId == base.charId then
+		return
+	end
+	if old and old.sil then
+		old.sil:destroy()
+	end
+	local ok, sil = pcall(Character.new, self.play.gameLayer, base.charId .. "-silhouette", slot)
+	self.silhouettes[slot] = { charId = base.charId, sil = if ok then sil else nil }
+end
+
+function Rerun:renderSilhouettes(camera: any)
+	for slot, entry in self.silhouettes or {} do
+		local base = self.stage:getCharacter(slot)
+		local sil = entry.sil
+		if base and sil and base.charId == entry.charId and base.curPart and base.curName then
+			-- the same animation and frame as the character it stands in for
+			if sil.curName ~= base.curName then
+				sil.canPlayOtherAnims = true
+				sil:playAnimation(base.curName, true)
+			end
+			local part = sil.curPart
+			if part then
+				local frame = if base.curPart.getCurFrame
+					then base.curPart:getCurFrame()
+					else (base.curPart.animIndex or 1) - 1
+				part:play(base.curName, true, nil, frame)
+				part.paused = true
+			end
+			sil.x, sil.y = base.x, base.y
+			sil.scrollX, sil.scrollY = base.scrollX, base.scrollY
+			sil.flipX = base.flipX
+			sil.alpha = base.alpha
+			sil.angle = base.angle
+			sil.visible = base.visible
+			sil.zIndex = base.zIndex
+			sil.animOffsets = base.animOffsets
+			if sil.scale ~= base.scale then
+				sil:setScale(base.scale)
+				sil.x, sil.y = base.x, base.y
+			end
+			sil:render(camera)
+			base.curPart.gui.Visible = false
+		elseif sil then
+			for _, p in sil.parts do
+				if p then
+					p.gui.Visible = false
+				end
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------------ modules/PVE_VideoModule.hxc
+
+-- PlayVideoEvent: the video plays in step with the song from the event's time. isCutscene 3 puts it over
+-- everything and hides the HUD until it ends; 2 fades the HUD out first; anything else plays it over the
+-- stage, under the HUD. Each video is a run of pictures (Engine/Cutscene.luau).
+function Rerun:playVideo(v: any, time: number)
+	local name = tostring(v.path or "")
+	local kind = tonumber(v.isCutscene) or 1
+	local play = self.play
+	local fade = tonumber(v.duration) or 0
+	local layer, z = play.gameLayer, 1999980
+	if kind == 3 then
+		layer, z = play.overlayLayer, 1500000
+	end
+	local c = Cutscene.new(layer, name, z)
+	if not c then
+		return
+	end
+	local start = time
+	if kind == 2 then
+		start += fade * 1000
+		self:fadeHud(0, math.max(fade, 0.01), Clock.Ease.quadOut)
+	end
+	local entry = { cutscene = c, start = start, kind = kind }
+	c:setVisible(kind ~= 2 or fade <= 0)
+	c:setTime(0)
+	self.videos = self.videos or {}
+	table.insert(self.videos, entry)
+	if kind == 3 then
+		self.videoHidesHud = (self.videoHidesHud or 0) + 1
+		play.hudLayer.Visible = false
+	end
+end
+
+function Rerun:updateVideos()
+	local play = self.play
+	local songPos = Conductor.instance.songPosition
+	for i = #(self.videos or {}), 1, -1 do
+		local entry = self.videos[i]
+		local t = (songPos - entry.start) / 1000
+		local c = entry.cutscene
+		if t >= 0 then
+			c:setVisible(true)
+		end
+		c:setTime(t)
+		if c.finished then
+			c:destroy()
+			table.remove(self.videos, i)
+			if entry.kind == 3 then
+				self.videoHidesHud -= 1
+				if self.videoHidesHud <= 0 then
+					play.hudLayer.Visible = true
+				end
+			elseif entry.kind == 2 then
+				self:fadeHud(1, 0.5, Clock.Ease.quadInOut)
+			end
+		end
+	end
+end
+
+function Rerun:clearVideos()
+	for _, entry in self.videos or {} do
+		entry.cutscene:destroy()
+	end
+	self.videos = {}
+	if (self.videoHidesHud or 0) > 0 then
+		self.play.hudLayer.Visible = true
+	end
+	self.videoHidesHud = 0
+end
+
+-- StrangerDanger.hxc: the opening scene plays before the countdown (the first try only); Enter skips it
+function Rerun:startIntroVideo()
+	local play = self.play
+	local c = Cutscene.new(play.overlayLayer, "SD Scene", 1500000)
+	if not c then
+		return
+	end
+	self.introVideo = { cutscene = c, t = 0 }
+	c:setTime(0)
+	local sound = Cutscene.soundOf("SD Scene")
+	if sound then
+		local ok, snd = pcall(Audio.playOnce, sound, 1)
+		if ok then
+			self.introVideo.sound = snd
+		end
+	end
+	play.hudLayer.Visible = false
+end
+
+function Rerun:holdsStart(dt: number): boolean
+	local v = self.introVideo
+	if not v then
+		return false
+	end
+	v.t += dt
+	v.cutscene:setTime(v.t)
+	if v.cutscene.finished or Controls.justPressed("ACCEPT") then
+		v.cutscene:destroy()
+		if v.sound and typeof(v.sound) == "Instance" then
+			pcall(function()
+				(v.sound :: any):Stop()
+			end)
+		end
+		self.introVideo = nil
+		self.play.hudLayer.Visible = true
+		return false
+	end
+	return true
+end
+
+------------------------------------------------------------------------ stages/piracy.hxc (Third Party)
+
+local PIRACY_TEXTS = { "piracy", "is", "a", "crime", "please", "return", "this", "cart", "ridge" }
+local PIRACY_LINES = {
+	"Unfair",
+	"Cheater",
+	"illegal",
+	"Torrent",
+	"No More",
+	"your fault",
+	"Felony",
+	"You shouldn't be here",
+	"Return this Cartridge",
+	"Forgotten",
+	"Illegal Instruction",
+	"Piracy",
+}
+-- where Boyfriend's cage sits in Sonic's hand for each animation frame: x, y, angle
+local PIRACY_CAGE = {
+	idle = { { 4, 245, 100, 15 }, { 6, 235, 95, 0 }, { 99, 233, 85, 0 } },
+	singLEFT = { { 2, 151, 101, 15 }, { 3, 175, 101, 25 }, { 5, 185, 104, 25 }, { 99, 182, 104, 22 } },
+	singRIGHT = { { 2, 312, 85, 10 }, { 99, 297, 80, 10 } },
+	singDOWN = { { 2, 245, 100, 25 }, { 99, 234, 87, 25 } },
+	singUP = { { 2, 240, 77, 25 }, { 99, 257, 95, 35 } },
+}
+
+function Rerun:setupPiracy()
+	local play = self.play
+	local stage = self.stage
+	local pr = { textSpawn = 12, waves = {}, particles = {}, particlesOn = false }
+	self.piracy = pr
+	-- the purple static the piracy shader draws behind everything (from step 160 to 428)
+	local noise = ready("shared/bgs/neshill/daSTAT")
+		and Sprite.atlas(play.gameLayer, "shared/bgs/neshill/daSTAT", "static")
+	if noise then
+		noise:addByPrefix("idle", "staticFLASH", 24, true)
+		noise:play("idle", true)
+		noise.scrollX, noise.scrollY = 0, 0
+		noise.scaleX, noise.scaleY = 8, 8
+		noise:updateHitbox()
+		noise.x, noise.y = (GAME_W - noise.width) / 2, (GAME_H - noise.height) / 2
+		noise.color = Color3.fromRGB(128, 0, 128)
+		noise.zIndex = -1000
+		noise.alpha = 0
+		pr.noise = noise
+		table.insert(self.gameSprites, noise)
+	end
+	-- blackHUD: a black sheet on the HUD
+	local black = Sprite.solid(play.hudLayer, BLACK, GAME_W, GAME_H, "PiracyBlack")
+	black.scrollX, black.scrollY = 0, 0
+	black.originX, black.originY = 0, 0
+	black.x, black.y = 0, 0
+	black.alpha = 0
+	black.zIndex = 2000
+	pr.black = black
+	table.insert(self.sprites, black)
+	-- the intro words, on the cutscene camera, waiting 1000 px above the screen
+	pr.texts = {}
+	for i, name in PIRACY_TEXTS do
+		local t = hudImage(play.overlayLayer, "shared/stages/Third Party/text/" .. name, 60 + i, name)
+		if t then
+			t.x = (GAME_W - t.width) / 2
+			t.y = (GAME_H - t.height) / 2 - 1000
+			t.alpha = 0
+			pr.texts[i] = t
+			table.insert(self.overSprites, t)
+		end
+	end
+	local err = hudImage(play.overlayLayer, "shared/stages/Third Party/Piracy_Error", 59, "error")
+	if err then
+		err.x, err.y = (GAME_W - err.width) / 2, (GAME_H - err.height) / 2
+		err.visible = false
+		pr.error = err
+		table.insert(self.overSprites, err)
+	end
+	local error2 = findProp(stage, "error")
+	if error2 then
+		error2.alpha = 0
+	end
+	-- the vignette prop sits on the HUD
+	local vig = findProp(stage, "vignete")
+	if vig then
+		local path = propPicture(vig)
+		local copy = path and hudImage(self.layer, path, 1, "vignete")
+		if copy then
+			copy.scaleX, copy.scaleY = 1.2, 1.2
+			copy:updateHitbox()
+			copy.x, copy.y = 0, 0
+			copy.alpha = 0
+			pr.vignette = copy
+			table.insert(self.sprites, copy)
+		end
+		vig.alpha = 0
+	end
+	self:piracyCage(true)
+end
+
+-- setupCageLayers: Boyfriend shrinks to 0.3 and goes behind Sonic
+function Rerun:piracyCage(first: boolean)
+	local dad, boy = self.stage:getCharacter("dad"), self.stage:getCharacter("boy")
+	if not (dad and boy) then
+		return
+	end
+	if first then
+		self.piracy.sonicX, self.piracy.sonicY = dad.x, dad.y
+	end
+	boy:setScale(0.3)
+	boy.zIndex = dad.zIndex - 1
+end
+
+function Rerun:piracyUpdate(dt: number)
+	local pr = self.piracy
+	-- the floating words bob and fade
+	for i = #pr.waves, 1, -1 do
+		local w = pr.waves[i]
+		w.timer += dt
+		w.alpha -= dt * 0.15
+		if w.alpha <= 0 then
+			w.label:Destroy()
+			table.remove(pr.waves, i)
+		end
+	end
+	for i = #pr.particles, 1, -1 do
+		local p = pr.particles[i]
+		p.sprite.y += p.vy * dt
+		if p.sprite.alpha <= 0 then
+			p.sprite:destroy()
+			table.remove(pr.particles, i)
+		end
+	end
+	-- Boyfriend's cage follows Sonic's hand while the first Sonic is on stage
+	local dad, boy = self.stage:getCharacter("dad"), self.stage:getCharacter("boy")
+	if dad and boy and dad.charId == "piracy-sonic" then
+		local name = string.gsub(dad:getCurrentAnimation(), "%-alt$", "")
+		local list = PIRACY_CAGE[name]
+		local part = dad.curPart
+		if list and part then
+			local frame = (if part.getCurFrame then part:getCurFrame() else (part.animIndex or 1) - 1)
+			for _, row in list do
+				if frame < row[1] then
+					boy.x = pr.sonicX + row[2]
+					boy.y = pr.sonicY + row[3]
+					boy.angle = row[4]
+					break
+				end
+			end
+		end
+	end
+end
+
+local function slideText(self: any, t: any?, inward: boolean, secs: number?)
+	if not t then
+		return
+	end
+	local ease = Clock.Ease.elasticInOut
+	self:track(self.clock:tweenProps(t, { y = t.y + (if inward then 1000 else -1000) }, secs or 0.5, ease))
+	self:track(self.clock:tweenProps(t, { alpha = if inward then 1 else 0 }, if inward then 0.65 else 0.5, ease))
+end
+
+local function fadeText(self: any, t: any?)
+	if t then
+		self:track(self.clock:tweenProps(t, { alpha = 0 }, 0.5, Clock.Ease.elasticInOut))
+	end
+end
+
+function Rerun:piracyStep(step: number)
+	local pr = self.piracy
+	local play = self.play
+	local stage = self.stage
+	local T = pr.texts
+	local function setProps(names: { string }, a: number)
+		for _, name in names do
+			local p = findProp(stage, name)
+			if p then
+				p.alpha = a
+			end
+		end
+	end
+	if step == 3 then
+		slideText(self, T[1], true)
+	elseif step == 9 then
+		slideText(self, T[2], true)
+	elseif step == 11 then
+		slideText(self, T[3], true)
+	elseif step == 13 then
+		slideText(self, T[4], true)
+	elseif step == 23 then
+		for i = 1, 4 do
+			slideText(self, T[i], false)
+		end
+	elseif step == 160 then
+		if pr.noise then
+			pr.noise.alpha = 0.5
+		end
+		self.gameFx:flash(Color3.fromRGB(128, 0, 128), 1)
+		pr.textSpawn = 4
+	elseif step == 288 then
+		pr.textSpawn = 12
+	elseif step == 395 then
+		self:track(self.clock:tweenProps(pr.black, { alpha = 0.5 }, 0.5))
+	elseif step == 400 then
+		slideText(self, T[5], true)
+	elseif step == 404 then
+		slideText(self, T[6], true)
+	elseif step == 406 then
+		slideText(self, T[7], true)
+	elseif step == 409 then
+		fadeText(self, T[5])
+		fadeText(self, T[6])
+		fadeText(self, T[7])
+		slideText(self, T[8], true)
+	elseif step == 410 then
+		self:track(self.clock:tweenProps(pr.black, { alpha = 1 }, 0.75))
+		self:track(self.clock:tween(0.7, 0, 1, nil, function() end, function()
+			play.hudAlpha = 0
+			self.gameAlpha = 0
+		end))
+		pr.textSpawn = 8
+	elseif step == 412 then
+		slideText(self, T[9], true)
+	elseif step == 425 then
+		for _, i in { 8, 9 } do
+			local t = T[i]
+			if t then
+				self:track(self.clock:tweenProps(t, { y = t.y - 1000 }, 1, Clock.Ease.elasticInOut))
+				fadeText(self, t)
+			end
+		end
+	elseif step == 428 then
+		self:track(self.clock:tweenProps(pr.black, { alpha = 0 }, 0.75))
+		play.hudAlpha = 1
+		self.gameAlpha = 1
+		if pr.vignette then
+			pr.vignette.alpha = 1
+		end
+		setProps({ "ground1" }, 0)
+		setProps({ "vertbg", "vertbg2", "vertbg3", "1s0s" }, 1)
+		if pr.noise then
+			pr.noise.alpha = 0
+		end
+		local boy = stage:getCharacter("boy")
+		if boy then
+			boy.visible = not boy.visible
+		end
+		self.piracyHideIcon = true
+	elseif step == 683 then
+		self.gameFx.fadeAlpha = self.gameFx.fadeAlpha or 0
+		self:track(self.clock:tween(0.3, 0, 1, nil, function(v)
+			self.piracyBlackExtra = v
+		end))
+	elseif step == 686 then
+		if pr.vignette then
+			pr.vignette.alpha = 0
+		end
+		setProps({ "ground1" }, 1)
+		setProps({ "vertbg", "vertbg2", "vertbg3", "1s0s" }, 0)
+		pr.textSpawn = 12
+	elseif step == 688 then
+		self:track(self.clock:tween(0.6, 1, 0, Clock.Ease.linear, function(v)
+			self.piracyBlackExtra = v
+		end))
+		self.piracyHideIcon = false
+		local boy = stage:getCharacter("boy")
+		if boy then
+			boy.visible = not boy.visible
+		end
+	elseif step == 1072 then
+		if pr.error then
+			pr.error.visible = true
+			pr.error.alpha = 1
+		end
+	elseif step == 1088 then
+		if pr.error then
+			pr.error.visible = false
+		end
+		pr.particlesOn = true
+		setProps({ "foreground", "backgroundLayer1", "backgroundLayer2", "backgroundLayer3" }, 1)
+		local boy = stage:getCharacter("boy")
+		local fg = findProp(stage, "foreground")
+		if boy then
+			boy.zIndex = if fg then fg.zIndex + 1000 else 10000
+		end
+	end
+end
+
+function Rerun:piracyBeat(beat: number)
+	local pr = self.piracy
+	local play = self.play
+	local dad = self.stage:getCharacter("dad")
+	if beat % pr.textSpawn == 0 and dad and (dad.charId == "piracy-sonic" or dad.charId == "piracy-sonic2") then
+		local label = BitmapText.label("rocodecoco")
+		label.Name = "PiracyWord"
+		label.TextSize = 32
+		label.Gutter = 0
+		label.TextColor3 = WHITE
+		label.Text = PIRACY_LINES[math.random(1, #PIRACY_LINES)]
+		label.ZIndex = (dad.zIndex or 200) + 1
+		label.Parent = play.gameLayer
+		local x, y = -240 + math.random() * 1490, -150 + math.random() * 850
+		table.insert(pr.waves, { label = label, x = x, y = y, timer = 0, speed = 1 + math.random() * 1.5, alpha = 1 })
+	end
+	if pr.particlesOn then
+		local p = ready("shared/stages/Third Party/particle")
+			and Sprite.image(
+				play.gameLayer,
+				"shared/stages/Third Party/particle",
+				WHITE,
+				Vector2.new(200, 200),
+				"particle"
+			)
+		if p then
+			p.x, p.y = math.random(300, 3000), 900
+			local bg3 = findProp(self.stage, "backgroundLayer3")
+			p.zIndex = if bg3 then bg3.zIndex + 1 else 13
+			local entry = { sprite = p, vy = -math.random(400, 700) }
+			table.insert(pr.particles, entry)
+			self:track(self.clock:tweenProps(p, { alpha = 0 }, 5))
+		end
+	end
+end
+
+function Rerun:renderPiracy(camera: any)
+	local pr = self.piracy
+	for _, p in pr.particles do
+		p.sprite:render(camera)
+	end
+	-- the floating words are in the game world (they scroll with the camera)
+	local z = if camera and camera.zoom then camera.zoom else 1
+	local cx, cy = if camera then camera.scrollX else 0, if camera then camera.scrollY else 0
+	for _, w in pr.waves do
+		local y = w.y + math.sin(w.timer * w.speed) * 20
+		local sx = GAME_W / 2 + (w.x - cx - GAME_W / 2) * z
+		local sy = GAME_H / 2 + (y - cy - GAME_H / 2) * z
+		w.label.Position = UDim2.fromScale(sx / GAME_W, sy / GAME_H)
+		w.label.TextTransparency = 1 - math.clamp(w.alpha, 0, 1)
+		w.label.Size = UDim2.fromScale(0, 0)
+		w.label.AutomaticSize = Enum.AutomaticSize.XY
+		if not w.scale then
+			w.scale = Instance.new("UIScale")
+			w.scale.Parent = w.label.Instance
+		end
+		w.scale.Scale = z
+	end
+end
+
+function Rerun:resetPiracy()
+	local pr = self.piracy
+	for _, w in pr.waves do
+		w.label:Destroy()
+	end
+	pr.waves = {}
+	for _, p in pr.particles do
+		p.sprite:destroy()
+	end
+	pr.particles = {}
+	pr.particlesOn = false
+	pr.textSpawn = 12
+	pr.black.alpha = 0
+	if pr.noise then
+		pr.noise.alpha = 0
+	end
+	if pr.vignette then
+		pr.vignette.alpha = 0
+	end
+	if pr.error then
+		pr.error.visible = false
+	end
+	for _, t in pr.texts do
+		t.y = (GAME_H - t.height) / 2 - 1000
+		t.alpha = 0
+	end
+	self.piracyBlackExtra = 0
+	self.piracyHideIcon = false
+	self:piracyCage(false)
 end
 
 ------------------------------------------------------------------------ songs/Enterprise.hxc
@@ -1462,6 +2397,18 @@ function Rerun:setupStage()
 			self.hsHand = hand
 			table.insert(self.overSprites, hand)
 		end
+	end
+	if stageId == "piracy" then
+		self:setupPiracy()
+		local extra = Instance.new("Frame")
+		extra.Name = "PiracyBlackExtra"
+		extra.BorderSizePixel = 0
+		extra.BackgroundColor3 = BLACK
+		extra.BackgroundTransparency = 1
+		extra.Size = UDim2.fromScale(1, 1)
+		extra.ZIndex = 58
+		extra.Parent = play.overlayLayer
+		self.piracy.extra = extra
 	end
 	-- nes.hxc: the TV border sits on the HUD, over the whole screen
 	local border = findProp(play.stage, "border")
@@ -1876,25 +2823,35 @@ function Rerun:songEvent(e: any)
 			end))
 		end
 	elseif kind == "Lyrics" then
-		-- LyricsEvent.hxc: one line at y 610 until the next
+		-- LyricsEvent.hxc: one line at y 610 until the next (white in the mod, whatever v2 says)
 		local text = tostring(v.v1 or v.value1 or "")
 		self.lyrics.Text = text
 		self.lyrics.Visible = text ~= ""
-		local c = hexColor(v.v2 or v.value2)
-		if c then
-			self.lyrics.TextColor3 = c
-		end
 	elseif kind == "extra-events-addLyricsEvent" then
-		local t = self.addLyrics
+		-- addLyricsEvent.hxc: the font, size, colors and border come with each line
+		local font = string.lower(tostring(v.font or "vcr"))
+		local t = self:lyricFont(font)
+		if t ~= self.addLyrics then
+			self.addLyrics.Visible = false
+			self.addLyrics = t
+		end
 		local text = tostring(v.text or "")
 		t.Text = text
 		t.Visible = text ~= ""
 		t.TextSize = tonumber(v.fontSize) or 32
+		t.Outline = tonumber(v.borderSize) or 1.25
 		t.TextColor3 = EVENT_COLORS[tonumber(v.textColor) or 12] or WHITE
-		t.TextStrokeColor3 = EVENT_COLORS[tonumber(v.textBorderColor) or 0] or BLACK
+		t.OutlineColor = EVENT_COLORS[tonumber(v.textBorderColor) or 0] or BLACK
 		t.TextTransparency = 1 - (tonumber(v.opacity) or 1)
-		t.Font = Enum.Font.Code
 		self.addLyricsCentered = v.isCentered == true
+	elseif kind == "PlayVideo" then
+		self:playVideo(v, e.time or 0)
+	elseif kind == "Scroll Switch" then
+		self:scrollSwitch()
+	elseif kind == "SunkyMechanic" then
+		self:sunkyMechanic(v)
+	elseif kind == "ZalgoHUDEvent" then
+		self:zalgoEvent(v)
 	elseif kind == "camBetter" then
 		-- CameraFollowCharacter.hxc: follow a character (with an offset), and lean with its notes
 		play.camGame.targetOffsetX, play.camGame.targetOffsetY = 0, 0
@@ -1945,6 +2902,13 @@ function Rerun:songEvent(e: any)
 					self:track(self.clock:tweenProps(c, { alpha = a }, secs, easeOf(v.ease or "linear")))
 				end
 			end
+		end
+	elseif kind == "PA HIGH EFFORT | ColorCharacter" and (v.color == "White" or v.color == "Normal") then
+		-- ChangeColorCharacter.hxc: "White" fills the character with white (a white copy of its sheets is
+		-- drawn in its place), "Normal" takes that away
+		local slot = slotOf(v.character)
+		if slot then
+			self:setSilhouette(slot, v.color == "White")
 		end
 	elseif kind == "PA HIGH EFFORT | ColorCharacter" then
 		local slot = slotOf(v.character)
@@ -2032,6 +2996,51 @@ function Rerun:reset()
 	self.flashFx.flashAlpha = 0
 	self.lastStep, self.lastBeat = -1, -1
 	self.play.hudAlpha = 1
+	if self.piracy then
+		self:resetPiracy()
+	end
+	self:clearVideos()
+	if self.song == "stranger-danger" and not self.playedIntroVideo then
+		self.playedIntroVideo = true
+		self:startIntroVideo()
+	end
+	for slot in self.silhouettes or {} do
+		self:setSilhouette(slot, false)
+	end
+	if self.scrollSwitched then
+		self.scrollSwitched = false
+		local y = if Preferences.downscroll then GAME_H - 110 - STRUM_Y_OFFSET else STRUM_Y_OFFSET
+		for _, line in { self.play.playerStrumline, self.play.opponentStrumline } do
+			if line then
+				line.downscroll = Preferences.downscroll
+				line:setPosition(line.x, y)
+				for _, st in line.strums or {} do
+					st.angle = 0
+				end
+			end
+		end
+	end
+	if self.hud.kind == "zalgo" then
+		self.hud.alpha = 1
+		if self.hud.zFrame then
+			self.hud.zFrame:play("static", true)
+		end
+	end
+	-- nes.hxc resetScene: both statics hidden, everyone on stage
+	if self.play.stage.id == "nes" then
+		for _, name in { "static", "static2" } do
+			local p = findProp(self.stage, name)
+			if p then
+				p.alpha = 0
+			end
+		end
+		for _, slot in { "dad", "girl" } do
+			local c = self.stage:getCharacter(slot)
+			if c then
+				c.visible = true
+			end
+		end
+	end
 	if self.song == "powerjack" then
 		self.gameAlpha = 0
 		self.play.health = 2
@@ -2040,6 +3049,19 @@ function Rerun:reset()
 		end
 		if self.pj then
 			self.pj.segment, self.pj.gemTarget, self.pj.fight = 5, "idle_green", 1
+		end
+		local cam, c = self.pjComicCam, self.pjComic
+		if cam then
+			cam.scrollX, cam.scrollY, cam.zoom, cam.alpha = 0, 0, 1, 1
+			if c.transition then
+				c.transition.y = c.start
+			end
+			for _, name in { "comic", "comic1", "comic2", "comic3" } do
+				if c[name] then
+					c[name].visible = false
+					c[name].alpha = 1
+				end
+			end
 		end
 	else
 		self.gameAlpha = 1
@@ -2073,10 +3095,16 @@ function Rerun:onTime(beat: number, step: number)
 				self:enterpriseStep(s)
 			end
 			self:stageStep(s)
+			if self.piracy then
+				self:piracyStep(s)
+			end
 		end
 		self.lastStep = step
 	end
 	if beat > self.lastBeat then
+		if self.piracy and beat >= 0 then
+			self:piracyBeat(beat)
+		end
 		if self.song == "powerjack" then
 			for b = math.max(self.lastBeat + 1, beat - 2), beat do
 				self:powerjackBeat(b)
@@ -2119,8 +3147,14 @@ function Rerun:noteHit(n: any, slot: string)
 	if anim then
 		local c = self.stage:getCharacter(slot)
 		if c and c.hasAnimation and c:hasAnimation(anim) then
+			-- PlayAnimationNote.charPlayAnim: the name joins ignoreExclusionPref so the next one gets through
 			c.canPlayOtherAnims = true
+			c.ignoreExclusionPref = c.ignoreExclusionPref or { "sing" }
+			if not table.find(c.ignoreExclusionPref, anim) then
+				table.insert(c.ignoreExclusionPref, anim)
+			end
 			c:playAnimation(anim, force, force)
+			c.holdTimer = 0
 		end
 	end
 	-- CamMovementModule.hxc: the camera leans the way the note points
@@ -2262,13 +3296,29 @@ function Rerun:update(dt: number, _songPos: number)
 	elseif h.kind == "thirdParty" then
 		self:updateThirdParty(dt)
 	end
-	for _, s in { h.ring, h.icon, h.bar } do
+	for _, s in { h.ring, h.icon, h.bar, h.zFrame } do
 		if s then
 			s:update(dt)
 		end
 	end
 	if self.sunkyBar then
 		self:updateFiddle()
+	end
+	if self.markiplier then
+		self:updateMarkiplier(dt)
+	end
+	if self.videos and #self.videos > 0 then
+		self:updateVideos()
+	end
+	if self.piracy then
+		self:piracyUpdate(dt)
+		local extra = self.piracy.extra
+		local v = self.piracyBlackExtra or 0
+		extra.BackgroundTransparency = 1 - v
+		extra.Visible = v > 0
+		if self.hud.icon then
+			self.hud.icon.visible = not self.piracyHideIcon
+		end
 	end
 	if self.pj then
 		self:updatePowerjackHud()
@@ -2326,6 +3376,12 @@ function Rerun:render(camera: any)
 	for _, s in self.gameSprites do
 		s:render(camera)
 	end
+	if self.piracy then
+		self:renderPiracy(camera)
+	end
+	if self.silhouettes then
+		self:renderSilhouettes(camera)
+	end
 end
 
 function Rerun:renderHud(camera: any)
@@ -2348,11 +3404,23 @@ function Rerun:renderHud(camera: any)
 	end
 	if h.kind == "special" then
 		self:renderSpecialFill(camera)
+	elseif h.kind == "zalgo" then
+		self:renderZalgoHud(camera, a)
 	elseif h.kind == "twisted" then
 		self:renderTwistedFill(camera)
 	end
 	if self.entBlack then
 		self:renderEnterpriseBar(camera)
+	end
+	if self.pjComic then
+		self:renderComic()
+	end
+	if self.markiplier and self.markiplier.visible then
+		local mark = self.markiplier
+		local old = mark.alpha
+		mark.alpha = old * a
+		mark:render(nil)
+		mark.alpha = old
 	end
 	for _, img in self.images do
 		draw(img.sprite)
@@ -2398,6 +3466,10 @@ end
 
 function Rerun:destroy()
 	self:reset()
+	if self.introVideo then
+		self.introVideo.cutscene:destroy()
+		self.introVideo = nil
+	end
 	for _, s in self.sprites do
 		s:destroy()
 	end
@@ -2437,7 +3509,9 @@ function Rerun:destroy()
 		self.hsDark.gui:Destroy()
 	end
 	self.lyrics:Destroy()
-	self.addLyrics:Destroy()
+	for _, t in self.addLyricsFonts do
+		t:Destroy()
+	end
 end
 
 return Rerun

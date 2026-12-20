@@ -1260,7 +1260,7 @@ STAGE_SCRIPT_SPRITES = {
 # Vs Kapi (mods/kapi/scripts/modules/DpzKapiKapiModule.hxc): the traffic light countdown on every Kapi stage,
 # and dpz_pyoro.hxc's city pictures behind Pyoro
 KAPI_STAGES = ("dpz_kapiArcade", "dpz_kapiArcadeClosed", "dpz_kapiArcadeNew", "dpz_kapiArcadeReallyClosed",
-               "dpz_kapiArcadeSunset", "dpz_kapiGNWZone", "dpz_kapiPyoroStage", "dpz_unknown")
+               "dpz_kapiArcadeSunset", "dpz_kapiGNWZone", "dpz_unknown")
 for _kid in KAPI_STAGES:
     STAGE_SCRIPT_SPRITES[_kid] = [("shared", "dpz/kapi/notestyle/kapicountdown")]
 # Dissonance (Remake) (stages/whiteAcropolis.lua, a Psych Engine script): the sky, the scrolling ruins,
@@ -1269,7 +1269,6 @@ STAGE_SCRIPT_SPRITES["whiteAcropolis"] = [("shared", "dissonance/" + p, "image")
     "stages/whiteAcropolis/sky", "stages/whiteAcropolis/background4", "stages/whiteAcropolis/optimized_background3",
     "stages/whiteAcropolis/optimized_background1-2", "stages/whiteAcropolis/optimized_background1-1",
     "stages/whiteAcropolis/optimized_ground", "snow1", "snow2", "snow3", "snow4", "arrowAura")]
-STAGE_SCRIPT_SPRITES["dpz_kapiPyoroStage"] += [("shared", f"dpz/kapi/stage/pyoro/bg{i}", "image") for i in range(1, 5)]
 
 # Sky Reborn (mods/sky/scripts/stages/theShift*.hxc and its character scripts), drawn by Play/Sky.luau:
 # the candy shower and its glow, the floating hearts, the dark stage's patterns, the Manifest lasers,
@@ -1301,10 +1300,15 @@ RERUN_SCRIPT_SPRITES = [("shared", p, "image") for p in (
     "rerunUI/ui", "hudnew1", "hudnew2", "hudnew3", "rerunUI/healthbar/twisted/Black",
     "rerunUI/healthbar/twisted/Red", "rerunUI/healthbar/twisted/HealthBar", "Showimage/text1", "twistedfront",
     "stages/enterprise/bg", "stages/enterprise/barra1", "stages/enterprise/blue", "stages/enterprise/black",
-    "stages/sunky/cloud1", "stages/sunky/cloud2", "stages/sunky/cloud3", "stages/sunky/cloud4", "transition")] + \
+    "stages/sunky/cloud1", "stages/sunky/cloud2", "stages/sunky/cloud3", "stages/sunky/cloud4", "transition",
+    "stages/powerjack/comic/transition", "stages/powerjack/comic/comic", "stages/powerjack/comic/comic1",
+    "stages/powerjack/comic/comic2", "stages/powerjack/comic/comic3", "stages/Third Party/particle",
+    "stages/Third Party/Piracy_Error") + tuple(f"stages/Third Party/text/{t}" for t in (
+    "piracy", "is", "a", "crime", "please", "return", "this", "cart", "ridge"))] + \
     [("shared", p) for p in (
         "rerunUI/Numbers", "Healthbar_assets", "hud/piracy", "intro", "Healthbar_sunky", "hud/HP_Bar",
-        "hud/HP_Emerald", "hud/HP_Icon", "stages/powerjack/smoke", "stages/powerjack/Pissaura",
+        "hud/HP_Emerald", "hud/HP_Icon", "stages/powerjack/smoke", "stages/powerjack/Pissaura", "stuff/hud/zalgoBarAnimated",
+        "tutorial", "scramblesunky", "bgs/neshill/daSTAT",
         "stages/enterprise/bg2", "bubble", "H", "hand", "scrimbo-sm-transition")]
 RERUN_STAGES = ("diablo", "hide and seek start", "last-chance-pixel", "nes", "piracy", "powerjack", "rerun",
                 "smoke", "sunky", "twisted", "woods")
@@ -1467,6 +1471,10 @@ def build_mod_notestyles(build, ids_needed):
                 return None
             base = paths[0][: paths[0].rfind("/") + 1]
             return base if all(p.startswith(base) for p in paths) else None
+        # a style can hide the rating and combo pop-ups by giving them scale 0 or alpha 0 (Sonic.exe Rerun)
+        js = a.get("judgementSick") or {}
+        if js and ((js.get("scale") is not None and js["scale"] <= 0.01) or js.get("alpha") == 0):
+            out["popupsHidden"] = True
         jd = popup_dir(("judgementSick", "judgementGood", "judgementBad", "judgementShit"), "")
         if jd:
             out["judgement"] = {"path": jd, "scale": (a.get("judgementSick") or {}).get("scale", 1)}
@@ -1509,6 +1517,37 @@ def scan_chart_events(chart, stages_used, event_images, event_sounds):
         event_sounds.update(("hankshoot", "gunshotPierce"))
 
 
+# EXEhud.hxc colours the Rerun score and multiplier with shaders: colour = tint * the picture's red.
+# Roblox has no shaders, so each tint is a picture of its own: shared/rerunUI/Numbers<Name>.
+RERUN_NUMBER_TINTS = {"Yellow": (1.0, 0.878, 0.4), "Blue": (0.063, 0.165, 0.42), "Purple": (0.72, 0.1, 1.0),
+                      "White": (1.0, 1.0, 1.0)}
+
+
+def build_rerun_number_tints(build, ids_needed):
+    png = find_in_build(build, "images/rerunUI/Numbers", ".png")
+    xml = find_in_build(build, "images/rerunUI/Numbers", ".xml")
+    if not (png and xml):
+        return True  # Sonic.exe Rerun isn't in this build
+    ok = True
+    gen = os.path.join(PROJECT, ".gen", "rerun")
+    os.makedirs(gen, exist_ok=True)
+    src = Image.open(png).convert("RGBA")
+    r, _, _, a = src.split()
+    for name, (tr, tg, tb) in RERUN_NUMBER_TINTS.items():
+        img = Image.merge("RGBA", (r.point(lambda v: round(v * tr)), r.point(lambda v: round(v * tg)),
+                                   r.point(lambda v: round(v * tb)), a))
+        out = os.path.join(gen, f"Numbers{name}.png")
+        # written only when it changes, so the build's record of what it made stays valid
+        old = Image.open(out).convert("RGBA").tobytes() if os.path.isfile(out) else None
+        if old != img.tobytes():
+            img.save(out)
+        xml_out = os.path.join(gen, f"Numbers{name}.xml")
+        if not os.path.isfile(xml_out) or open(xml_out, "rb").read() != open(xml, "rb").read():
+            shutil.copyfile(xml, xml_out)
+        ok &= build_atlas_from(out, xml_out, f"images/shared/rerunUI/Numbers{name}", ids_needed)
+    return ok
+
+
 def build_gameplay(build, ids_needed, song_audio=True):
     """Gameplay: the note skin, the HUD, popups, countdown, icons, stages, charts and song audio."""
     ok = True
@@ -1535,6 +1574,7 @@ def build_gameplay(build, ids_needed, song_audio=True):
         print("!! MISSING pixel note picture week6:weeb/pixelUI/arrowEndsNew")
         ok = False
     ok &= build_mod_notestyles(build, ids_needed)
+    ok &= build_rerun_number_tints(build, ids_needed)
     pics = ["images/healthBar", "images/funkay"]  # funkay: the loading screen picture
     for style in ("funkin", "pixel"):
         pics += [f"images/ui/countdown/{style}/{n}" for n in ("ready", "set", "go")]
@@ -1899,8 +1939,48 @@ def build_characters(build, ids_needed, only=None):
         write_module(os.path.join("Data", "CharacterData", char_id + ".luau"),
                      f"-- Generated by tools/build_assets.py from data/characters/{name}. Don't edit by hand.\n"
                      f"return {to_luau(data)}\n")
+        if char_id in SILHOUETTE_CHARACTERS and all(k == "sparrow" for k, _ in wanted.values()):
+            ok &= build_silhouette(build, char_id, name, data, list(wanted), ids_needed)
         count += 1
     print(f"ok {count} characters")
+    return ok
+
+
+# Sonic.exe Rerun's ColorCharacter event ("White") fills a character with white; Roblox can only multiply
+# a picture's colour, so these characters also get a white copy of their sheets (<id>-silhouette)
+SILHOUETTE_CHARACTERS = {"BFrerunEXE", "basedscrimbo"}
+
+
+def build_silhouette(build, char_id, name, data, rels, ids_needed):
+    ok = True
+    gen = os.path.join(PROJECT, ".gen", "silhouette")
+    os.makedirs(gen, exist_ok=True)
+    sdata = json.loads(json.dumps(data))
+    for rel in rels:
+        png = find_in_build(build, rel, ".png")
+        xml = find_in_build(build, rel, ".xml")
+        if not (png and xml):
+            print(f"!! MISSING spritesheet {rel}.png / .xml (silhouette)")
+            return False
+        base = rel.replace("/", "_")
+        src = Image.open(png).convert("RGBA")
+        img = Image.new("RGBA", src.size, (255, 255, 255, 0))
+        img.putalpha(src.split()[3])
+        out = os.path.join(gen, base + ".png")
+        old = Image.open(out).convert("RGBA").tobytes() if os.path.isfile(out) else None
+        if old != img.tobytes():
+            img.save(out)
+        xml_out = os.path.join(gen, base + ".xml")
+        if not os.path.isfile(xml_out) or open(xml_out, "rb").read() != open(xml, "rb").read():
+            shutil.copyfile(xml, xml_out)
+        ok &= build_atlas_from(out, xml_out, rel + "-silhouette", ids_needed)
+    sdata["assetPath"] = sdata["assetPath"] + "-silhouette"
+    for anim in sdata.get("animations", []):
+        if anim.get("assetPath"):
+            anim["assetPath"] = anim["assetPath"] + "-silhouette"
+    write_module(os.path.join("Data", "CharacterData", char_id + "-silhouette.luau"),
+                 f"-- Generated by tools/build_assets.py from data/characters/{name} (white copy). Don't edit by hand.\n"
+                 f"return {to_luau(sdata)}\n")
     return ok
 
 
@@ -2550,6 +2630,11 @@ def main():
         else:
             print("!! --import-charts needs a folder after it")
             ok = False
+
+    # VS Sonic.exe Rerun's videos, as runs of pictures (tools/build_cutscenes.py keeps its own record)
+    if "--no-cutscenes" not in sys.argv[2:]:
+        from build_cutscenes import build_cutscenes
+        ok &= build_cutscenes(build, ids_needed, write_module)
 
     # sounds too long for Roblox (7 minutes) are cut into parts the game plays back to back
     from split_long_sounds import split_long_sounds

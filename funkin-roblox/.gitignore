@@ -4,3 +4,4 @@ upload/upload_progress.json
 .mix_cache.json
 tools/__pycache__/
 .split_sounds.json
+.gen/

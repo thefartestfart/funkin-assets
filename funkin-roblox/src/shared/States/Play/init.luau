@@ -593,6 +593,23 @@ function Play:handleEvent(e: any)
 		if type(v) == "table" and type(v.newchar) == "string" then
 			local slot = EVENT_SLOTS[Names.clean(tostring(v.character or ""))]
 			local c = if slot then self.stage:changeCharacter(slot, Names.clean(v.newchar)) else nil
+			-- Sonic.exe Rerun's ChangeCharactersModule puts the new character where that slot was on the
+			-- song's first stage, moved by the event's x and y
+			if c and kind == "ChangeCharacters" and c.characterOrigin then
+				local first = self.stage.dataSets and self.stage.dataSets[self.stage.startId]
+				local sd = first and first.characters and first.characters[slot]
+				if sd then
+					local pos = sd.position or { 0, 0 }
+					local ox, oy = c:characterOrigin()
+					local nx = pos[1] - ox + (tonumber(v.x) or 0)
+					local ny = pos[2] - oy + (tonumber(v.y) or 0)
+					local dx, dy = nx - c.x, ny - c.y
+					c.x, c.y = nx, ny
+					c.originalX, c.originalY = nx, ny
+					c.cameraFocusX = (c.cameraFocusX or 0) + dx
+					c.cameraFocusY = (c.cameraFocusY or 0) + dy
+				end
+			end
 			if c and self.hud then
 				if slot == "boy" then
 					self.hud:setPlayerIcon(c.charId)
@@ -857,6 +874,12 @@ function Play:processNotes(dt: number)
 		if botplayHit and n.noteData and n.noteData.kind == "opponentMiss" then
 			n.hasBeenHit = true
 			n.handledMiss = true
+			continue
+		end
+		if botplayHit and self.scripts:takesOpponentNote(n) then
+			n.hasBeenHit = true
+			n.handledMiss = true
+			opp:killNote(n)
 			continue
 		end
 		if botplayHit then
@@ -1320,8 +1343,11 @@ function Play:update(dt: number)
 	local conductor = Conductor.instance
 	local stepHit, beatHit
 	if self.startingSong then
-		stepHit, beatHit = conductor:update(conductor.songPosition + dt * 1000, false)
-		self:updateCountdown()
+		-- an opening cutscene holds the countdown back (Stranger Danger)
+		if not (self.scripts and self.scripts:holdsStart(dt)) then
+			stepHit, beatHit = conductor:update(conductor.songPosition + dt * 1000, false)
+			self:updateCountdown()
+		end
 	else
 		self.songAudio:update(dt)
 		local target = self.songAudio:getTime() + conductor:combinedOffset()

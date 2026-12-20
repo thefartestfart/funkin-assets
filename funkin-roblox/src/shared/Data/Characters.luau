@@ -319,23 +319,11 @@ return {
 		flipX = false,
 		name = "Pico (Playable) [Arcade Showdown]",
 	},
-	dpz_kapi_pyoro = {
-		id = "dpz_kapi_pyoro",
-		isPixel = false,
-		flipX = false,
-		name = "Pyoro [Arcade Showdown]",
-	},
 	dpz_kapi_speaker = {
 		id = "dpz_kapi_speaker",
 		isPixel = false,
 		flipX = false,
 		name = "Speaker [Arcade Showdown]",
-	},
-	dpz_null_pyoro = {
-		id = "kapi_pyoro",
-		isPixel = false,
-		flipX = false,
-		name = "Pyoro Null [Arcade Showdown]",
 	},
 	fakerzalgotails = {
 		id = "fakerzalgotails",
@@ -840,6 +828,12 @@ return {
 		isPixel = false,
 		flipX = false,
 		name = "Sky (Manifest)",
+	},
+	["sonic-rerun"] = {
+		id = "shsonic",
+		isPixel = false,
+		flipX = false,
+		name = "phase2Sonic",
 	},
 	sonic = {
 		id = "diss2017x",

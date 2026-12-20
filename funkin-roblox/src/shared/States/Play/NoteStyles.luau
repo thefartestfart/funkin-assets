@@ -281,6 +281,7 @@ local function fromData(d: any): Style
 	if d.judgement then
 		style.judgement = d.judgement
 	end
+	style.popupsHidden = d.popupsHidden == true
 	if d.combo then
 		style.combo = d.combo
 	end

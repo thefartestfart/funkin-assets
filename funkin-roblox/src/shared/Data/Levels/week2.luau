@@ -57,5 +57,5 @@ return {
 		},
 	},
 	background = "#F9CF51",
-	songs = { "spookeez", "south", "monster" },
+	songs = { "spookeez", "south" },
 }

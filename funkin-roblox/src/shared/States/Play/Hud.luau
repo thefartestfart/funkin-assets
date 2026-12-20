@@ -300,6 +300,9 @@ end
 
 function Hud:displayRating(rating: string, beatLengthMs: number)
 	local style = self.noteStyle
+	if style.popupsHidden then
+		return -- the style's pop-ups have scale 0 or alpha 0 (Sonic.exe Rerun)
+	end
 	local s = popupSprite(self.parent, style.judgement.path .. rating, string.upper(rating), style.pixel)
 	s.scaleX, s.scaleY = style.judgement.scale, style.judgement.scale
 	s:updateHitbox()
@@ -314,6 +317,9 @@ function Hud:displayRating(rating: string, beatLengthMs: number)
 end
 
 function Hud:displayCombo(combo: number, beatLengthMs: number)
+	if self.noteStyle.popupsHidden then
+		return
+	end
 	local digits = {}
 	local temp = combo
 	while temp ~= 0 do

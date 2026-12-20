@@ -15,6 +15,7 @@ local DEFAULTS = {
 	subtitles = true,
 	autoPause = true,
 	globalOffset = 0,
+	hqCutscenes = false,
 }
 
 local Preferences = {
@@ -34,6 +35,8 @@ local Preferences = {
 	autoPause = true,
 	-- milliseconds, from the lag adjustment page (-1500 to 1500)
 	globalOffset = 0,
+	-- cutscenes play every frame at full size (the light pictures play otherwise)
+	hqCutscenes = false,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)

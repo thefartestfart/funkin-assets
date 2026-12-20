@@ -270,6 +270,14 @@ function PreferencesMenu:createPrefItems()
 		Preferences.subtitles
 	)
 	self:createPrefItemCheckbox(
+		"HQ Cutscenes",
+		"When enabled, cutscenes play every frame at full quality. Off plays a lighter version.",
+		function(value)
+			Preferences.hqCutscenes = value
+		end,
+		Preferences.hqCutscenes
+	)
+	self:createPrefItemCheckbox(
 		"Pause on Unfocus",
 		"When enabled, the game automatically pauses when losing focus.",
 		function(value)

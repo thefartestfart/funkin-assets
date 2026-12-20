@@ -59,6 +59,8 @@ KINDS = {
         ".ogg": "audio/ogg", ".mp3": "audio/mpeg",
         ".wav": "audio/wav", ".flac": "audio/flac",
     }),
+    # the high quality cutscene pictures: only sent with --only cutscenes_hq (upload_hq_cutscenes.bat)
+    "cutscenes_hq": ("Image", "Images", {".jpg": "image/jpeg", ".png": "image/png"}),
 }
 
 
@@ -380,8 +382,8 @@ def find_luau(upload_folder: str, given: str | None) -> str:
 
 def collect_jobs(folder: str, only: str | None) -> tuple[list[Job], list[str]]:
     jobs, skipped = [], []
-    for kind in ("images", "audio"):
-        if only and only != kind:
+    for kind in ("images", "audio", "cutscenes_hq"):
+        if (only and only != kind) or (kind == "cutscenes_hq" and only != kind):
             continue
         d = os.path.join(folder, kind)
         if not os.path.isdir(d):
@@ -554,7 +556,9 @@ def main(argv=None) -> int:
     p.add_argument("--luau", help="AssetIds.luau to update (found or made by itself)")
     p.add_argument("--user", help="your Roblox user ID")
     p.add_argument("--group", help="upload to this group ID instead")
-    p.add_argument("--only", choices=["images", "audio"], help="upload only one kind")
+    p.add_argument("--only", choices=["images", "audio", "cutscenes_hq"],
+                   help="upload only one kind (cutscenes_hq: the high quality cutscene pictures, "
+                        "which are only sent when asked for)")
     p.add_argument("--batch", type=int, default=BATCH_SIZE, help="files at once (default 50)")
     p.add_argument("--retry-failed", action="store_true",
                    help="also send again files Roblox's moderation rejected last time")

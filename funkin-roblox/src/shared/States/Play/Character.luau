@@ -74,6 +74,8 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 	self.hasDanced = false
 	self.shouldAlternate = nil
 	self.canPlayOtherAnims = true
+	-- BaseCharacter: animations starting with these still play while a special holds the character
+	self.ignoreExclusionPref = { "sing" }
 	self.isDead = false
 	self.curPart = nil
 	self.curName = nil
@@ -181,7 +183,17 @@ end
 function Character:playAnimation(name: string, restart: boolean?, ignoreOther: boolean?)
 	if not self.canPlayOtherAnims then
 		if not (self.curName == name and restart) then
-			return
+			-- Bopper.playAnimation: names starting with an ignoreExclusionPref entry get through
+			local through = false
+			for _, pref in self.ignoreExclusionPref or {} do
+				if string.sub(name, 1, #pref) == pref then
+					through = true
+					break
+				end
+			end
+			if not through then
+				return
+			end
 		end
 	end
 	local correct = self:correctAnimationName(name)

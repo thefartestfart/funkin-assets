@@ -305,6 +305,22 @@ function Scripts:songEvent(e: any)
 	end
 end
 
+-- true while a script holds the countdown back (an opening cutscene is playing)
+function Scripts:holdsStart(dt: number): boolean
+	if self.rerun and self.rerun.holdsStart then
+		return self.rerun:holdsStart(dt)
+	end
+	return false
+end
+
+-- true when a script takes this opponent note for itself (no strum glow, nobody else sings it)
+function Scripts:takesOpponentNote(n: any): boolean
+	if self.rerun and self.rerun.takesOpponentNote then
+		return self.rerun:takesOpponentNote(n)
+	end
+	return false
+end
+
 -- the opponent hit a note (onNoteHit for a note that isn't the player's)
 function Scripts:opponentNoteHit(n: any)
 	if self.hijinx then
