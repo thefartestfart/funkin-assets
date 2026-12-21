@@ -50,8 +50,16 @@ MobileControls.init(screen)
 
 local manager = StateManager.new(screen)
 local fps = FpsCounter.create(screen)
--- First screen: the title screen, with no wipe (Funkin's InitState skips it too).
-manager:switch(Title, nil, { skipTransOut = true, skipTransIn = true })
+-- First screen: the title screen, with no wipe (Funkin's InitState skips it too). A player who
+-- came over from another server for a multiplayer match goes straight to the match lobby.
+local Net = require(Funkin:WaitForChild("Versus"):WaitForChild("Net"))
+local arrived = Net.arrivedForMatch()
+if arrived then
+	local Versus = require(Funkin:WaitForChild("States"):WaitForChild("Versus"))
+	manager:switch(Versus, { arrived = arrived }, { skipTransOut = true, skipTransIn = true })
+else
+	manager:switch(Title, nil, { skipTransOut = true, skipTransIn = true })
+end
 
 RunService.RenderStepped:Connect(function(dt: number)
 	fps.update(dt)

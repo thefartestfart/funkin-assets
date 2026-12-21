@@ -27,6 +27,7 @@ Config.HIDE_ROBLOX_UI = true
 Config.MENU_ITEMS = {
 	{ name = "storymode", label = "STORY MODE" },
 	{ name = "freeplay", label = "FREEPLAY" },
+	{ name = "multiplayer", label = "MULTIPLAYER" }, -- the 1v1 mode (States/Versus)
 	{ name = "merch", label = "MERCH" },
 	{ name = "options", label = "OPTIONS" },
 	{ name = "credits", label = "CREDITS" },
@@ -40,6 +41,7 @@ Config.MENU_ITEMS = {
 Config.SCREENS = {
 	storymode = "StoryMenu",
 	freeplay = "Freeplay", -- in the original, Freeplay opens on top of the menu with no wipe
+	multiplayer = "Versus",
 	options = "Options",
 	credits = "Credits",
 	title = "Title",

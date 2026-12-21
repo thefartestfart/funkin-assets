@@ -531,11 +531,25 @@ end
 -- splashes and hold covers
 ------------------------------------------------------------------------
 
-function Strumline:playNoteSplash(direction: number)
-	if not self.showNotesplash or (self.style.splash :: any).enabled == false then
+-- Versus: the splashes can come from another note style than the notes
+function Strumline:setSplashStyle(styleId: string?)
+	if not styleId then
 		return
 	end
-	local ss = self.style.splash
+	local style = NoteStyles.get(styleId)
+	self.splashStyle = style
+	for _, sp in self._splashPool do
+		sp:destroy()
+	end
+	self._splashPool = {}
+end
+
+function Strumline:playNoteSplash(direction: number)
+	local sourceStyle = self.splashStyle or self.style
+	if not self.showNotesplash or (sourceStyle.splash :: any).enabled == false then
+		return
+	end
+	local ss = sourceStyle.splash
 	local sp = table.remove(self._splashPool)
 	if not sp then
 		sp = Sprite.atlas(self.parent, ss.atlas, "", Vector2.new(1, 1))
@@ -548,7 +562,7 @@ function Strumline:playNoteSplash(direction: number)
 		sp.zIndex = Z_SPLASHES
 		sp.alpha = ss.alpha
 		sp.scaleX, sp.scaleY = ss.scale, ss.scale
-		sp.pixelated = self.style.pixel
+		sp.pixelated = sourceStyle.pixel
 		if not sp.data then
 			(sp.gui :: TextLabel).Text = ""
 		end

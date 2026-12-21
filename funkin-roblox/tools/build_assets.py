@@ -2113,7 +2113,9 @@ def read_existing_ids(path):
             if m:
                 section = m.group(1)
                 continue
-            m = re.match(r'\s*\[?"?([\w./-]+)"?\]?\s*=\s*"(rbxassetid://\d+)"', line)
+            # bracketed keys can hold spaces ("characters_scrimbo pov_1")
+            m = re.match(r'\s*\["([^"]+)"\]\s*=\s*"(rbxassetid://\d+)"', line) or re.match(
+                r'\s*([\w./-]+)\s*=\s*"(rbxassetid://\d+)"', line)
             if m and section:
                 key = clean(m.group(1))
                 if ids[section].get(key, "rbxassetid://0") == "rbxassetid://0":

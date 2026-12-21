@@ -148,29 +148,29 @@ function Scripts.attach(play: any): any
 	end
 
 	-- Vs Whitty's song and stage scripts
-	if Whitty.wants(play) then
+	if not play.versus and Whitty.wants(play) then
 		self.whitty = Whitty.new(play)
 	end
 
 	-- Vs Kapi's song and stage scripts (its traffic light holds the countdown back a moment)
-	if Kapi.wants(play) then
+	if not play.versus and Kapi.wants(play) then
 		self.kapi = Kapi.new(play)
 		self.countdownDelay = Kapi.COUNTDOWN_DELAY
 	end
 
 	-- Dissonance (Remake)'s stage script (it starts the song with no countdown)
-	if Dissonance.wants(play) then
+	if not play.versus and Dissonance.wants(play) then
 		self.dissonance = Dissonance.new(play)
 		self.skipCountdown = true
 	end
 
 	-- Sky Reborn's stage, song and character scripts
-	if Sky.wants(play) then
+	if not play.versus and Sky.wants(play) then
 		self.sky = Sky.new(play)
 	end
 
 	-- VS Sonic.exe Rerun's HUD, song, stage and event scripts (most of its songs skip the countdown)
-	if Rerun.wants(play) then
+	if not play.versus and Rerun.wants(play) then
 		self.rerun = Rerun.new(play)
 		if Rerun.skipsCountdown(play) then
 			self.skipCountdown = true
@@ -186,7 +186,7 @@ function Scripts.attach(play: any): any
 	end
 
 	-- stress.hxc: the running tankmen (not in "minimal mode"; this port has none)
-	if play.songId == "stress" and Assets.isReady("Atlases", TANKMAN_SHEET) then
+	if play.songId == "stress" and stageId == "tankmanBattlefield" and Assets.isReady("Atlases", TANKMAN_SHEET) then
 		self.tankmenEnabled = true
 		self.isHarder = string.find(play.stage.id or "", "Harder$") ~= nil
 	end

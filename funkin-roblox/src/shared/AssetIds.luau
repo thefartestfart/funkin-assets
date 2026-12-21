@@ -6,6 +6,7 @@ return {
 		["mainmenu_storymode_1"] = "rbxassetid://137100670109069",
 		["mainmenu_freeplay_1"] = "rbxassetid://115575828711174",
 		["mainmenu_merch_1"] = "rbxassetid://129140090177647",
+		["mainmenu_multiplayer_1"] = "rbxassetid://0",
 		["mainmenu_options_1"] = "rbxassetid://96152709751286",
 		["mainmenu_credits_1"] = "rbxassetid://132963555763116",
 		["logoBumpin_1"] = "rbxassetid://128842565957964",

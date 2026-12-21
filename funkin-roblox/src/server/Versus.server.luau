@@ -1,0 +1,462 @@
+--!strict
+-- Versus (1v1 multiplayer): quick match and the match itself.
+--
+-- Quick match looks for someone in this server first. When nobody here is looking, the player
+-- goes into a queue every server can read (MemoryStoreService). A server whose player has been
+-- waiting finds an older entry from another server, claims it, and teleports its player to that
+-- server (the one who searched later moves to the one who was already waiting). There the two
+-- are paired as if they had been in the same server all along.
+--
+-- During a song the server only passes each player's hits and misses on to the other player.
+-- MemoryStoreService and TeleportService only work in a published game; in Studio quick match
+-- still pairs two players in the same test server.
+
+local MemoryStoreService = game:GetService("MemoryStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Funkin"):WaitForChild("Versus"):WaitForChild("Config"))
+
+local folder = ReplicatedStorage:FindFirstChild(Config.REMOTE_FOLDER) or Instance.new("Folder")
+folder.Name = Config.REMOTE_FOLDER
+folder.Parent = ReplicatedStorage
+local remote = folder:FindFirstChild(Config.REMOTE_EVENT) :: RemoteEvent?
+if not remote then
+	local r = Instance.new("RemoteEvent")
+	r.Name = Config.REMOTE_EVENT
+	r.Parent = folder
+	remote = r
+end
+local event = remote :: RemoteEvent
+
+local queueMap: MemoryStoreSortedMap? = nil
+if not RunService:IsStudio() then
+	local ok, map = pcall(function()
+		return MemoryStoreService:GetSortedMap(Config.QUEUE_MAP)
+	end)
+	if ok then
+		queueMap = map
+	end
+end
+
+type Waiting = {
+	player: Player,
+	since: number, -- os.clock() when they pressed quick match
+	enteredAt: number, -- os.time() of their queue entry (older entries win)
+	refreshedAt: number,
+	inQueue: boolean,
+	claimedBy: number?, -- someone from another server is on the way
+	claimedAt: number?,
+}
+type Match = {
+	players: { Player },
+	song: string,
+	startAt: number,
+	finished: { [Player]: any },
+	over: boolean,
+}
+
+local loadouts: { [Player]: { [string]: string } } = {}
+local waiting: { [Player]: Waiting } = {}
+local matches: { [Player]: Match } = {}
+-- players who arrived by teleport to play someone here: [arriving userId] = waiting userId
+local expected: { [number]: number } = {}
+local relayBudget: { [Player]: number } = {}
+
+local function send(p: Player, action: string, data: any?)
+	if p.Parent == Players then
+		event:FireClient(p, action, data)
+	end
+end
+
+local function queueKey(p: Player): string
+	return tostring(p.UserId)
+end
+
+local function leaveQueue(w: Waiting)
+	if w.inQueue and queueMap then
+		w.inQueue = false
+		local key = queueKey(w.player)
+		task.spawn(function()
+			pcall(function()
+				(queueMap :: MemoryStoreSortedMap):RemoveAsync(key)
+			end)
+		end)
+	end
+end
+
+local function stopWaiting(p: Player)
+	local w = waiting[p]
+	if w then
+		waiting[p] = nil
+		leaveQueue(w)
+	end
+end
+
+local function publicInfo(p: Player): any
+	local l = loadouts[p] or Config.cleanLoadout(nil)
+	return {
+		userId = p.UserId,
+		name = p.DisplayName,
+		character = l.character,
+		noteskin = l.noteskin,
+		splash = l.splash,
+	}
+end
+
+local function startMatch(a: Player, b: Player)
+	stopWaiting(a)
+	stopWaiting(b)
+	-- the song: one of the two players' picks, at random
+	local la, lb = loadouts[a] or Config.cleanLoadout(nil), loadouts[b] or Config.cleanLoadout(nil)
+	local song = if math.random() < 0.5 then la.song else lb.song
+	local m: Match = {
+		players = { a, b },
+		song = song,
+		startAt = workspace:GetServerTimeNow() + Config.START_DELAY_SECONDS,
+		finished = {},
+		over = false,
+	}
+	matches[a] = m
+	matches[b] = m
+	-- the first player sings the chart's player notes, the second the opponent's
+	send(a, "match", { song = song, startAt = m.startAt, side = "player", them = publicInfo(b) })
+	send(b, "match", { song = song, startAt = m.startAt, side = "opponent", them = publicInfo(a) })
+end
+
+local function otherIn(m: Match, p: Player): Player?
+	for _, q in m.players do
+		if q ~= p then
+			return q
+		end
+	end
+	return nil
+end
+
+local function endMatch(m: Match, reason: string)
+	if m.over then
+		return
+	end
+	m.over = true
+	local results = {}
+	for _, q in m.players do
+		local f = m.finished[q]
+		results[tostring(q.UserId)] = {
+			name = q.DisplayName,
+			score = if f then f.score else 0,
+			misses = if f then f.misses else 0,
+			accuracy = if f then f.accuracy else 0,
+			finished = f ~= nil,
+		}
+	end
+	for _, q in m.players do
+		if matches[q] == m then
+			matches[q] = nil
+		end
+		send(q, "result", { reason = reason, results = results })
+	end
+end
+
+-- someone from another server claimed this player's queue entry and is on the way
+local function markClaimed(w: Waiting, by: number)
+	w.claimedBy = by
+	w.claimedAt = os.clock()
+	expected[by] = w.player.UserId
+	send(w.player, "status", { text = "OPPONENT FOUND" })
+end
+
+-- look for a player waiting in this server
+local function findLocal(p: Player): Player?
+	for q, w in waiting do
+		if q ~= p and not w.claimedBy and not matches[q] then
+			return q
+		end
+	end
+	return nil
+end
+
+local function quickMatch(p: Player)
+	if matches[p] or waiting[p] then
+		return
+	end
+	local q = findLocal(p)
+	if q then
+		startMatch(q, p)
+		return
+	end
+	waiting[p] = {
+		player = p,
+		since = os.clock(),
+		enteredAt = os.time(),
+		refreshedAt = 0,
+		inQueue = false,
+	}
+	send(p, "status", { text = "LOOKING FOR AN OPPONENT" })
+end
+
+-- the cross-server part, a few times a second at most
+local function writeEntry(w: Waiting)
+	if not queueMap then
+		return
+	end
+	local map = queueMap :: MemoryStoreSortedMap
+	local key = queueKey(w.player)
+	local value = { job = game.JobId, place = game.PlaceId, t = w.enteredAt }
+	local ok = pcall(function()
+		-- keep a claim that's already on it
+		map:UpdateAsync(key, function(old: any)
+			if type(old) == "table" and old.claimedBy then
+				return nil
+			end
+			return value
+		end, Config.QUEUE_ENTRY_SECONDS)
+	end)
+	if ok then
+		w.inQueue = true
+		w.refreshedAt = os.clock()
+	end
+end
+
+local function checkOwnClaim(w: Waiting)
+	if not queueMap or w.claimedBy then
+		return
+	end
+	local ok, value = pcall(function()
+		return (queueMap :: MemoryStoreSortedMap):GetAsync(queueKey(w.player))
+	end)
+	if ok and type(value) == "table" and type(value.claimedBy) == "number" then
+		markClaimed(w, value.claimedBy)
+	end
+end
+
+local function tryClaimOther(w: Waiting): boolean
+	if not queueMap then
+		return false
+	end
+	local map = queueMap :: MemoryStoreSortedMap
+	local ok, items = pcall(function()
+		return map:GetRangeAsync(Enum.SortDirection.Ascending, 50)
+	end)
+	if not ok or type(items) ~= "table" then
+		return false
+	end
+	local now = os.time()
+	for _, item in items do
+		local v = item.value
+		if type(v) ~= "table" or v.job == game.JobId or v.claimedBy or v.place ~= game.PlaceId then
+			continue
+		end
+		-- only move towards someone who was waiting first (ties: the lower user id waits)
+		local theirId = tonumber(item.key) or 0
+		local older = (v.t < w.enteredAt) or (v.t == w.enteredAt and theirId < w.player.UserId)
+		if not older or now - v.t > Config.QUEUE_ENTRY_SECONDS * 4 then
+			continue
+		end
+		local claimed = false
+		local job = v.job
+		pcall(function()
+			map:UpdateAsync(item.key, function(old: any)
+				if type(old) == "table" and not old.claimedBy and old.job == job then
+					old.claimedBy = w.player.UserId
+					claimed = true
+					return old
+				end
+				claimed = false
+				return nil
+			end, Config.ARRIVAL_TIMEOUT_SECONDS)
+		end)
+		if claimed then
+			local p = w.player
+			stopWaiting(p)
+			send(p, "status", { text = "OPPONENT FOUND", teleport = true })
+			local options = Instance.new("TeleportOptions")
+			options.ServerInstanceId = job
+			options:SetTeleportData({ versusWith = theirId, loadout = loadouts[p] })
+			local okTp = pcall(function()
+				TeleportService:TeleportAsync(game.PlaceId, { p }, options)
+			end)
+			if not okTp then
+				send(p, "status", { text = "COULDN'T JOIN, STILL LOOKING" })
+				quickMatch(p)
+			end
+			return true
+		end
+	end
+	return false
+end
+
+task.spawn(function()
+	while true do
+		task.wait(Config.QUEUE_POLL_SECONDS)
+		for p, w in table.clone(waiting) do
+			if waiting[p] ~= w or p.Parent ~= Players then
+				continue
+			end
+			if w.claimedBy then
+				-- the other player never came: back into the queue
+				if os.clock() - (w.claimedAt or 0) > Config.ARRIVAL_TIMEOUT_SECONDS then
+					expected[w.claimedBy] = nil
+					w.claimedBy = nil
+					w.enteredAt = os.time()
+					leaveQueue(w)
+					send(p, "status", { text = "LOOKING FOR AN OPPONENT" })
+				end
+				continue
+			end
+			if os.clock() - w.since < Config.LOCAL_FIRST_SECONDS then
+				continue
+			end
+			checkOwnClaim(w)
+			if w.claimedBy then
+				continue
+			end
+			if tryClaimOther(w) then
+				continue
+			end
+			if not w.inQueue or os.clock() - w.refreshedAt > Config.QUEUE_REFRESH_SECONDS then
+				writeEntry(w)
+			end
+		end
+		-- relay budgets refill
+		for p in relayBudget do
+			relayBudget[p] = 0
+		end
+	end
+end)
+
+local RELAY_ACTIONS = { hit = true, miss = true, drop = true, ghost = true, score = true }
+local MAX_RELAY_PER_POLL = 40 * Config.QUEUE_POLL_SECONDS
+
+event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
+	if type(action) ~= "string" then
+		return
+	end
+	if action == "loadout" then
+		loadouts[p] = Config.cleanLoadout(data)
+	elseif action == "quick" then
+		if type(data) == "table" then
+			loadouts[p] = Config.cleanLoadout(data)
+		end
+		quickMatch(p)
+	elseif action == "cancel" then
+		local w = waiting[p]
+		if w and w.claimedBy then
+			expected[w.claimedBy] = nil
+		end
+		stopWaiting(p)
+		send(p, "status", { text = "" })
+	elseif RELAY_ACTIONS[action] then
+		local m = matches[p]
+		local other = m and otherIn(m, p)
+		if not other or type(data) ~= "table" then
+			return
+		end
+		local used = (relayBudget[p] or 0) + 1
+		relayBudget[p] = used
+		if used > MAX_RELAY_PER_POLL then
+			return
+		end
+		-- only numbers and a short rating go on
+		local out = {
+			t = tonumber(data.t),
+			d = tonumber(data.d),
+			r = if type(data.r) == "string" then string.sub(data.r, 1, 8) else nil,
+			score = tonumber(data.score),
+			misses = tonumber(data.misses),
+			accuracy = tonumber(data.accuracy),
+			combo = tonumber(data.combo),
+		}
+		send(other, "remote", { kind = action, data = out })
+	elseif action == "finish" then
+		local m = matches[p]
+		if not m or type(data) ~= "table" then
+			return
+		end
+		m.finished[p] = {
+			score = tonumber(data.score) or 0,
+			misses = tonumber(data.misses) or 0,
+			accuracy = tonumber(data.accuracy) or 0,
+		}
+		local all = true
+		for _, q in m.players do
+			if not m.finished[q] and q.Parent == Players then
+				all = false
+			end
+		end
+		if all then
+			endMatch(m, "finished")
+		else
+			-- don't wait forever on the other one
+			task.delay(15, function()
+				endMatch(m, "finished")
+			end)
+		end
+	elseif action == "leave" then
+		local m = matches[p]
+		if m then
+			local other = otherIn(m, p)
+			matches[p] = nil
+			if other then
+				send(other, "opponentLeft")
+				endMatch(m, "left")
+			end
+		end
+	end
+end)
+
+Players.PlayerAdded:Connect(function(p: Player)
+	-- arrived by teleport for a match with someone waiting here
+	local data = p:GetJoinData()
+	local tp = data and data.TeleportData
+	if type(tp) == "table" then
+		if tp.loadout then
+			loadouts[p] = Config.cleanLoadout(tp.loadout)
+		end
+		local withId = tonumber(tp.versusWith)
+		if withId then
+			local deadline = os.clock() + 20
+			task.spawn(function()
+				-- wait for the client to be listening
+				task.wait(2)
+				while p.Parent == Players and os.clock() < deadline do
+					for q, w in waiting do
+						if q.UserId == withId and (w.claimedBy == nil or w.claimedBy == p.UserId) then
+							expected[p.UserId] = nil
+							startMatch(q, p)
+							return
+						end
+					end
+					task.wait(0.5)
+				end
+				if p.Parent == Players and not matches[p] then
+					send(p, "status", { text = "OPPONENT LEFT, LOOKING AGAIN" })
+					quickMatch(p)
+				end
+			end)
+		end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(p: Player)
+	stopWaiting(p)
+	loadouts[p] = nil
+	relayBudget[p] = nil
+	local m = matches[p]
+	if m then
+		matches[p] = nil
+		local other = otherIn(m, p)
+		if other then
+			send(other, "opponentLeft")
+			endMatch(m, "left")
+		end
+	end
+end)
+
+game:BindToClose(function()
+	for _, w in waiting do
+		leaveQueue(w)
+	end
+	task.wait(1)
+end)

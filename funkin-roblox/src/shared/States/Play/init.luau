@@ -36,6 +36,8 @@ local Stage = require(script.Stage)
 local Scripts = require(script.Scripts)
 local NoteStyles = require(script.NoteStyles)
 local Strumline = require(script.Strumline)
+local Versus = require(script.Versus)
+local VersusConfig = require(Funkin.Versus.Config)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 
@@ -148,6 +150,8 @@ function Play.new(manager, args: any?)
 	self.campaignTallies = a.campaignTallies or newTallies()
 	self.deathCounter = a.deaths or 0
 	self.isPracticeMode = a.practice == true
+	-- Versus (1v1 multiplayer): { side, stage, startAt, me = {...}, them = {...}, loadout }
+	self.versus = a.versus
 	self.clock = Clock.new()
 	self.camGame = Camera.new()
 	self.camHUD = Camera.new()
@@ -209,9 +213,20 @@ function Play:create(layer: Frame)
 	}
 	self.songName = (meta and meta.songName) or self.songId
 	self.difficulties = playData.difficulties or { self.difficulty }
+	local stageId = playData.stage or "mainStage"
+	local vs = self.versus
+	if vs then
+		-- each player is on the right of their own screen, on the background they picked
+		stageId = vs.stage
+		self.characters = {
+			boy = vs.me.character,
+			dad = vs.them.character,
+			girl = VersusConfig.girlFor(vs.stage),
+		}
+	end
 
 	-- the stage and characters (camGame)
-	self.stage = Stage.new(self.gameLayer, playData.stage or "mainStage", self.characters)
+	self.stage = Stage.new(self.gameLayer, stageId, self.characters)
 	-- stages and characters the chart's events switch to (ChangeStage / ChangeCharacter events), made up front
 	for _, e in chart.events or {} do
 		local v = e.value
@@ -242,17 +257,26 @@ function Play:create(layer: Frame)
 	-- strumlines (camHUD)
 	local playerNotes = ChartLoader.notesFor(chart, 0)
 	local opponentNotes = ChartLoader.notesFor(chart, 1)
+	if vs and vs.side == "opponent" then
+		-- the second player sings the chart's opponent part, on their own right side
+		playerNotes, opponentNotes = opponentNotes, playerNotes
+	end
 	self.totalPlayerNotes = #playerNotes
 	local speed = chart.scrollSpeed
 	-- the note style: "pixel" for week 6, "funkin" otherwise (playData.noteStyle)
-	self.noteStyle = NoteStyles.get(playData.noteStyle)
+	self.noteStyle = NoteStyles.get(if vs then vs.me.noteskin else playData.noteStyle)
+	local theirStyle = if vs then NoteStyles.get(vs.them.noteskin).id else self.noteStyle.id
 	self.playerStrumline = Strumline.new(self.hudLayer, true, speed, playerNotes, self.noteStyle.id)
-	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes, self.noteStyle.id)
+	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes, theirStyle)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
 	self.playerStrumline:setPosition(GAME_W / 2 + STRUMLINE_X_OFFSET, strumY)
 	self.opponentStrumline:setPosition(STRUMLINE_X_OFFSET, strumY)
 
 	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle)
+	if vs then
+		self.vs = Versus.new(self)
+		self.vs:setTheirChart(opponentNotes)
+	end
 	self:prefetch()
 
 	-- the song's length when there's no audio yet: the last note plus two seconds
@@ -457,6 +481,9 @@ function Play:handleEvent(e: any)
 			duration = tonumber(v.duration) or 4
 			ease = v.ease or "CLASSIC"
 			easeDir = v.easeDir or "In"
+		end
+		if self.versus and self.versus.side == "opponent" and (char == 0 or char == 1) then
+			char = 1 - char -- the chart's player part is the other player here
 		end
 		local slot = if char == 0 then "boy" elseif char == 1 then "dad" elseif char == 2 then "girl" else nil
 		local x, y = ox, oy
@@ -684,6 +711,39 @@ function Play:applyScore(score: number, rating: string, healthChange: number, is
 	self.songScore += score
 end
 
+-- my voice track and theirs: in Versus the second player sings the opponent's part
+function Play:myVoices(v: number)
+	if self.versus and self.versus.side == "opponent" then
+		self.songAudio:setOpponentVolume(v)
+	else
+		self.songAudio:setPlayerVolume(v)
+	end
+end
+
+function Play:theirVoices(v: number)
+	if self.versus and self.versus.side == "opponent" then
+		self.songAudio:setPlayerVolume(v)
+	else
+		self.songAudio:setOpponentVolume(v)
+	end
+end
+
+-- how much a rating moves the health bar (Versus: the other player's hits pull it back)
+function Play:healthFor(rating: string): number
+	if rating == "sick" then
+		return HEALTH_SICK_BONUS
+	elseif rating == "good" then
+		return HEALTH_GOOD_BONUS
+	elseif rating == "bad" then
+		return HEALTH_BAD_BONUS
+	elseif rating == "meh" then
+		return HEALTH_MEH_BONUS
+	elseif rating == "miss" then
+		return HEALTH_MISS_PENALTY
+	end
+	return 0
+end
+
 function Play:popUpScore(rating: string)
 	if rating == "miss" then
 		return
@@ -693,7 +753,7 @@ function Play:popUpScore(rating: string)
 	if self.tallies.combo >= 10 then
 		self.hud:displayCombo(self.tallies.combo, beatLen)
 	end
-	self.songAudio:setPlayerVolume(1)
+	self:myVoices(1)
 end
 
 function Play:goodNoteHit(n: any, eventTime: number)
@@ -712,6 +772,9 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	elseif rating == "meh" then
 		healthChange, isComboBreak = HEALTH_MEH_BONUS, true
 	end
+	if self.vs then
+		self.vs:localHit(n, rating)
+	end
 	local line = self.playerStrumline
 	line:hitNote(n, not isComboBreak, conductor.songPosition)
 	if rating == "sick" then
@@ -720,7 +783,7 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	if n.holdNoteSprite then
 		line:playNoteHoldCover(n.holdNoteSprite)
 	end
-	self.songAudio:setPlayerVolume(1)
+	self:myVoices(1)
 	local boy = self.stage:getCharacter("boy")
 	if not self:girlSings(n) and boy and boy.noteHit then
 		boy:noteHit(n.direction, n.noteData and n.noteData.kind)
@@ -791,8 +854,11 @@ function Play:onNoteMiss(n: any)
 	local comboBefore = self.tallies.combo
 	self:applyScore(-100, "miss", HEALTH_MISS_PENALTY, true)
 	self:playComboDropAnimation(comboBefore)
-	self.songAudio:setPlayerVolume(0)
+	self:myVoices(0)
 	Audio.playOnce("missnote" .. math.random(1, 3), 0.5 + math.random() * 0.1)
+	if self.vs then
+		self.vs:localMiss(n)
+	end
 	local boy = self.stage:getCharacter("boy")
 	local kind = n.noteData and n.noteData.kind
 	if boy then
@@ -804,8 +870,11 @@ end
 function Play:ghostNoteMiss(direction: number)
 	self.health += HEALTH_GHOST_MISS_PENALTY
 	self.songScore += SCORE_GHOST_MISS_PENALTY
-	self.songAudio:setPlayerVolume(0)
+	self:myVoices(0)
 	Audio.playOnce("missnote" .. math.random(1, 3), 0.1 + math.random() * 0.1)
+	if self.vs then
+		self.vs:ghost(direction)
+	end
 	local boy = self.stage:getCharacter("boy")
 	if boy then
 		boy:playSingAnimation(direction, true)
@@ -866,7 +935,10 @@ end
 function Play:processNotes(dt: number)
 	local songPos = Conductor.instance.songPosition
 	local opp = self.opponentStrumline
-	for _, n in table.clone(opp.notes) do
+	if self.vs then
+		self.vs:processOpponent(dt, songPos)
+	end
+	for _, n in (if self.vs then {} else table.clone(opp.notes)) do
 		if not n.alive then
 			continue
 		end
@@ -888,7 +960,7 @@ function Play:processNotes(dt: number)
 			if n.holdNoteSprite then
 				opp:playNoteHoldCover(n.holdNoteSprite)
 			end
-			self.songAudio:setOpponentVolume(1)
+			self:theirVoices(1)
 			local dad = self.stage:getCharacter("dad")
 			if not self:girlSings(n) and dad and dad.noteHit then
 				dad:noteHit(n.direction, n.noteData and n.noteData.kind)
@@ -930,6 +1002,9 @@ function Play:processNotes(dt: number)
 		end
 		if h.missedNote and not h.handledMiss then
 			h.handledMiss = true
+			if self.vs and h.hitNote then
+				self.vs:localDrop(h)
+			end
 			if h.scoreable and h.sustainLength > HOLD_DROP_PENALTY_THRESHOLD_MS then
 				local remainingSec = h.sustainLength / 1000
 				local comboBefore = self.tallies.combo
@@ -939,7 +1014,7 @@ function Play:processNotes(dt: number)
 					boy:playSingAnimation(h.direction, true)
 				end
 				self:playComboDropAnimation(comboBefore)
-				self.songAudio:setPlayerVolume(0)
+				self:myVoices(0)
 				Audio.playOnce("missnote" .. math.random(1, 3), 0.5 + math.random() * 0.1)
 			end
 		end
@@ -1033,6 +1108,10 @@ function Play:endSong()
 		return
 	end
 	self.songEnded = true
+	if self.vs then
+		self.vs:finish()
+		return
+	end
 	local score = math.floor(self.songScore)
 	local t = self.tallies
 	if not self.isStoryMode then
@@ -1352,7 +1431,9 @@ function Play:update(dt: number)
 	local stepHit, beatHit
 	if self.startingSong then
 		-- an opening cutscene holds the countdown back (Stranger Danger)
-		if not (self.scripts and self.scripts:holdsStart(dt)) then
+		if self.vs and self.vs:syncStart() then
+			-- both players count down from the same moment
+		elseif not (self.scripts and self.scripts:holdsStart(dt)) then
 			stepHit, beatHit = conductor:update(conductor.songPosition + dt * 1000, false)
 			self:updateCountdown()
 		end
@@ -1370,12 +1451,15 @@ function Play:update(dt: number)
 	end
 	local songPos = conductor.songPosition
 
-	if Controls.justPressed("PAUSE") then
+	if self.vs then
+		-- no pausing a match: BACK twice leaves it
+		self.vs:update(dt)
+	elseif Controls.justPressed("PAUSE") then
 		self:openPause()
 		self:render()
 		return
 	end
-	if Controls.justPressed("RESET") and not self.isPracticeMode then
+	if Controls.justPressed("RESET") and not self.isPracticeMode and not self.vs then
 		self.health = HEALTH_MIN
 	end
 
@@ -1408,17 +1492,19 @@ function Play:update(dt: number)
 
 	-- notes and input
 	self.playerStrumline:update(dt, songPos)
-	self.opponentStrumline:update(dt, songPos)
+	self.opponentStrumline:update(dt, if self.vs then songPos - VersusConfig.REMOTE_DISPLAY_DELAY_MS else songPos)
 	self:processInputQueue()
 	self:processNotes(dt)
 
 	-- health
 	self.health = math.clamp(self.health, HEALTH_MIN, HEALTH_MAX)
-	if self.health <= HEALTH_MIN and not self.isPracticeMode and not self.isPlayerDying then
+	if self.health <= HEALTH_MIN and not self.isPracticeMode and not self.isPlayerDying and not self.vs then
 		self:openGameOver()
 	end
 
-	self.hud:setScore(math.floor(self.songScore))
+	if not self.vs then
+		self.hud:setScore(math.floor(self.songScore))
+	end
 	self.hud:update(dt, self.health)
 	local holding, pressed = false, false
 	for _, action in NOTE_ACTIONS do
@@ -1456,6 +1542,9 @@ function Play:render()
 	if self.pause then
 		self.pause:render()
 	end
+	if self.vs then
+		self.vs:render()
+	end
 end
 
 function Play:destroy()
@@ -1469,6 +1558,10 @@ function Play:destroy()
 	self.songAudio:destroy()
 	self.playerStrumline:destroy()
 	self.opponentStrumline:destroy()
+	if self.vs then
+		self.vs:destroy()
+		self.vs = nil
+	end
 	self.hud:destroy()
 	self.scripts:destroy()
 	self.stage:destroy()

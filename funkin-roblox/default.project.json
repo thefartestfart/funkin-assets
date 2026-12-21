@@ -22,6 +22,12 @@
           "$path": "src/client"
         }
       }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "FunkinServer": {
+        "$path": "src/server"
+      }
     }
   }
 }
