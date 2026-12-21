@@ -112,3 +112,16 @@ These are typed in a command window opened in the same folder, after the file na
 - You can also set the key in a `ROBLOX_API_KEY` environment variable instead of pasting it.
 - `upload_progress.json` keeps every ID received so far. Don't delete it until everything
   is in your game.
+
+## Letting your published game use the assets (share_assets_with_game.bat)
+
+Roblox plays an uploaded sound only in games owned by the account (or group)
+that uploaded it. If your game is published from that same account, everyone
+already gets every picture and sound and you don't need this.
+
+If the game is published from another account or a group, double-click
+`share_assets_with_game.bat`, paste your game's link, then paste an API key
+made by the account that uploaded the assets. The key needs the Asset
+Permissions API with Write (asset-permissions:write). It gives your game
+permission to use every ID in AssetIds.luau, 50 at a time, and remembers what
+it has done in `upload/share_progress.json`. A grant can't be taken back.

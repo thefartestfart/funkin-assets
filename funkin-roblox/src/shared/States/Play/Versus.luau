@@ -32,6 +32,9 @@ local GRACE_MS = 900
 local MIN_HEIGHT, MAX_HEIGHT = 380, 780
 -- how far past the usual spot's edge a wide pick may reach toward the middle before it leans away
 local WIDE_ROOM = 80
+-- a very wide pick (two characters in one, a big coat) is shrunk to this width, or to the width of
+-- the background's own character when that is wider
+local MAX_WIDTH = 520
 
 local Versus = {}
 Versus.__index = Versus
@@ -380,7 +383,12 @@ function Versus:measureStage(stageId: string): any?
 	local pixel = PIXEL_STAGES[stageId] == true
 	local out: any = { unit = 1 }
 	local folder = Instance.new("Folder")
-	for slot, id in { boy = if pixel then "boy-pixel" else "boy", dad = if pixel then "senpai" else "dad" } do
+	local home = VersusConfig.STAGE_HOME[stageId]
+	local pair = {
+		boy = if home then home.boy elseif pixel then "boy-pixel" else "boy",
+		dad = if home then home.dad elseif pixel then "senpai" else "dad",
+	}
+	for slot, id in pair do
 		local sd = data.characters[slot]
 		if not sd then
 			folder:Destroy()
@@ -437,6 +445,11 @@ function Versus:placeCharacter(slot: string)
 	local base = c.baseScale or 1
 	local natural = math.clamp(bh * base, MIN_HEIGHT, MAX_HEIGHT)
 	local s = natural * stageRef.unit / bh
+	local bw = box.r - box.l
+	local room = math.max(MAX_WIDTH * stageRef.unit, ref.r - ref.l)
+	if bw > 0 and bw * s > room then
+		s = room / bw
+	end
 	c:setScale(s)
 	-- feet on the ground line, middle on the same spot
 	local refCx = (ref.l + ref.r) / 2

@@ -54,6 +54,10 @@ local NOT_FOR_VERSUS = { blazin = true }
 local DIFF_ORDER = { "easy", "normal", "hard", "harder", "nightmare", "maniac", "extras", "old" }
 local VARIATION_NAMES = { pico = "Pico Mix", harder = "Harder", bf = "Boy Mix" }
 
+-- STAGE_HOME[stage]: the player and opponent of the first song that uses that background, so a
+-- background the placement table has no measurements for can be measured with its own pair
+Config.STAGE_HOME = {} :: { [string]: { boy: string, dad: string } }
+
 local function buildSongs(): { any }
 	local Data = script.Parent.Parent:FindFirstChild("Data")
 	local charts = Data and Data:FindFirstChild("Charts")
@@ -112,6 +116,21 @@ local function buildSongs(): { any }
 			return a < b
 		end)
 		local baseName = (meta and meta.default and meta.default.songName) or songId
+		if meta then
+			for _, vm in meta do
+				local pd = type(vm) == "table" and vm.playData
+				local ch = pd and pd.characters
+				if type(pd) == "table" and type(pd.stage) == "string" and type(ch) == "table" then
+					if
+						not Config.STAGE_HOME[pd.stage]
+						and type(ch.player) == "string"
+						and type(ch.opponent) == "string"
+					then
+						Config.STAGE_HOME[pd.stage] = { boy = ch.player, dad = ch.opponent }
+					end
+				end
+			end
+		end
 		for _, variation in variations do
 			local diffs = {}
 			for _, d in DIFF_ORDER do
@@ -211,7 +230,6 @@ Config.CHARACTERS = {
 	{ id = "skymanifest", name = "Sky (Manifest)" },
 	{ id = "boy-candy", name = "Boyfriend (Candy)" },
 	{ id = "hijinx", name = "Hijinx" },
-	{ id = "majin", name = "Majin" },
 	{ id = "sunky1", name = "Sunky" },
 	{ id = "stranger", name = "Stranger" },
 	{ id = "fleatway", name = "Fleetway" },
@@ -241,32 +259,19 @@ Config.STAGES = {
 	{ id = "phillyTrainHarder", name = "Philly (Harder)" },
 	{ id = "limoRideHarder", name = "Limo (Harder)" },
 	{ id = "mallXmasHarder", name = "Mall (Harder)" },
-	{ id = "mallEvil", name = "Evil Mall" },
 	{ id = "schoolHarder", name = "School (Harder)" },
 	{ id = "schoolEvilHarder", name = "Evil School (Harder)" },
 	{ id = "tankmanBattlefieldHarder", name = "Battlefield (Harder)" },
 	{ id = "phillyStreetsHarder", name = "Philly Streets (Harder)" },
-	{ id = "phillyBlazin", name = "Blazin Rooftop" },
-	{ id = "whittyAlleyHarder", name = "Whitty's Alley (Harder)" },
-	{ id = "whittyAlleyBallistic", name = "Ballistic Alley" },
 	{ id = "dpz_kapiArcadeNew", name = "Arcade (New)" },
 	{ id = "dpz_kapiArcadeSunset", name = "Arcade Sunset" },
 	{ id = "dpz_kapiArcadeClosed", name = "Arcade (Closed)" },
 	{ id = "theShiftHarder", name = "The Shift (Harder)" },
 	{ id = "theShiftDark", name = "The Shift (Dark)" },
-	{ id = "theShiftManifest", name = "Manifest" },
 	{ id = "theShiftScenecore", name = "Scenecore" },
-	{ id = "hijinx", name = "Hijinx" },
-	{ id = "hide and seek", name = "Hide and Seek" },
 	{ id = "woods", name = "Woods" },
 	{ id = "sunky", name = "Sunky" },
-	{ id = "powerjack", name = "Powerjack" },
-	{ id = "piracy", name = "Piracy" },
 	{ id = "smoke", name = "Smoke" },
-	{ id = "nes", name = "Top Loader" },
-	{ id = "sonicexe", name = "Sonic.exe" },
-	{ id = "diabloforest", name = "Diablo Forest" },
-	{ id = "diablofinal", name = "Diablo Final" },
 }
 
 -- note skins and note splashes (both are note styles)
