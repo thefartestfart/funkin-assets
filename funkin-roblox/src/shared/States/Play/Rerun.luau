@@ -1045,7 +1045,7 @@ function Rerun:takesOpponentNote(n: any): boolean
 end
 
 -- SunkyMechanic.hxc: the tutorial card slides in from the right and back out; the scrambling hand
--- shows for 3 seconds (the note shuffle needs a module the mod doesn't have, so the notes stay put)
+-- shows for 3 seconds and throws my receptors about (see sunkyLanes)
 function Rerun:sunkyMechanic(v: any)
 	local L = self.play.overlayLayer
 	if v.showtutorial == true then
@@ -1094,10 +1094,129 @@ function Rerun:sunkyMechanic(v: any)
 				h.alpha = 0
 			end))
 		end
+		-- half a second in, the hand throws my receptors about (randomizeNotes)
+		self:track(self.clock:tween(0.5, 0, 1, nil, function() end, function()
+			self:sunkyScramble()
+		end))
+	end
+end
+
+-- SunkyMechanicModule (Fiddle Riddle): each of my receptors sits on an 80 px box that the mouse
+-- or a finger can drag anywhere on the screen; the notes come down their lane moved with it.
+local SUNKY_MAX_X, SUNKY_MAX_Y, SUNKY_BOX = 150, 120, 80
+function Rerun:sunkyLanes(): any
+	local sl = self.sunkyLaneState
+	if sl then
+		return sl
+	end
+	local line = self.play.playerStrumline
+	sl = { base = {}, off = {}, grabbed = nil, conns = {} }
+	for d = 0, 3 do
+		local s = line.strums[d + 1]
+		sl.base[d] = { s.x, s.y }
+		sl.off[d] = { x = 0, y = 0 }
+	end
+	line.laneOffsets = sl.off
+	self.sunkyLaneState = sl
+
+	local UIS = game:GetService("UserInputService")
+	local function toGame(pos: Vector3): (number?, number?)
+		local screen = self.play.gameLayer:FindFirstAncestor("Screen") :: GuiObject?
+		if not screen then
+			return nil
+		end
+		local inset = game:GetService("GuiService"):GetGuiInset()
+		local p = Vector2.new(pos.X, pos.Y) + inset
+		local ap, as = screen.AbsolutePosition, screen.AbsoluteSize
+		if as.X <= 0 or as.Y <= 0 then
+			return nil
+		end
+		return (p.X - ap.X) / as.X * GAME_W, (p.Y - ap.Y) / as.Y * GAME_H
+	end
+	local function boxOf(d: number): (number, number)
+		return sl.base[d][1] + 20 + sl.off[d].x, sl.base[d][2] + 20 + sl.off[d].y
+	end
+	local function isPointer(input: InputObject): boolean
+		return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+	end
+	local function moveTo(input: InputObject)
+		local d = sl.grabbed
+		if d == nil or (self.play.pause ~= nil) then
+			return
+		end
+		local x, y = toGame(input.Position)
+		if not x or not y then
+			return
+		end
+		-- the box's middle follows the pointer, kept on the screen
+		local bx = math.clamp(x - SUNKY_BOX / 2, 0, GAME_W - SUNKY_BOX)
+		local by = math.clamp(y - SUNKY_BOX / 2, 0, GAME_H - SUNKY_BOX)
+		self.clock:cancelTweensOf(sl.off[d])
+		sl.off[d].x = bx - 20 - sl.base[d][1]
+		sl.off[d].y = by - 20 - sl.base[d][2]
+	end
+	local function hook(signal: any, fn: (InputObject) -> ())
+		-- (the test harness's stand-in input service has no InputChanged)
+		if signal then
+			table.insert(sl.conns, signal:Connect(fn))
+		end
+	end
+	hook(UIS.InputBegan, function(input: InputObject)
+		if not isPointer(input) or sl.grabbed ~= nil or self.play.pause ~= nil then
+			return
+		end
+		local x, y = toGame(input.Position)
+		if not x or not y then
+			return
+		end
+		for d = 0, 3 do
+			local bx, by = boxOf(d)
+			if x >= bx and x <= bx + SUNKY_BOX and y >= by and y <= by + SUNKY_BOX then
+				sl.grabbed = d
+				moveTo(input)
+				break
+			end
+		end
+	end)
+	hook(UIS.InputChanged, function(input: InputObject)
+		if
+			input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			moveTo(input)
+		end
+	end)
+	hook(UIS.InputEnded, function(input: InputObject)
+		if isPointer(input) then
+			sl.grabbed = nil
+		end
+	end)
+	-- FlxG.mouse.visible = true
+	UIS.MouseIconEnabled = true
+	return sl
+end
+
+-- randomizeNotes: every box jumps up to 150 px sideways and 120 px up or down, kept on screen
+function Rerun:sunkyScramble()
+	local sl = self:sunkyLanes()
+	for d = 0, 3 do
+		local bx = sl.base[d][1] + 20 + sl.off[d].x
+		local by = sl.base[d][2] + 20 + sl.off[d].y
+		local nx = math.clamp(bx + math.random(-SUNKY_MAX_X, SUNKY_MAX_X), 0, GAME_W - SUNKY_BOX)
+		local ny = math.clamp(by + math.random(-SUNKY_MAX_Y, SUNKY_MAX_Y), 0, GAME_H - SUNKY_BOX)
+		self.clock:cancelTweensOf(sl.off[d])
+		self:track(self.clock:tweenProps(sl.off[d], {
+			x = nx - 20 - sl.base[d][1],
+			y = ny - 20 - sl.base[d][2],
+		}, 0.3, Clock.Ease.elasticOut))
 	end
 end
 
 function Rerun:updateFiddle()
+	-- the draggable receptors are there from the start (onCountdownStart)
+	if not self.sunkyLaneState and self.play.playerStrumline then
+		self:sunkyLanes()
+	end
 	local bar, icon = self.sunkyBar, self.sunkyIcon
 	local hp = self.play.health
 	if bar then
@@ -3515,6 +3634,15 @@ function Rerun:spaceStrumline()
 end
 
 function Rerun:reset()
+	-- a restart puts Fiddle Riddle's receptors back where they started
+	local sl = self.sunkyLaneState
+	if sl then
+		sl.grabbed = nil
+		for d = 0, 3 do
+			self.clock:cancelTweensOf(sl.off[d])
+			sl.off[d].x, sl.off[d].y = 0, 0
+		end
+	end
 	if self.smokeTurnTween then
 		self.smokeTurnTween:cancel()
 		self.smokeTurnTween = nil
@@ -4227,6 +4355,16 @@ end
 
 function Rerun:destroy()
 	self:reset()
+	local sl = self.sunkyLaneState
+	if sl then
+		for _, c in sl.conns do
+			c:Disconnect()
+		end
+		if self.play.playerStrumline then
+			self.play.playerStrumline.laneOffsets = nil
+		end
+		self.sunkyLaneState = nil
+	end
 	if self.introVideo then
 		self.introVideo.cutscene:destroy()
 		self.introVideo = nil

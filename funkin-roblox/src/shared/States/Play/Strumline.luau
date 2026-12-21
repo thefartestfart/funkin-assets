@@ -622,6 +622,7 @@ function Strumline:playNoteHoldCover(hold: any)
 	end
 	local s = cover.sprite
 	cover.holdNote = hold
+	cover.direction = dir
 	cover.alive = true
 	hold.cover = cover
 	s.visible = true
@@ -850,23 +851,44 @@ function Strumline:render(camera: any)
 		bg.ZIndex = Z_BACKGROUND
 		Sprite.place(bg, camera, self.x - BACKGROUND_PAD, 0, 4 * NOTE_SPACING + BACKGROUND_PAD * 2, GAME_H)
 	end
-	for _, s in self.strums do
+	-- laneOffsets (a song script's per-lane shift, e.g. Fiddle Riddle's scrambled receptors):
+	-- the receptor, its notes, holds and hold covers move with it; splashes stay put
+	local offs = self.laneOffsets
+	local function shifted(obj: any, dir: number?, draw: () -> ())
+		local o = offs and dir and offs[dir]
+		if o and (o.x ~= 0 or o.y ~= 0) then
+			obj.x += o.x
+			obj.y += o.y
+			draw()
+			obj.x -= o.x
+			obj.y -= o.y
+		else
+			draw()
+		end
+	end
+	for i, s in self.strums do
 		local a = s.alpha
 		s.alpha = a * self.alpha
-		s:render(camera)
+		shifted(s, i - 1, function()
+			s:render(camera)
+		end)
 		s.alpha = a
 	end
 	for _, h in self.holdNotes do
 		local a = h.alpha
 		h.alpha = a * self.alpha
-		h:render(camera, self.downscroll)
+		shifted(h, h.direction, function()
+			h:render(camera, self.downscroll)
+		end)
 		h.alpha = a
 	end
 	for _, n in self.notes do
 		local a = n.alpha
 		n.alpha = a * self.alpha
 		n.visible = n.alive and n.y > -GAME_H and n.y < GAME_H * 2
-		n:render(camera)
+		shifted(n, n.direction, function()
+			n:render(camera)
+		end)
 		n.alpha = a
 	end
 	-- FlxSpriteGroup.alpha: the strumline's alpha reaches its splashes and hold covers too
@@ -879,7 +901,9 @@ function Strumline:render(camera: any)
 	for _, c in self.covers do
 		local a = c.sprite.alpha
 		c.sprite.alpha = a * self.alpha
-		c.sprite:render(camera)
+		shifted(c.sprite, c.direction, function()
+			c.sprite:render(camera)
+		end)
 		c.sprite.alpha = a
 	end
 	-- pooled pieces stay hidden
