@@ -1257,6 +1257,8 @@ function Play:openGameOver()
 	root.Size = UDim2.fromScale(1, 1)
 	root.ZIndex = 6000
 	local g = { root = root, confirmed = false, canInput = false, boy = if real then boy else nil }
+	-- a song script's own game over (Kapi's arcade machine), if it has one
+	g.style = if hasDeath then self.scripts:deathStyle() else nil
 	self.gameOver = g
 
 	if real then
@@ -1298,7 +1300,10 @@ function Play:openGameOver()
 			boy:playAnimation("fakeoutDeath", true)
 		else
 			boy:playAnimation("firstDeath", true)
-			Audio.playOnce("fnf_loss_sfx")
+			Audio.playOnce(if g.style then g.style.lossSound else "fnf_loss_sfx")
+			if g.style then
+				g.style.start(boy)
+			end
 		end
 	else
 		root.Parent = self.overlayLayer
@@ -1329,7 +1334,7 @@ end
 function Play:startDeathMusic()
 	local g = self.gameOver
 	if g and not g.music then
-		g.music = Audio.loadLoop("gameOver", 1)
+		g.music = Audio.loadLoop(if g.style then g.style.music else "gameOver", 1)
 		g.music:play(true)
 	end
 end
@@ -1346,6 +1351,9 @@ function Play:closeGameOver()
 		g.music:destroy()
 	end
 	g.root:Destroy()
+	if g.style then
+		g.style.stop()
+	end
 	if g.boy then
 		g.boy.isDead = false
 		g.boy:resetCharacter()
@@ -1371,6 +1379,12 @@ function Play:updateGameOver(dt: number)
 		then
 			self:startDeathMusic()
 			boy:playAnimation("deathLoop")
+			if g.style then
+				g.style.loop()
+			end
+		end
+		if g.style then
+			g.style.update(dt)
 		end
 	end
 	if g.confirmed or not g.canInput then
@@ -1382,7 +1396,10 @@ function Play:updateGameOver(dt: number)
 			g.music:destroy()
 			g.music = nil
 		end
-		Audio.playOnce("gameOverEnd")
+		Audio.playOnce(if g.style then g.style.endSound else "gameOverEnd")
+		if g.style then
+			g.style.confirm()
+		end
 		if boy then
 			if boy:hasAnimation("deathConfirm") then
 				boy:playAnimation("deathConfirm", true)

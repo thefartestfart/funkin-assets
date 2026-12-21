@@ -196,6 +196,14 @@ end
 
 -- the song starts over (onCountdownStart / onSongRetry)
 -- the running tankmen only appear mid-song, so ask for their pictures up front
+-- a song's own game over (a different picture, music and sounds), or nil for the usual one
+function Scripts:deathStyle(): any?
+	if self.kapi then
+		return self.kapi:deathStyle()
+	end
+	return nil
+end
+
 function Scripts:prefetch()
 	if self.tankmenEnabled then
 		Assets.prefetch("Atlases", TANKMAN_SHEET)

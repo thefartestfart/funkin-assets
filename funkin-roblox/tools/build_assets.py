@@ -1263,6 +1263,9 @@ KAPI_STAGES = ("dpz_kapiArcade", "dpz_kapiArcadeClosed", "dpz_kapiArcadeNew", "d
                "dpz_kapiArcadeSunset", "dpz_kapiGNWZone", "dpz_unknown")
 for _kid in KAPI_STAGES:
     STAGE_SCRIPT_SPRITES[_kid] = [("shared", "dpz/kapi/notestyle/kapicountdown")]
+# DpzKapiKapiDeathModule.hxc: Meowgen, Scratch Post and Pyoro's game over is the arcade machine's broken heart
+for _kid in ("dpz_kapiArcadeNew",):
+    STAGE_SCRIPT_SPRITES[_kid] = STAGE_SCRIPT_SPRITES[_kid] + [("shared", "dpz/kapi/stage/deathNew", "animate")]
 # Dissonance (Remake) (stages/whiteAcropolis.lua, a Psych Engine script): the sky, the scrolling ruins,
 # the snow and the arrows' glow, all drawn by Play/Dissonance.luau
 STAGE_SCRIPT_SPRITES["whiteAcropolis"] = [("shared", "dissonance/" + p, "image") for p in (
@@ -1329,6 +1332,11 @@ for _sid in ("theShift", "theShiftErect", "theShiftDark", "theShiftDarkErect", "
     STAGE_SCRIPT_SOUNDS[_sid.replace("Erect", "Harder")] = SKY_SOUNDS
 for _kid in KAPI_STAGES:
     STAGE_SCRIPT_SOUNDS[_kid] = [("kapi_startSong", "sounds/gameplay/countdown/kapi/startSong")]
+for _kid in ("dpz_kapiArcadeNew",):
+    STAGE_SCRIPT_SOUNDS[_kid] = STAGE_SCRIPT_SOUNDS[_kid] + [
+        ("kapi_gameOver", "music/gameplay/gameover/gameOver-newKapi"),
+        ("kapi_gameOverEnd", "music/gameplay/gameover/gameOverEnd-newKapi"),
+        ("kapi_fnf_loss_sfx", "sounds/gameplay/gameover/fnf_loss_sfx-newKapi")]
 
 
 NOTE_DIRS = ("left", "down", "up", "right")

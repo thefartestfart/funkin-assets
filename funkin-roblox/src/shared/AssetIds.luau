@@ -3,6 +3,22 @@
 -- "rbxassetid://0" means "not uploaded yet" (the game shows a stand-in).
 return {
 	Images = {
+		["shared_dpz_kapi_stage_deathNew_1"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_2"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_3"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_4"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_5"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_6"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_7"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_8"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_9"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_10"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_11"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_12"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_13"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_14"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_15"] = "rbxassetid://0",
+		["shared_dpz_kapi_stage_deathNew_16"] = "rbxassetid://0",
 		["mainmenu_storymode_1"] = "rbxassetid://137100670109069",
 		["mainmenu_freeplay_1"] = "rbxassetid://115575828711174",
 		["mainmenu_merch_1"] = "rbxassetid://129140090177647",
@@ -12285,6 +12301,9 @@ return {
 		["cshq_twisss_393"] = "rbxassetid://103960371343701",
 	},
 	Sounds = {
+		["kapi_gameOver"] = "rbxassetid://0",
+		["kapi_gameOverEnd"] = "rbxassetid://0",
+		["kapi_fnf_loss_sfx"] = "rbxassetid://0",
 		["scrollMenu"] = "rbxassetid://136340024904351",
 		["confirmMenu"] = "rbxassetid://133910215108958",
 		["cancelMenu"] = "rbxassetid://93652159058224",

@@ -16,6 +16,8 @@
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
+local AnimateSprite = require(Funkin.Engine.AnimateSprite)
+local Camera = require(Funkin.Engine.Camera)
 local Assets = require(Funkin.Engine.Assets)
 local Audio = require(Funkin.Engine.Audio)
 local Clock = require(Funkin.Engine.Clock)
@@ -28,6 +30,9 @@ local GAME_W, GAME_H = 1280, 720
 local TRAFFIC_PATH = "dpz/kapi/notestyle/kapicountdown"
 local START_SOUND = "kapi_startSong"
 local PYORO_BG = "dpz/kapi/stage/pyoro/bg"
+-- DpzKapiKapiDeathModule.hxc: on these songs the game over is the arcade machine's heart breaking
+local DEATH_PATH = "shared/dpz/kapi/stage/deathNew"
+local DEATH_SONGS = { dpz_meowgen = true, ["dpz_scratch-post"] = true, dpz_pyoro = true }
 local DARK_TINT = Color3.fromRGB(0x87, 0x6a, 0x73)
 local GREY_TINT = Color3.fromRGB(128, 128, 128)
 local WHITE = Color3.new(1, 1, 1)
@@ -295,6 +300,12 @@ end
 function Kapi:prefetch()
 	Assets.prefetch("Atlases", TRAFFIC_PATH)
 	Assets.prefetchSound(START_SOUND)
+	if DEATH_SONGS[self.play.songId] then
+		Assets.prefetch("Animate", DEATH_PATH)
+		for _, sound in { "kapi_fnf_loss_sfx", "kapi_gameOver", "kapi_gameOverEnd" } do
+			Assets.prefetchSound(sound)
+		end
+	end
 	if self.isPyoro then
 		for i = 1, 4 do
 			Assets.prefetch("Images", PYORO_BG .. i)
@@ -409,6 +420,64 @@ function Kapi:setVisible(on: boolean)
 			s.gui.Visible = on and s.visible
 		end
 	end
+end
+
+------------------------------------------------------------------------ modules/DpzKapiKapiDeathModule.hxc
+
+-- The game over on Meowgen and Scratch Post: the boy is hidden, and the arcade machine in the middle of
+-- the screen plays its heart breaking, its loop and its last bit in step with the boy's death animations,
+-- with the mod's own game over music and sounds.
+function Kapi:deathStyle(): any?
+	if not DEATH_SONGS[self.play.songId] or not Assets.hasData("Animate", DEATH_PATH) then
+		return nil
+	end
+	local play = self.play
+	local style = {
+		lossSound = "kapi_fnf_loss_sfx",
+		music = "kapi_gameOver",
+		endSound = "kapi_gameOverEnd",
+	}
+	local cam = Camera.new()
+	local sprite: any = nil
+	local boy: any = nil
+	function style.start(b: any)
+		boy = b
+		b.visible = false
+		sprite = AnimateSprite.new(play.overlayLayer, DEATH_PATH)
+		sprite:addByFrameLabel("firstDeath", "breakHeart", 48, false)
+		sprite:addByFrameLabel("deathLoop", "machineLoop", 48, true)
+		sprite:addByFrameLabel("deathConfirm", "machineFinal", 48, false)
+		sprite:play("firstDeath", true)
+		sprite:updateHitbox()
+		sprite:screenCenter()
+		sprite.zIndex = 6100
+	end
+	function style.loop()
+		if sprite then
+			sprite:play("deathLoop", false)
+		end
+	end
+	function style.confirm()
+		if sprite then
+			sprite:play("deathConfirm", true)
+		end
+	end
+	function style.update(dt: number)
+		if sprite then
+			sprite:update(dt)
+			sprite:render(cam)
+		end
+	end
+	function style.stop()
+		if sprite then
+			sprite:destroy()
+			sprite = nil
+		end
+		if boy then
+			boy.visible = true
+		end
+	end
+	return style
 end
 
 function Kapi:destroy()

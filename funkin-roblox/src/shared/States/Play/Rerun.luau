@@ -3535,6 +3535,8 @@ function Rerun:songEvent(e: any)
 		self.addLyricsCentered = v.isCentered == true
 	elseif kind == "PlayVideo" then
 		self:playVideo(v, e.time or 0)
+	elseif kind == "Camera Twist" then
+		self:cameraTwist(tonumber(v["Value 1"]) or 0, tonumber(v["Value 2"]) or 0)
 	elseif kind == "Scroll Switch" then
 		self:scrollSwitch()
 	elseif kind == "SunkyMechanic" then
@@ -3770,6 +3772,7 @@ function Rerun:reset()
 		self:resetPiracy()
 	end
 	self:clearVideos()
+	self:clearTwist()
 	if self.song == "stranger-danger" and not self.playedIntroVideo then
 		self.playedIntroVideo = true
 		self:startIntroVideo()
@@ -3929,6 +3932,9 @@ function Rerun:onTime(beat: number, step: number)
 			if self.piracy then
 				self:piracyStep(s)
 			end
+			if self.twist and self.twist.on then
+				self:twistStep(s)
+			end
 		end
 		self.lastStep = step
 	end
@@ -3940,6 +3946,9 @@ function Rerun:onTime(beat: number, step: number)
 			for b = math.max(self.lastBeat + 1, beat - 2), beat do
 				self:powerjackBeat(b)
 			end
+		end
+		if self.twist and self.twist.on and beat >= 0 then
+			self:twistBeat(beat)
 		end
 		self.lastBeat = beat
 	end
@@ -4142,6 +4151,83 @@ function Rerun:shakeGame(intensity: number, secs: number)
 	self.gameShake = { intensity = intensity, left = secs }
 end
 
+------------------------------------------------------------------------ events/CameraTwistEvent.hxc
+
+-- Camera Twist: on every beat the game and the HUD tip over by a degree, one way then the other, and
+-- slide a pixel; the HUD also bobs up 6 px on each beat's first step and back down on its third.
+-- Value 2 at 0 turns it off and both level out over a second.
+function Rerun:cameraTwist(i1: number, i2: number)
+	local tw = self.twist or { angle = 0, x = 0, hudY = 0, handles = {} }
+	self.twist = tw
+	tw.i1, tw.i2 = i1, i2
+	tw.on = i2 ~= 0
+	if not tw.on then
+		self:twistTween("angle", 0, 1, Clock.Ease.sineInOut)
+	end
+end
+
+function Rerun:twistTween(field: string, to: number, seconds: number, ease: any)
+	local tw = self.twist
+	local old = tw.handles[field]
+	if old then
+		old:cancel()
+	end
+	local from = tw[field]
+	tw.handles[field] = self:track(self.clock:tween(math.max(seconds, 0.001), from, to, ease, function(v)
+		tw[field] = v
+	end))
+end
+
+function Rerun:twistBeat(beat: number)
+	local tw = self.twist
+	local side = if beat % 2 == 0 then 1 else -1
+	local stepSec = Conductor.instance:stepLengthMs() * 0.002
+	local beatSec = Conductor.instance:beatLengthMs() * 0.001
+	tw.angle = side * tw.i2
+	self:twistTween("angle", side * tw.i1, stepSec, Clock.Ease.circOut)
+	self:twistTween("x", -side * tw.i1, beatSec, Clock.Ease.linear)
+end
+
+function Rerun:twistStep(step: number)
+	local tw = self.twist
+	local stepSec = Conductor.instance:stepLengthMs() * 0.002
+	if step % 4 == 0 then
+		self:twistTween("hudY", -6 * tw.i2, stepSec, Clock.Ease.circOut)
+	elseif step % 4 == 2 then
+		self:twistTween("hudY", 0, stepSec, (Clock.Ease :: any).sineIn or Clock.Ease.quadIn)
+	end
+end
+
+function Rerun:applyTwist()
+	local tw = self.twist
+	if not tw then
+		return
+	end
+	local play = self.play
+	play.gameLayer.Rotation = tw.angle
+	play.hudLayer.Rotation = tw.angle
+	if not self.gameShake then
+		play.gameLayer.Position = UDim2.fromOffset(tw.x, 0)
+	end
+	play.hudLayer.Position = UDim2.fromOffset(tw.x, tw.hudY)
+end
+
+function Rerun:clearTwist()
+	local tw = self.twist
+	if not tw then
+		return
+	end
+	for _, h in tw.handles do
+		h:cancel()
+	end
+	self.twist = nil
+	local play = self.play
+	play.gameLayer.Rotation = 0
+	play.hudLayer.Rotation = 0
+	play.gameLayer.Position = UDim2.new(0, 0, 0, 0)
+	play.hudLayer.Position = UDim2.new(0, 0, 0, 0)
+end
+
 function Rerun:updateGameShake(dt: number)
 	local sh = self.gameShake
 	local layer = self.play.gameLayer
@@ -4181,6 +4267,7 @@ end
 
 function Rerun:update(dt: number, _songPos: number)
 	self:updateGameShake(dt)
+	self:applyTwist()
 	for _, g in self.hsGhosts or {} do
 		if g.char.curPart then
 			g.char.curPart:update(dt)
