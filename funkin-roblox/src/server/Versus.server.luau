@@ -54,6 +54,8 @@ type Match = {
 	players: { Player },
 	song: string,
 	startAt: number,
+	ready: { [Player]: boolean }, -- loaded the song and waiting to count down
+	started: boolean,
 	finished: { [Player]: any },
 	over: boolean,
 }
@@ -64,6 +66,8 @@ local matches: { [Player]: Match } = {}
 -- players who arrived by teleport to play someone here: [arriving userId] = waiting userId
 local expected: { [number]: number } = {}
 local relayBudget: { [Player]: number } = {}
+
+local startCountdown: (m: any) -> ()
 
 local function send(p: Player, action: string, data: any?)
 	if p.Parent == Players then
@@ -106,24 +110,53 @@ local function publicInfo(p: Player): any
 	}
 end
 
+-- both players start counting down from the same moment, a little ahead so the message gets there
+function startCountdown(m: any)
+	if m.started or m.over then
+		return
+	end
+	m.started = true
+	m.startAt = workspace:GetServerTimeNow() + Config.READY_LEAD_SECONDS
+	for _, q in m.players do
+		send(q, "start", { startAt = m.startAt })
+	end
+end
+
 local function startMatch(a: Player, b: Player)
 	stopWaiting(a)
 	stopWaiting(b)
 	-- the song: one of the two players' picks, at random
 	local la, lb = loadouts[a] or Config.cleanLoadout(nil), loadouts[b] or Config.cleanLoadout(nil)
-	local song = if math.random() < 0.5 then la.song else lb.song
+	local pickA = math.random() < 0.5
+	local song = if pickA then la.song else lb.song
+	local difficulty = if pickA then la.difficulty else lb.difficulty
 	local m: Match = {
 		players = { a, b },
 		song = song,
 		startAt = workspace:GetServerTimeNow() + Config.START_DELAY_SECONDS,
+		ready = {},
+		started = false,
 		finished = {},
 		over = false,
 	}
 	matches[a] = m
 	matches[b] = m
+	-- the countdown starts once both have loaded the song (see "ready"); a player whose game never says
+	-- so doesn't hold the other one up for ever
+	task.delay(Config.READY_TIMEOUT_SECONDS, function()
+		startCountdown(m)
+	end)
 	-- the first player sings the chart's player notes, the second the opponent's
-	send(a, "match", { song = song, startAt = m.startAt, side = "player", them = publicInfo(b) })
-	send(b, "match", { song = song, startAt = m.startAt, side = "opponent", them = publicInfo(a) })
+	send(
+		a,
+		"match",
+		{ song = song, difficulty = difficulty, startAt = m.startAt, side = "player", them = publicInfo(b) }
+	)
+	send(
+		b,
+		"match",
+		{ song = song, difficulty = difficulty, startAt = m.startAt, side = "opponent", them = publicInfo(a) }
+	)
 end
 
 local function otherIn(m: Match, p: Player): Player?
@@ -369,6 +402,21 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 			combo = tonumber(data.combo),
 		}
 		send(other, "remote", { kind = action, data = out })
+	elseif action == "ready" then
+		local m = matches[p]
+		if not m or m.started then
+			return
+		end
+		m.ready[p] = true
+		local all = true
+		for _, q in m.players do
+			if not m.ready[q] and q.Parent == Players then
+				all = false
+			end
+		end
+		if all then
+			startCountdown(m)
+		end
 	elseif action == "finish" then
 		local m = matches[p]
 		if not m or type(data) ~= "table" then

@@ -243,6 +243,22 @@ function PreferencesMenu:createPrefItems()
 		end,
 		Preferences.downscroll
 	)
+	self:createPrefItemCheckbox(
+		"Middlescroll",
+		"When enabled, your arrows sit in the middle of the screen.",
+		function(value)
+			Preferences.middlescroll = value
+		end,
+		Preferences.middlescroll
+	)
+	self:createPrefItemCheckbox(
+		"Show Opponent Notes",
+		"With middlescroll on, the opponent's arrows stay faded at the sides of the screen.",
+		function(value)
+			Preferences.middlescrollOpponentNotes = value
+		end,
+		Preferences.middlescrollOpponentNotes
+	)
 	self:createPrefItemPercentage(
 		"Strumline Background",
 		"Show a semi-transparent background behind the strumline.",

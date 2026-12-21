@@ -1,8 +1,8 @@
 --!strict
 -- Save: scores, like Funkin's Save class (only the parts the menus read so far).
 --
--- For now scores only last while the game is open. Keeping them between visits
--- needs a server script with a DataStore; that comes with gameplay.
+-- Engine/Persist.luau keeps them between visits: it sends Save.export() to the server, which keeps
+-- it in a DataStore (src/server/SaveData.server.luau), and gives it back with Save.import().
 
 local Save = {}
 
@@ -83,6 +83,81 @@ function Save.clearData()
 	table.clear(charactersSeen)
 	charactersSeen.boy = true
 	Save.oldChar = false
+end
+
+-- everything above as plain tables, for the server to keep
+function Save.export(): any
+	local seen = {}
+	for id in charactersSeen do
+		table.insert(seen, id)
+	end
+	local favs = {}
+	for id in favorites do
+		table.insert(favs, id)
+	end
+	return {
+		levelScores = levelScores,
+		songScores = songScores,
+		favorites = favs,
+		charactersSeen = seen,
+		oldChar = Save.oldChar,
+	}
+end
+
+-- a score entry as kept: a number score and, if there, number tallies
+local function cleanScore(v: any): ScoreData?
+	if type(v) ~= "table" or type(v.score) ~= "number" then
+		return nil
+	end
+	local tallies: { [string]: number }? = nil
+	if type(v.tallies) == "table" then
+		local t = {}
+		for k, n in v.tallies do
+			if type(k) == "string" and type(n) == "number" then
+				t[k] = n
+			end
+		end
+		tallies = t
+	end
+	return { score = v.score, tallies = tallies }
+end
+
+-- what the server kept: merged in, keeping the higher score where both have one
+function Save.import(data: any)
+	if type(data) ~= "table" then
+		return
+	end
+	for _, pair in { { data.levelScores, levelScores }, { data.songScores, songScores } } do
+		local from, into = pair[1], pair[2]
+		if type(from) == "table" then
+			for key, v in from do
+				local score = cleanScore(v)
+				if type(key) == "string" and score then
+					local old = into[key]
+					if not old or score.score > old.score then
+						into[key] = score
+					end
+				end
+			end
+		end
+	end
+	if type(data.favorites) == "table" then
+		for _, id in data.favorites do
+			if type(id) == "string" then
+				favorites[id] = true
+			end
+		end
+	end
+	if type(data.charactersSeen) == "table" then
+		for _, id in data.charactersSeen do
+			if type(id) == "string" then
+				charactersSeen[id] = true
+			end
+		end
+	end
+	if data.oldChar == true then
+		Save.oldChar = true
+	end
 end
 
 return Save

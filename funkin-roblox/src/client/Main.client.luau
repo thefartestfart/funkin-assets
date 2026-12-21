@@ -46,6 +46,8 @@ end
 
 local _, screen = Canvas.create()
 Controls.init()
+-- scores, options and keys from earlier visits (the server keeps them in a DataStore)
+require(Funkin:WaitForChild("Engine"):WaitForChild("Persist")).start()
 MobileControls.init(screen)
 
 local manager = StateManager.new(screen)

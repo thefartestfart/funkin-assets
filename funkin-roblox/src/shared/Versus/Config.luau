@@ -18,42 +18,163 @@ Config.ARRIVAL_TIMEOUT_SECONDS = 40 -- how long a claimed player waits for the o
 
 -- how far ahead the song starts once both are matched (the VS screen plays meanwhile)
 Config.START_DELAY_SECONDS = 6
+-- the countdown waits until both players have loaded the song, then starts this far ahead
+Config.READY_LEAD_SECONDS = 1.5
+-- the longest the countdown waits for the other player to finish loading
+Config.READY_TIMEOUT_SECONDS = 45
 -- the other player's notes are shown this much later than the song, so their hits (sent over
 -- the network) arrive before their notes reach the receptors
 Config.REMOTE_DISPLAY_DELAY_MS = 300
 
--- songs both players can be given (Base game and mod songs that play with any stage)
-Config.SONGS = {
-	{ id = "bopeebo", name = "Bopeebo" },
-	{ id = "fresh", name = "Fresh" },
-	{ id = "dadbattle", name = "Dadbattle" },
-	{ id = "spookeez", name = "Spookeez" },
-	{ id = "south", name = "South" },
-	{ id = "pico", name = "Pico" },
-	{ id = "philly-nice", name = "Philly Nice" },
-	{ id = "blammed", name = "Blammed" },
-	{ id = "satin-panties", name = "Satin Panties" },
-	{ id = "high", name = "High" },
-	{ id = "milf", name = "M.I.L.F" },
-	{ id = "cocoa", name = "Cocoa" },
-	{ id = "eggnog", name = "Eggnog" },
-	{ id = "senpai", name = "Senpai" },
-	{ id = "roses", name = "Roses" },
-	{ id = "thorns", name = "Thorns" },
-	{ id = "ugh", name = "Ugh" },
-	{ id = "guns", name = "Guns" },
-	{ id = "stress", name = "Stress" },
-	{ id = "darnell", name = "Darnell" },
-	{ id = "lit-up", name = "Lit Up" },
-	{ id = "2hot", name = "2hot" },
-	{ id = "lo-fight", name = "Lo-Fight" },
-	{ id = "overhead", name = "Overhead" },
-	{ id = "ballistic", name = "Ballistic" },
-	{ id = "dpz_wocky", name = "Wocky" },
-	{ id = "dpz_beathoven", name = "Beathoven" },
-	{ id = "sky", name = "Sky" },
-	{ id = "manifest", name = "Manifest" },
+-- songs both players can be given: every song and mix in the game with a chart, in Freeplay's week
+-- order. An entry's id is the song id, with ":<variation>" for another mix ("sky:pico"); each entry
+-- carries the difficulties its charts have.
+local WEEK_ORDER = {
+	"tutorial",
+	"week1",
+	"week2",
+	"week3",
+	"week4",
+	"week5",
+	"week6",
+	"week7",
+	"weekend1",
+	"bonusweek",
+	"DpzKapiKapiWeek1",
+	"DpzKapiKapiWeek2",
+	"DpzKapikapiWeekGNW",
+	"weekSky",
+	"weekScene",
+	"dissonance",
+	"hijinx",
+	"Rerun Week",
 }
+-- songs that don't play as a plain 1v1 chart (Blazin is fought with punches, not arrows)
+local NOT_FOR_VERSUS = { blazin = true }
+local DIFF_ORDER = { "easy", "normal", "hard", "harder", "nightmare", "maniac", "extras", "old" }
+local VARIATION_NAMES = { pico = "Pico Mix", harder = "Harder", bf = "Boy Mix" }
+
+local function buildSongs(): { any }
+	local Data = script.Parent.Parent:FindFirstChild("Data")
+	local charts = Data and Data:FindFirstChild("Charts")
+	local songsData = Data and Data:FindFirstChild("Songs")
+	local levels = Data and Data:FindFirstChild("Levels")
+	if not charts then
+		return { { id = "bopeebo", name = "Bopeebo", difficulties = { "easy", "normal", "hard" } } }
+	end
+	local order: { string } = {}
+	local seen: { [string]: boolean } = {}
+	local function add(songId: string)
+		if not seen[songId] and charts:FindFirstChild(songId) and not NOT_FOR_VERSUS[songId] then
+			seen[songId] = true
+			table.insert(order, songId)
+		end
+	end
+	for _, weekId in WEEK_ORDER do
+		local m = levels and levels:FindFirstChild(weekId)
+		if m and m:IsA("ModuleScript") then
+			local ok, level = pcall(require, m)
+			if ok and type(level) == "table" and type(level.songs) == "table" then
+				for _, songId in level.songs do
+					add(songId)
+				end
+			end
+		end
+	end
+	local rest = {}
+	for _, f in charts:GetChildren() do
+		if not seen[f.Name] then
+			table.insert(rest, f.Name)
+		end
+	end
+	table.sort(rest)
+	for _, songId in rest do
+		add(songId)
+	end
+
+	local list = {}
+	for _, songId in order do
+		local meta: any = nil
+		local sm = songsData and songsData:FindFirstChild(songId)
+		if sm and sm:IsA("ModuleScript") then
+			local ok, d = pcall(require, sm)
+			meta = if ok and type(d) == "table" then d else nil
+		end
+		local folder = charts:FindFirstChild(songId) :: Instance
+		local variations = {}
+		for _, v in folder:GetChildren() do
+			table.insert(variations, v.Name)
+		end
+		table.sort(variations, function(a, b)
+			if a == "default" or b == "default" then
+				return a == "default"
+			end
+			return a < b
+		end)
+		local baseName = (meta and meta.default and meta.default.songName) or songId
+		for _, variation in variations do
+			local diffs = {}
+			for _, d in DIFF_ORDER do
+				if folder[variation]:FindFirstChild(d) then
+					table.insert(diffs, d)
+				end
+			end
+			for _, m in folder[variation]:GetChildren() do
+				if not table.find(diffs, m.Name) then
+					table.insert(diffs, m.Name)
+				end
+			end
+			if #diffs > 0 then
+				local name = (meta and meta[variation] and meta[variation].songName) or baseName
+				if variation ~= "default" and name == baseName then
+					name ..= " (" .. (VARIATION_NAMES[variation] or variation) .. ")"
+				end
+				table.insert(list, {
+					id = if variation == "default" then songId else songId .. ":" .. variation,
+					name = name,
+					songId = songId,
+					variation = variation,
+					difficulties = diffs,
+				})
+			end
+		end
+	end
+	return list
+end
+Config.SONGS = buildSongs()
+
+local songById: { [string]: any } = {}
+for _, e in Config.SONGS do
+	songById[e.id] = e
+end
+
+-- the song, mix and difficulties of a song entry's id
+function Config.songEntry(id: string): any?
+	return songById[id]
+end
+
+-- the difficulties of a song entry, as a picker list
+function Config.difficultyList(songEntryId: string): { any }
+	local e = songById[songEntryId]
+	local out = {}
+	for _, d in (e and e.difficulties) or { "hard" } do
+		table.insert(out, { id = d, name = string.upper(string.sub(d, 1, 1)) .. string.sub(d, 2) })
+	end
+	return out
+end
+
+-- the difficulty to use for a song: the one asked for when it has it, else Hard, else its first
+function Config.pickDifficulty(songEntryId: string, wanted: string?): string
+	local e = songById[songEntryId]
+	local diffs = (e and e.difficulties) or { "hard" }
+	if wanted and table.find(diffs, wanted) then
+		return wanted
+	end
+	if table.find(diffs, "hard") then
+		return "hard"
+	end
+	return diffs[1] or "hard"
+end
 
 -- characters to play as (each one sings in all four directions)
 Config.CHARACTERS = {
@@ -70,8 +191,35 @@ Config.CHARACTERS = {
 	{ id = "whitty", name = "Whitty" },
 	{ id = "dpz_kapi", name = "Kapi" },
 	{ id = "sky", name = "Sky" },
-	{ id = "sonic", name = "Sonic" },
-	{ id = "shadow", name = "Shadow" },
+	{ id = "boy-pixel", name = "Boyfriend (Pixel)" },
+	{ id = "boy-christmas", name = "Boyfriend (Christmas)" },
+	{ id = "boy-car", name = "Boyfriend (Limo)" },
+	{ id = "pico", name = "Pico (Week 3)" },
+	{ id = "pico-christmas", name = "Pico (Christmas)" },
+	{ id = "pico-pixel", name = "Pico (Pixel)" },
+	{ id = "mom-car", name = "Mommy Mearest" },
+	{ id = "parents-christmas", name = "Mom and Dad" },
+	{ id = "monster-christmas", name = "Monster (Christmas)" },
+	{ id = "senpai-angry", name = "Angry Senpai" },
+	{ id = "whitty-ballistic", name = "Whitty (Ballistic)" },
+	{ id = "pico-whitty", name = "Pico (Whitty)" },
+	{ id = "boy-whitty", name = "Boyfriend (Whitty)" },
+	{ id = "dpz_kapi-angry", name = "Kapi (Angry)" },
+	{ id = "dpz_kapi_pico", name = "Pico (Kapi)" },
+	{ id = "dpz_kapi_boy", name = "Boyfriend (Kapi)" },
+	{ id = "skyanxious", name = "Sky (Anxious)" },
+	{ id = "skymanifest", name = "Sky (Manifest)" },
+	{ id = "boy-candy", name = "Boyfriend (Candy)" },
+	{ id = "hijinx", name = "Hijinx" },
+	{ id = "majin", name = "Majin" },
+	{ id = "sunky1", name = "Sunky" },
+	{ id = "stranger", name = "Stranger" },
+	{ id = "fleatway", name = "Fleetway" },
+	{ id = "scrimbo-smm", name = "Scrimbo" },
+	{ id = "zalgosonic", name = "Zalgo" },
+	{ id = "beastzalgosonic", name = "Beast Zalgo" },
+	{ id = "diablo", name = "Diablo" },
+	{ id = "nes", name = "Eggman (NES)" },
 }
 
 -- backgrounds (only the player who picked it sees it)
@@ -88,6 +236,37 @@ Config.STAGES = {
 	{ id = "whittyAlley", name = "Whitty's Alley" },
 	{ id = "dpz_kapiArcade", name = "Arcade" },
 	{ id = "theShift", name = "The Shift" },
+	{ id = "mainStageHarder", name = "Stage (Harder)" },
+	{ id = "spookyMansionHarder", name = "Spooky Mansion (Harder)" },
+	{ id = "phillyTrainHarder", name = "Philly (Harder)" },
+	{ id = "limoRideHarder", name = "Limo (Harder)" },
+	{ id = "mallXmasHarder", name = "Mall (Harder)" },
+	{ id = "mallEvil", name = "Evil Mall" },
+	{ id = "schoolHarder", name = "School (Harder)" },
+	{ id = "schoolEvilHarder", name = "Evil School (Harder)" },
+	{ id = "tankmanBattlefieldHarder", name = "Battlefield (Harder)" },
+	{ id = "phillyStreetsHarder", name = "Philly Streets (Harder)" },
+	{ id = "phillyBlazin", name = "Blazin Rooftop" },
+	{ id = "whittyAlleyHarder", name = "Whitty's Alley (Harder)" },
+	{ id = "whittyAlleyBallistic", name = "Ballistic Alley" },
+	{ id = "dpz_kapiArcadeNew", name = "Arcade (New)" },
+	{ id = "dpz_kapiArcadeSunset", name = "Arcade Sunset" },
+	{ id = "dpz_kapiArcadeClosed", name = "Arcade (Closed)" },
+	{ id = "theShiftHarder", name = "The Shift (Harder)" },
+	{ id = "theShiftDark", name = "The Shift (Dark)" },
+	{ id = "theShiftManifest", name = "Manifest" },
+	{ id = "theShiftScenecore", name = "Scenecore" },
+	{ id = "hijinx", name = "Hijinx" },
+	{ id = "hide and seek", name = "Hide and Seek" },
+	{ id = "woods", name = "Woods" },
+	{ id = "sunky", name = "Sunky" },
+	{ id = "powerjack", name = "Powerjack" },
+	{ id = "piracy", name = "Piracy" },
+	{ id = "smoke", name = "Smoke" },
+	{ id = "nes", name = "Top Loader" },
+	{ id = "sonicexe", name = "Sonic.exe" },
+	{ id = "diabloforest", name = "Diablo Forest" },
+	{ id = "diablofinal", name = "Diablo Final" },
 }
 
 -- note skins and note splashes (both are note styles)
@@ -109,20 +288,42 @@ Config.SPLASHES = Config.NOTESKINS
 
 Config.DEFAULT_LOADOUT = {
 	character = "boy",
+	cpuCharacter = "random",
 	stage = "mainStage",
 	noteskin = "funkin",
 	splash = "funkin",
 	song = "bopeebo",
+	difficulty = "hard",
 }
+
+-- who the CPU plays as in Vs CPU: anyone, or a pick at random
+Config.CPU_CHARACTERS = { { id = "random", name = "Random" } }
+for _, c in Config.CHARACTERS do
+	table.insert(Config.CPU_CHARACTERS, c)
+end
 
 -- who stands behind the players on each background
 local GIRLS: { [string]: string } = {
 	school = "girl-pixel",
 	schoolEvil = "girl-pixel",
+	schoolHarder = "girl-pixel",
+	schoolEvilHarder = "girl-pixel",
 	mallXmas = "girl-christmas",
+	mallXmasHarder = "girl-christmas",
+	mallEvil = "girl-christmas",
 	tankmanBattlefield = "girl-tankmen",
+	tankmanBattlefieldHarder = "girl-tankmen",
 	phillyStreets = "nene",
+	phillyStreetsHarder = "nene",
+	phillyBlazin = "none",
 	limoRide = "girl-car",
+	limoRideHarder = "girl-car",
+	whittyAlleyHarder = "nene-standing",
+	whittyAlleyBallistic = "girl-standing",
+	dpz_kapiArcade = "dpz_kapi_girl",
+	dpz_kapiArcadeNew = "dpz_kapi_girl",
+	dpz_kapiArcadeSunset = "dpz_kapi_girl",
+	dpz_kapiArcadeClosed = "dpz_kapi_girl",
 }
 function Config.girlFor(stageId: string): string
 	return GIRLS[stageId] or "girl"
@@ -137,6 +338,7 @@ local function ids(list: { any }): { [string]: boolean }
 end
 local VALID = {
 	character = ids(Config.CHARACTERS),
+	cpuCharacter = ids(Config.CPU_CHARACTERS),
 	stage = ids(Config.STAGES),
 	noteskin = ids(Config.NOTESKINS),
 	splash = ids(Config.SPLASHES),
@@ -148,8 +350,12 @@ function Config.cleanLoadout(l: any): { [string]: string }
 	local out = {}
 	for key, default in Config.DEFAULT_LOADOUT do
 		local v = if type(l) == "table" then l[key] else nil
-		out[key] = if type(v) == "string" and VALID[key][v] then v else default
+		if key ~= "difficulty" then
+			out[key] = if type(v) == "string" and VALID[key][v] then v else default
+		end
 	end
+	local d = if type(l) == "table" then l.difficulty else nil
+	out.difficulty = Config.pickDifficulty(out.song, if type(d) == "string" then d else nil)
 	return out
 end
 

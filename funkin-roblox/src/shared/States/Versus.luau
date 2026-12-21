@@ -27,6 +27,9 @@ local SongMenuItem = require(FreeplayFolder:FindFirstChild("SongMenuItem") :: Mo
 local PlayFolder = script.Parent:FindFirstChild("Play") :: Instance
 local Character = require(PlayFolder:FindFirstChild("Character") :: ModuleScript) :: any
 local Strumline = require(PlayFolder:FindFirstChild("Strumline") :: ModuleScript) :: any
+local Stage = require(PlayFolder:FindFirstChild("Stage") :: ModuleScript) :: any
+local Camera = require(Engine.Camera)
+local Placement = require(Funkin.Versus.Placement)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 local Ease = Clock.Ease
@@ -39,6 +42,11 @@ local PREVIEW_X, PREVIEW_FEET = 215, 700
 local PREVIEW_MAX_H, PREVIEW_MAX_W = 430, 400
 -- where the note skin's receptors go (left end), on the backdrop
 local STRUM_X, STRUM_Y = 790, 500
+-- the background preview fills the right side, where Freeplay's backdrop goes: its left edge slants
+-- like the backdrop's (x 388 at the top to 514 at the bottom), and it fades in over that edge
+local BG_LEFT, BG_SLANT = 388, 126
+local BG_ZOOM = 0.7 -- of the stage's own zoom, so a little more of it shows than in a song
+local STAGE_TINT = Color3.fromRGB(215, 215, 215) -- a touch darker, so the arrows and words on it read well
 
 -- the picks stay picked while the game is open
 local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
@@ -47,10 +55,12 @@ local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
 	{ id = "cpu", text = "Vs CPU", label = "PRACTICE" },
 	{ id = "character", label = "CHARACTER", list = VersusConfig.CHARACTERS },
+	{ id = "cpuCharacter", label = "CPU CHARACTER", list = VersusConfig.CPU_CHARACTERS },
 	{ id = "stage", label = "BACKGROUND", list = VersusConfig.STAGES },
 	{ id = "noteskin", label = "NOTE SKIN", list = VersusConfig.NOTESKINS },
 	{ id = "splash", label = "NOTE SPLASH", list = VersusConfig.SPLASHES },
 	{ id = "song", label = "SONG", list = VersusConfig.SONGS },
+	{ id = "difficulty", label = "DIFFICULTY", list = VersusConfig.difficultyList(VersusConfig.DEFAULT_LOADOUT.song) },
 }
 
 -- the opponent of a song's chart, for the song capsule's little picture
@@ -190,6 +200,8 @@ function Versus:create(layer: Frame)
 	blackOverlay.zIndex = self:nextZ()
 	self.blackOverlay = blackOverlay
 	backingImage.zIndex = self:nextZ()
+	-- the background you picked takes the backdrop's place (the backdrop picture stays hidden)
+	self:makeStagePanel(backingImage.zIndex)
 
 	-- note skin and splash, on the backdrop
 	self.strumLayer = layerFrame(root, "NotePreview", self:nextZ())
@@ -337,6 +349,7 @@ function Versus:create(layer: Frame)
 			self.loadout = saved
 			self:refreshValues()
 			self:buildPreview()
+			self:buildStagePreview()
 		end
 		self:startSearching("JOINING YOUR OPPONENT", false)
 	end
@@ -348,8 +361,12 @@ function Versus:introDone()
 		self.mode = "menu"
 	end
 	local clock = self.clock
-	self.backingImage.visible = true
-	clock:tweenColor(self.backingImage, 0.6, BLACK, WHITE, Ease.expoOut, function()
+	-- the background comes up out of the black, as Freeplay's backdrop does
+	local panel = self.stagePanel
+	panel.Visible = true
+	clock:tween(0.6, 0, 1, Ease.expoOut, function(v)
+		panel.GroupColor3 = BLACK:Lerp(STAGE_TINT, v)
+	end, function()
 		self.blackOverlay.visible = false
 	end)
 	self.backingCard:introDone()
@@ -374,6 +391,13 @@ function Versus:currentCapsule(): any
 end
 
 function Versus:refreshValues()
+	-- the difficulty row offers what the picked song has
+	self.loadout.difficulty = VersusConfig.pickDifficulty(self.loadout.song, self.loadout.difficulty)
+	for _, item in self.capsules do
+		if item.row.id == "difficulty" then
+			item.row.list = VersusConfig.difficultyList(self.loadout.song)
+		end
+	end
 	for _, item in self.capsules do
 		local row = item.row
 		local text = row.text
@@ -384,8 +408,16 @@ function Versus:refreshValues()
 		item:checkClip()
 		if row.id == "character" then
 			item:setPixelIcon(self.loadout.character)
+		elseif row.id == "cpuCharacter" then
+			if self.loadout.cpuCharacter ~= "random" then
+				item:setPixelIcon(self.loadout.cpuCharacter)
+			else
+				item.iconValid = false
+				item.pixelIcon.visible = false
+			end
 		elseif row.id == "song" then
-			local icon = songIcon(self.loadout.song)
+			local entry = VersusConfig.songEntry(self.loadout.song)
+			local icon = songIcon(if entry then entry.songId else self.loadout.song)
 			if icon ~= "" then
 				item:setPixelIcon(icon)
 			else
@@ -446,8 +478,82 @@ function Versus:change(delta: number)
 	arrow.squash = 2 / 24
 	if row.id == "character" or row.id == "noteskin" or row.id == "splash" then
 		self:buildPreview()
+	elseif row.id == "stage" then
+		self:buildStagePreview()
 	end
 	Net.send("loadout", self.loadout)
+end
+
+-- the panel the picked background is drawn in. A CanvasGroup, so the whole picture can fade in along
+-- the slanted edge; inside it, a full-size game screen moved left so stage pieces land where they would
+function Versus:makeStagePanel(z: number)
+	local w = GAME_W - BG_LEFT
+	local panel = Instance.new("CanvasGroup")
+	panel.Name = "BackgroundPreview"
+	panel.BackgroundColor3 = BLACK
+	panel.BackgroundTransparency = 0
+	panel.BorderSizePixel = 0
+	panel.Position = UDim2.fromScale(BG_LEFT / GAME_W, 0)
+	panel.Size = UDim2.fromScale(w / GAME_W, 1)
+	panel.ZIndex = z
+	panel.GroupColor3 = BLACK
+	panel.Visible = false
+	panel.Parent = self.root
+	-- the slant: see-through left of the line from (0, top) to (BG_SLANT, bottom), with a short fade
+	local fade = Instance.new("UIGradient")
+	local edge = BG_SLANT / w
+	fade.Rotation = -math.deg(math.atan(edge))
+	fade.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(edge * 0.45, 1),
+		NumberSequenceKeypoint.new(edge * 0.95, 0),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	fade.Parent = panel
+	local world = Instance.new("Frame")
+	world.Name = "World"
+	world.BackgroundTransparency = 1
+	world.BorderSizePixel = 0
+	world.Position = UDim2.fromScale(-BG_LEFT / w, 0)
+	world.Size = UDim2.fromScale(GAME_W / w, 1)
+	world.Parent = panel
+	self.stagePanel, self.stageWorld = panel, world
+	self.stageCam = Camera.new()
+	self.backingImage.visible = false
+	self:buildStagePreview()
+end
+
+-- the background picked, with no one on it, framed on the middle of the panel between where the two
+-- players stand (the same points the camera turns to in a song)
+function Versus:buildStagePreview()
+	if self.stagePreview then
+		self.stagePreview:destroy()
+		self.stagePreview = nil
+	end
+	local id = self.loadout.stage
+	local ok, stage = pcall(Stage.new, self.stageWorld, id, {})
+	if not ok or not stage then
+		warn("[Funkin] Versus: background preview " .. tostring(id) .. " failed: " .. tostring(stage))
+		return
+	end
+	self.stagePreview = stage
+	local cam = self.stageCam
+	local zoom = (stage.cameraZoom or 1) * BG_ZOOM
+	local ref = Placement.REF[id]
+	local fx, fy
+	if ref and ref.boy and ref.dad then
+		fx, fy = (ref.boy.fx + ref.dad.fx) / 2, (ref.boy.fy + ref.dad.fy) / 2
+	else
+		fx, fy = GAME_W / 2, GAME_H / 2
+	end
+	-- the point lands in the middle of what shows of the panel (right of the slant)
+	local px = (BG_LEFT + BG_SLANT / 2 + GAME_W) / 2
+	local py = GAME_H / 2
+	cam.zoom = zoom
+	cam.scrollX = fx - GAME_W / 2 - (px - GAME_W / 2) / zoom
+	cam.scrollY = fy - GAME_H / 2 - (py - GAME_H / 2) / zoom
+	cam.followX, cam.followY = nil, nil
+	stage:render(cam)
 end
 
 -- the character dancing on the card, the note skin's receptors and now and then a splash
@@ -511,7 +617,11 @@ function Versus:pick()
 				self:startSearching("LOOKING FOR AN OPPONENT", true)
 			else
 				self:startSearching("GETTING THE CPU READY", false)
-				local cpuChar = VersusConfig.CHARACTERS[math.random(1, #VersusConfig.CHARACTERS)]
+				local cpuId = self.loadout.cpuCharacter
+				if not cpuId or cpuId == "random" then
+					cpuId = VersusConfig.CHARACTERS[math.random(1, #VersusConfig.CHARACTERS)].id
+				end
+				local cpuChar = { id = cpuId }
 				local skin = VersusConfig.NOTESKINS[math.random(1, #VersusConfig.NOTESKINS)]
 				Net.bot(self.loadout, {
 					name = "CPU",
@@ -583,13 +693,19 @@ function Versus:onMatch(d: any)
 	local themName = if type(them.name) == "string" then string.sub(them.name, 1, 20) else "Opponent"
 	self.dim.visible = true
 	self:bigWords("VS " .. string.upper(themName))
-	self.statusText = VersusConfig.nameOf(VersusConfig.SONGS, d.song)
+	-- the song entry (a song id, or "<song>:<mix>"), and its difficulty
+	local songEntryId = if type(d.song) == "string" and VersusConfig.songEntry(d.song)
+		then d.song
+		else self.loadout.song
+	local entry = VersusConfig.songEntry(songEntryId)
+	local difficulty =
+		VersusConfig.pickDifficulty(songEntryId, if type(d.difficulty) == "string" then d.difficulty else nil)
+	self.statusText = VersusConfig.nameOf(VersusConfig.SONGS, songEntryId) .. " (" .. string.upper(difficulty) .. ")"
 	Audio.playOnce("confirmMenu", 0.7)
-	local song = if type(d.song) == "string" then d.song else self.loadout.song
 	local args = {
-		songId = song,
-		difficulty = "hard",
-		variation = "default",
+		songId = if entry then entry.songId else songEntryId,
+		difficulty = difficulty,
+		variation = if entry then entry.variation else "default",
 		versus = {
 			side = if d.side == "opponent" then "opponent" else "player",
 			stage = self.loadout.stage,
@@ -681,6 +797,16 @@ function Versus:update(dt: number)
 	end
 
 	self.backingCard:update(dt)
+	if self.stagePreview then
+		-- the background's crowd and lights keep a beat (100 BPM, the menu music's pace)
+		self.stageBeatTime = (self.stageBeatTime or 0) + dt
+		if self.stageBeatTime >= 0.6 then
+			self.stageBeatTime -= 0.6
+			self.stageBeat = (self.stageBeat or 0) + 1
+			self.stagePreview:beatHit(self.stageBeat)
+		end
+		self.stagePreview:update(dt)
+	end
 	for _, c in self.capsules do
 		c:update(dt)
 	end
@@ -709,6 +835,9 @@ function Versus:render()
 	end
 	self.blackOverlay:render(cam)
 	self.backingImage:render(cam)
+	if self.stagePreview then
+		self.stagePreview:render(self.stageCam)
+	end
 	if self.line then
 		self.line:render(cam)
 	end
@@ -760,6 +889,10 @@ function Versus:destroy()
 	end
 	self.clock:clear()
 	self:clearPreview()
+	if self.stagePreview then
+		self.stagePreview:destroy()
+		self.stagePreview = nil
+	end
 	for _, c in self.capsules do
 		c:destroy()
 	end

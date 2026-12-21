@@ -2,7 +2,7 @@
 -- Preferences: the player's options, like funkin.Preferences (only the ones that mean
 -- something in Roblox). The options menu changes them; the game reads them.
 --
--- For now they only last while the game is open, like scores (see Save.luau).
+-- Engine/Persist.luau keeps them between visits (Preferences.export / Preferences.import).
 
 local Config = require(script.Parent.Parent.Config)
 
@@ -17,6 +17,8 @@ local DEFAULTS = {
 	globalOffset = 0,
 	hqCutscenes = false,
 	debugDisplay = true,
+	middlescroll = false,
+	middlescrollOpponentNotes = true,
 }
 
 local Preferences = {
@@ -40,12 +42,41 @@ local Preferences = {
 	hqCutscenes = false,
 	-- the FPS counter in the top-left corner (Debug Display)
 	debugDisplay = true,
+	-- your arrows in the middle of the screen
+	middlescroll = false,
+	-- with middlescroll: the opponent's arrows stay on screen, small and faded at the sides
+	middlescrollOpponentNotes = true,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
 function Preferences.reset()
 	for k, v in DEFAULTS do
 		(Preferences :: any)[k] = v
+	end
+end
+
+-- the options as plain values, for the server to keep
+function Preferences.export(): any
+	local out = {}
+	for k in DEFAULTS do
+		out[k] = (Preferences :: any)[k]
+	end
+	return out
+end
+
+-- what the server kept: each option taken back when it is the right kind of value
+function Preferences.import(data: any)
+	if type(data) ~= "table" then
+		return
+	end
+	for k, default in DEFAULTS do
+		local v = data[k]
+		if v ~= nil and type(v) == type(default) then
+			if type(v) == "number" then
+				v = math.clamp(v, -1500, 1500)
+			end
+			(Preferences :: any)[k] = v
+		end
 	end
 end
 

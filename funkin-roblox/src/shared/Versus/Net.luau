@@ -112,6 +112,7 @@ function Net.bot(loadout: any, them: any)
 	task.delay(0.5, function()
 		dispatch("match", {
 			song = loadout.song,
+			difficulty = loadout.difficulty,
 			startAt = workspace:GetServerTimeNow() + Config.START_DELAY_SECONDS,
 			side = "player",
 			them = them,
@@ -146,6 +147,9 @@ function Bot:onSend(action: string, data: any?)
 			},
 		})
 		Net.botMatch = nil
+	elseif action == "ready" then
+		-- the CPU is always ready: count down as soon as the song has loaded here
+		dispatch("start", { startAt = workspace:GetServerTimeNow() + Config.READY_LEAD_SECONDS })
 	elseif action == "leave" or action == "cancel" then
 		Net.botMatch = nil
 	end

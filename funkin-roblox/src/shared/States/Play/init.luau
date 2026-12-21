@@ -294,6 +294,36 @@ function Play:create(layer: Frame)
 	self:render()
 end
 
+-- Options > Middlescroll: your arrows in the middle of the screen. The opponent's arrows either
+-- go, or (Show Opponent Notes) stay faded at the two sides, two lanes on each, out of your way.
+function Play:applyMiddlescroll()
+	local p, o = self.playerStrumline, self.opponentStrumline
+	if not Preferences.middlescroll then
+		if self.middlescrolled then
+			self.middlescrolled = false
+			self.middleOpponentAlpha = nil
+			o.laneOffsets = nil
+		end
+		return
+	end
+	self.middlescrolled = true
+	local spacing = Strumline.NOTE_SPACING
+	p:setPosition(GAME_W / 2 - 2 * spacing, p.y)
+	if Preferences.middlescrollOpponentNotes then
+		self.middleOpponentAlpha = 0.35
+		local offs = {}
+		for lane = 0, 3 do
+			local base = o.x + lane * spacing
+			local target = if lane < 2 then 30 + lane * spacing else GAME_W - 30 - (4 - lane) * spacing
+			offs[lane] = { x = target - base, y = 0 }
+		end
+		o.laneOffsets = offs
+	else
+		self.middleOpponentAlpha = 0
+		o.laneOffsets = nil
+	end
+end
+
 -- (re)start: everything back to the beginning of the song, then the countdown
 function Play:startCountdownFresh()
 	-- back to the stage and characters the song started with
@@ -357,6 +387,7 @@ function Play:startCountdownFresh()
 
 	self.playerStrumline:fadeInArrows(self.clock)
 	self.opponentStrumline:fadeInArrows(self.clock)
+	self:applyMiddlescroll()
 	Controls.clearNoteEvents()
 
 	-- a stage script can cancel the countdown (Vs Hijinx): the song starts right away,
@@ -434,7 +465,14 @@ end
 
 function Play:startSong()
 	self.startingSong = false
-	self.songAudio:play(self.startTimestamp)
+	-- in a match that started late here the song is already past its start: the music joins at the
+	-- shared time, so it stays with the notes instead of starting over behind them
+	local from = self.startTimestamp
+	if self.vs then
+		local conductor = Conductor.instance
+		from = math.max(from, conductor.songPosition - conductor:combinedOffset())
+	end
+	self.songAudio:play(from)
 end
 
 ------------------------------------------------------------------------
@@ -1580,7 +1618,7 @@ function Play:render()
 	-- (and a song script can fade one side's arrows on their own)
 	self.opponentStrumline.alpha = if self.opponentStrumline.hidden
 		then 0
-		else hudAlpha * (self.opponentStrumAlpha or 1)
+		else hudAlpha * (self.opponentStrumAlpha or 1) * (self.middleOpponentAlpha or 1)
 	self.playerStrumline.alpha = if self.playerStrumline.hidden then 0 else hudAlpha * (self.playerStrumAlpha or 1)
 	self.opponentStrumline:render(self.camHUD)
 	self.playerStrumline:render(self.camHUD)

@@ -359,6 +359,47 @@ function Controls.resetBindings()
 	end
 end
 
+-- the key bindings by name, for the server to keep
+function Controls.exportBindings(): any
+	local out = {}
+	for action, list in BINDINGS do
+		local names = {}
+		for _, key in list do
+			table.insert(names, key.Name)
+		end
+		out[action] = names
+	end
+	return out
+end
+
+-- bindings the server kept; an action it doesn't know, or a key name that isn't a key, is skipped
+function Controls.importBindings(data: any)
+	if type(data) ~= "table" then
+		return
+	end
+	local changed = false
+	for action, names in data do
+		if type(action) == "string" and BINDINGS[action] and type(names) == "table" then
+			local list = {}
+			for _, name in names do
+				local ok, key = pcall(function()
+					return (Enum.KeyCode :: any)[name]
+				end)
+				if ok and typeof(key) == "EnumItem" and not table.find(list, key) then
+					table.insert(list, key)
+				end
+			end
+			if #list > 0 then
+				BINDINGS[action] = list
+				changed = true
+			end
+		end
+	end
+	if changed and initialized then
+		rebind()
+	end
+end
+
 -- call once at the very end of each frame
 function Controls.endFrame()
 	table.clear(justPressed)

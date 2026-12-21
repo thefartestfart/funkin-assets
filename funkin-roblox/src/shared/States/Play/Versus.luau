@@ -20,6 +20,8 @@ local VersusConfig = require(Funkin.Versus.Config)
 local Net = require(Funkin.Versus.Net)
 local Strumline = require(script.Parent.Strumline)
 local Placement = require(Funkin.Versus.Placement)
+local Character = require(script.Parent.Character)
+local Assets = require(Engine.Assets)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 local HIT_WINDOW_MS = 160
@@ -101,6 +103,16 @@ function Versus.new(play: any): any
 	self.banner = nil :: any
 	self.bannerText = nil :: any
 
+	-- the countdown waits for the "start" message, sent once both players have the song loaded
+	self.startAt = nil :: number?
+	table.insert(
+		self.handles,
+		Net.on("start", function(msg: any)
+			if type(msg) == "table" and tonumber(msg.startAt) then
+				self.startAt = tonumber(msg.startAt)
+			end
+		end)
+	)
 	table.insert(
 		self.handles,
 		Net.on("remote", function(msg: any)
@@ -130,8 +142,23 @@ end
 -- returns true while the countdown should wait; otherwise moves the song to the shared time
 function Versus:syncStart(): boolean
 	local conductor = Conductor.instance
+	-- the song has loaded here (this runs from the first frame after the loading screen): say so once
+	if not self.sentReady then
+		self.sentReady = true
+		self.readySince = os.clock()
+		Net.send("ready")
+	end
+	local startAt = self.startAt
+	if not startAt then
+		-- (an older server never answers "ready": then the match's own start time counts, plus a wait)
+		if os.clock() - (self.readySince or 0) < VersusConfig.READY_TIMEOUT_SECONDS + 5 then
+			return true
+		end
+		startAt = self.v.startAt
+		self.startAt = startAt
+	end
 	local now = workspace:GetServerTimeNow()
-	local pos = (now - self.v.startAt) * 1000
+	local pos = (now - startAt) * 1000
 	local countdownStart = -conductor:beatLengthMs() * 5
 	if pos < countdownStart then
 		return true
@@ -323,6 +350,66 @@ function Versus:update(dt: number)
 end
 
 -- Stands one pick in its side's place on this background (see Versus.new)
+-- How tall Boyfriend is drawn at scale 1 (Placement's unit)
+local BF_H = 394
+local PIXEL_STAGES = { school = true, schoolEvil = true, schoolHarder = true, schoolEvilHarder = true }
+
+-- what is drawn of a character, at scale 1 and its corner at 0, 0, measured now (for a pick that
+-- Placement.luau has no measured box for)
+local function measureBox(c: any): any?
+	local sx, x, y = c.scale, c.x, c.y
+	c:setScale(1)
+	c.x, c.y = 0, 0
+	local l, t, r, b = c:visualBox()
+	c:setScale(sx)
+	c.x, c.y = x, y
+	if not l then
+		return nil
+	end
+	return { l = l, t = t, r = r, b = b }
+end
+
+-- where the background's usual characters stand, measured now (for a background Placement.luau
+-- has not measured): Boyfriend (pixel Boyfriend in the school) on the player's side, Daddy Dearest
+-- (Senpai in the school) on the opponent's
+function Versus:measureStage(stageId: string): any?
+	local data = Assets.getData("Stages/" .. stageId)
+	if not data or not data.characters then
+		return nil
+	end
+	local pixel = PIXEL_STAGES[stageId] == true
+	local out: any = { unit = 1 }
+	local folder = Instance.new("Folder")
+	for slot, id in { boy = if pixel then "boy-pixel" else "boy", dad = if pixel then "senpai" else "dad" } do
+		local sd = data.characters[slot]
+		if not sd then
+			folder:Destroy()
+			return nil
+		end
+		local ok, c = pcall(Character.new, folder, id, slot)
+		if not ok or not c then
+			folder:Destroy()
+			return nil
+		end
+		c:placeOnStage(sd)
+		c:dance(true)
+		c:render(nil)
+		local l, t, r, b = c:visualBox()
+		local fx, fy = c:focusPoint()
+		c:destroy()
+		if not l then
+			folder:Destroy()
+			return nil
+		end
+		out[slot] = { l = l, t = t, r = r, b = b, fx = fx, fy = fy }
+		if slot == "boy" and pixel then
+			out.unit = (b - t) / BF_H
+		end
+	end
+	folder:Destroy()
+	return out
+end
+
 function Versus:placeCharacter(slot: string)
 	local play = self.play
 	local c = play.stage:getCharacter(slot)
@@ -330,9 +417,16 @@ function Versus:placeCharacter(slot: string)
 		return
 	end
 	local stageRef = Placement.REF[self.v.stage]
+	if not stageRef then
+		self.measuredStage = self.measuredStage or self:measureStage(self.v.stage)
+		stageRef = self.measuredStage
+	end
 	local ref = stageRef and stageRef[slot]
 	local boxes = Placement.BOX[c.charId]
 	local box = boxes and boxes[slot]
+	if not box and ref then
+		box = measureBox(c)
+	end
 	if not (ref and box) then
 		return
 	end
