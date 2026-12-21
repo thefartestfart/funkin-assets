@@ -19,6 +19,7 @@ local Funkin = script.Parent.Parent
 local AssetIds = require(Funkin.AssetIds)
 local Canvas = require(script.Parent.Canvas)
 local Preferences = require(script.Parent.Preferences)
+local Assets = require(script.Parent.Assets)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 local AHEAD_SECONDS = 3 -- how far ahead pictures are kept loading
@@ -61,6 +62,40 @@ local function setIds(set: any): { string }?
 		ids[i] = id
 	end
 	return ids
+end
+
+-- picks the set Cutscene.new will play: the full quality one when the setting is on and it's all uploaded
+local function chooseSet(d: any): (any?, { string }?)
+	if Preferences.hqCutscenes then
+		local ids = setIds(d.hq)
+		if ids then
+			return d.hq, ids
+		end
+	end
+	local ids = setIds(d.light)
+	if ids then
+		return d.light, ids
+	end
+	return nil, nil
+end
+
+-- asks for every picture (and the sound) of a video, so the song's loading screen fetches them all
+-- before the song starts, instead of the video showing black while its pictures arrive
+function Cutscene.prefetch(name: string)
+	local d = Cutscenes[name]
+	if not d then
+		return
+	end
+	local set = chooseSet(d)
+	if set then
+		local per = set.cols * set.rows
+		for i = 1, math.ceil(set.frames / per) do
+			Assets.imageId(set.prefix .. "_" .. i)
+		end
+	end
+	if d.sound then
+		Assets.prefetchSound(d.sound)
+	end
 end
 
 function Cutscene.exists(name: string): boolean

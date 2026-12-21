@@ -10,7 +10,7 @@
 --   ACCEPT    Z, Space, Enter, gamepad A
 --   BACK      X, Backspace, gamepad B   (Escape is kept by Roblox for its own menu)
 --   PAUSE     P, Enter, gamepad Start
---   RESET     R
+--   RESET     R, gamepad Select
 --   CUTSCENE_ADVANCE   Z, Enter
 --   ENTER     Enter, gamepad A          (the title screen only listens to Enter, like the original)
 --   TAP       a finger lifted off the screen (mobile)
@@ -47,7 +47,7 @@ local function defaults(): { [string]: { Enum.KeyCode } }
 		},
 		BACK = { Enum.KeyCode.X, Enum.KeyCode.Backspace, Enum.KeyCode.ButtonB },
 		PAUSE = { Enum.KeyCode.P, Enum.KeyCode.Return, Enum.KeyCode.ButtonStart },
-		RESET = { Enum.KeyCode.R },
+		RESET = { Enum.KeyCode.R, Enum.KeyCode.ButtonSelect },
 		CUTSCENE_ADVANCE = { Enum.KeyCode.Z, Enum.KeyCode.Return, Enum.KeyCode.ButtonA },
 		ENTER = { Enum.KeyCode.Return, Enum.KeyCode.KeypadEnter, Enum.KeyCode.ButtonA },
 		-- freeplay's own keys (Funkin's defaults)
@@ -82,17 +82,17 @@ end
 
 -- Note key presses and releases, one per key, with the time they happened, like
 -- PreciseInputManager: gameplay reads them with Controls.takeNoteEvents().
-export type NoteEvent = { action: string, key: Enum.KeyCode, down: boolean, time: number }
+export type NoteEvent = { action: string, key: any, down: boolean, time: number }
 local NOTE_ACTIONS = { NOTE_LEFT = true, NOTE_DOWN = true, NOTE_UP = true, NOTE_RIGHT = true }
 local noteEvents: { NoteEvent } = {}
-local noteKeysDown: { [Enum.KeyCode]: boolean } = {}
+local noteKeysDown: { [any]: boolean } = {}
 
-local function noteEvent(action: string, key: Enum.KeyCode, down: boolean)
+local function noteEvent(action: string, key: Enum.KeyCode, down: boolean, stickId: string?)
 	if not NOTE_ACTIONS[action] then
 		return
 	end
 	-- a key only counts once while held (no key repeat)
-	local id = key
+	local id: any = stickId or key
 	if down and noteKeysDown[id] then
 		return
 	end
@@ -100,7 +100,7 @@ local function noteEvent(action: string, key: Enum.KeyCode, down: boolean)
 		return
 	end
 	noteKeysDown[id] = if down then true else nil
-	table.insert(noteEvents, { action = action, key = key, down = down, time = os.clock() })
+	table.insert(noteEvents, { action = action, key = id, down = down, time = os.clock() })
 end
 
 local function isGamepadKey(key: Enum.KeyCode): boolean
@@ -180,23 +180,57 @@ function Controls.init()
 		end)
 	end
 
-	-- left stick as four digital directions
+	-- the sticks as four digital directions (getDefaultGamepadBinds): the left one moves through the
+	-- menus, and both play notes (LEFT_STICK_DIGITAL_* and RIGHT_STICK_DIGITAL_*)
+	local NOTE_OF = { UP = "NOTE_UP", DOWN = "NOTE_DOWN", LEFT = "NOTE_LEFT", RIGHT = "NOTE_RIGHT" }
+	local stickNotes: { [string]: boolean } = {}
 	ContextActionService:BindActionAtPriority("Funkin_Stick", function(_, _, input)
 		local p = input.Position
-		local now = {
-			UI_UP = p.Y > STICK_THRESHOLD,
-			UI_DOWN = p.Y < -STICK_THRESHOLD,
-			UI_LEFT = p.X < -STICK_THRESHOLD,
-			UI_RIGHT = p.X > STICK_THRESHOLD,
+		local dirs = {
+			UP = p.Y > STICK_THRESHOLD,
+			DOWN = p.Y < -STICK_THRESHOLD,
+			LEFT = p.X < -STICK_THRESHOLD,
+			RIGHT = p.X > STICK_THRESHOLD,
 		}
-		for action, isDown in now do
-			if isDown and not stickState[action] then
-				justPressed[action] = true
+		local stick = input.KeyCode.Name
+		for dir, isDown in dirs do
+			if input.KeyCode == Enum.KeyCode.Thumbstick1 then
+				local action = "UI_" .. dir
+				if isDown and not stickState[action] then
+					justPressed[action] = true
+				end
+				stickState[action] = isDown
 			end
-			stickState[action] = isDown
+			local id = stick .. dir
+			local note = NOTE_OF[dir]
+			if isDown and not stickNotes[id] then
+				stickNotes[id] = true
+				press(note)
+				noteEvent(note, input.KeyCode, true, id)
+			elseif not isDown and stickNotes[id] then
+				stickNotes[id] = nil
+				release(note)
+				noteEvent(note, input.KeyCode, false, id)
+			end
 		end
 		return Enum.ContextActionResult.Sink
-	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.Thumbstick1)
+	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.Thumbstick1, Enum.KeyCode.Thumbstick2)
+end
+
+-- on-screen controls (MobileControls): hold or let go of an action as if a key did it. id tells two
+-- fingers apart, like two keys on the same lane.
+function Controls.virtual(action: string, down: boolean, id: string)
+	if down then
+		press(action)
+	else
+		release(action)
+	end
+	noteEvent(action, Enum.KeyCode.Unknown, down, id)
+end
+
+-- on-screen controls: an action pressed and let go at once (a menu tap or swipe)
+function Controls.tap(action: string)
+	justPressed[action] = true
 end
 
 -- true only on the frame the button went down

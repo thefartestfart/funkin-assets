@@ -43,6 +43,8 @@ return {
 			},
 		},
 		cover = {
+			alpha = 0.5,
+			enabled = false,
 			atlases = { "holdCoverPurple", "holdCoverBlue", "holdCoverGreen", "holdCoverRed" },
 			scale = 1,
 			offsets = { 0, 0 },
@@ -177,6 +179,7 @@ return {
 			sounds = { "", "", "", "" },
 			hidden = true,
 		},
+		cover = { enabled = false, alpha = 1 },
 	},
 	dpz_kapi1 = {
 		id = "dpz_kapi1",
@@ -372,6 +375,8 @@ return {
 			},
 		},
 		cover = {
+			alpha = 1,
+			enabled = false,
 			atlases = { "holdCoverPurple", "holdCoverBlue", "holdCoverGreen", "holdCoverRed" },
 			scale = 1,
 			offsets = { 0, 0 },
@@ -435,6 +440,8 @@ return {
 			},
 		},
 		cover = {
+			alpha = 1,
+			enabled = false,
 			atlases = {
 				"week6/pixelNoteHoldCover",
 				"week6/pixelNoteHoldCover",
@@ -511,6 +518,8 @@ return {
 			},
 		},
 		cover = {
+			alpha = 0.001,
+			enabled = true,
 			atlases = { "holdCoverPurple", "holdCoverBlue", "holdCoverGreen", "holdCoverRed" },
 			scale = 1,
 			offsets = { 1000000, 0 },
@@ -574,6 +583,8 @@ return {
 			},
 		},
 		cover = {
+			alpha = 1,
+			enabled = false,
 			atlases = { "holdCoverPurple", "holdCoverBlue", "holdCoverGreen", "holdCoverRed" },
 			scale = 1,
 			offsets = { 0, 0 },
@@ -637,6 +648,8 @@ return {
 			},
 		},
 		cover = {
+			alpha = 0.001,
+			enabled = true,
 			atlases = { "holdCoverPurple", "holdCoverBlue", "holdCoverGreen", "holdCoverRed" },
 			scale = 1,
 			offsets = { 1000000, 0 },
@@ -708,6 +721,8 @@ return {
 			},
 		},
 		cover = {
+			alpha = 1,
+			enabled = false,
 			atlases = { "holdCoverPurple", "holdCoverBlue", "holdCoverGreen", "holdCoverRed" },
 			scale = 1,
 			offsets = { 0, 0 },

@@ -16,6 +16,7 @@ local DEFAULTS = {
 	autoPause = true,
 	globalOffset = 0,
 	hqCutscenes = false,
+	debugDisplay = true,
 }
 
 local Preferences = {
@@ -37,6 +38,8 @@ local Preferences = {
 	globalOffset = 0,
 	-- cutscenes play every frame at full size (the light pictures play otherwise)
 	hqCutscenes = false,
+	-- the FPS counter in the top-left corner (Debug Display)
+	debugDisplay = true,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)

@@ -33,9 +33,8 @@
 --   events/ChangeColorCharacter.hxc  "White" draws a white copy of the character
 --
 -- Left out (Roblox has no shaders): black and white, chromatic aberration, pixelation, the VHS and CRT
--- looks (the piracy background is purple static instead), Camera Twist, the camera turning upside down on
--- Smoke and Mirrors, Powerjack's 5% blue easter egg, Enterprise's after-images, Scrimbo's pick-the-right-one
--- game, the NES glitch, and the after-image ghosts on Hide and Seek's double notes.
+-- looks (the piracy background is purple static instead), Camera Twist, Powerjack's 5% blue easter egg
+-- and the NES glitch picture (its camera shake is in).
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -46,6 +45,7 @@ local Names = require(Funkin.Engine.Names)
 local Preferences = require(Funkin.Engine.Preferences)
 local BitmapText = require(Funkin.Engine.BitmapText)
 local Cutscene = require(Funkin.Engine.Cutscene)
+local MobileControls = require(Funkin.Engine.MobileControls)
 local Controls = require(Funkin.Engine.Controls)
 local Audio = require(Funkin.Engine.Audio)
 local ScreenFx = require(Funkin.Engine.ScreenFx)
@@ -269,6 +269,7 @@ local function newText(layer: Instance, z: number, font: string?): any
 	t.Outline = 2
 	t.TextXAlignment = Enum.TextXAlignment.Center
 	t.TextYAlignment = Enum.TextYAlignment.Top
+	t.WrapWidth = GAME_W -- the mod's texts are FlxTexts as wide as the screen: long lines wrap
 	t.ZIndex = z
 	t.Visible = false
 	t.Parent = layer
@@ -407,6 +408,7 @@ function Rerun:setupRerunUI()
 	for i = 1, 12 do
 		local d = hudAtlas(L, path, 2000, "0") :: any
 		d.scaleX, d.scaleY = 0.5, 0.5
+		d:updateHitbox() -- once, on the sheet's first frame, as EXEhud does
 		d.color = tint
 		d.visible = false
 		d.char = ""
@@ -1550,6 +1552,398 @@ function Rerun:setSilhouette(slot: string, on: boolean)
 	self.silhouettes[slot] = { charId = base.charId, sil = if ok then sil else nil }
 end
 
+-- Enterprise.hxc, step 1664: three FlxTrails of Majin. Two rows of after-images run off to each side
+-- (each one smaller and fainter), and one mirrored copy stands far to the right. onUpdate places them
+-- every frame from the opponent's position, size and see-through.
+function Rerun:startEntTrails()
+	self:clearEntTrails()
+	local dad = self.stage:getCharacter("dad")
+	if not dad then
+		return
+	end
+	local list = {}
+	local function add(kind: number, i: number)
+		local ok, c = pcall(Character.new, self.play.gameLayer, dad.charId, "dad")
+		if ok and c then
+			table.insert(list, { char = c, kind = kind, i = i, charId = dad.charId })
+		end
+	end
+	-- members 5 to 8 of the two long trails get no alpha left ((0.95 - 0.2 * i) is at most 0)
+	for i = 0, 4 do
+		add(1, i)
+		add(2, i)
+	end
+	add(3, 0)
+	self.entTrails = list
+end
+
+function Rerun:clearEntTrails()
+	for _, t in self.entTrails or {} do
+		t.char:destroy()
+	end
+	self.entTrails = nil
+end
+
+function Rerun:renderEntTrails(camera: any)
+	local dad = self.stage:getCharacter("dad")
+	for _, t in self.entTrails or {} do
+		local c = t.char
+		if dad and dad.curPart and dad.curName and dad.charId == t.charId then
+			if c.curName ~= dad.curName then
+				c.canPlayOtherAnims = true
+				c:playAnimation(dad.curName, true)
+			end
+			local part = c.curPart
+			if part then
+				local frame = if dad.curPart.getCurFrame
+					then dad.curPart:getCurFrame()
+					else (dad.curPart.animIndex or 1) - 1
+				part:play(dad.curName, true, nil, frame)
+				part.paused = true
+			end
+			local i = t.i
+			local factor = if t.kind == 3 then 1 else 1 - i * 0.05
+			if c.scale ~= dad.scale * factor then
+				c:setScale(dad.scale * factor)
+			end
+			if t.kind == 1 then
+				c.x, c.y = dad.x + i * 120 + 600, dad.y + i * 50 + 1100
+				c.flipX = dad.flipX
+				c.alpha = (0.95 - i * 0.2) * dad.alpha
+			elseif t.kind == 2 then
+				c.x, c.y = dad.x - i * 150 + 2500, dad.y + i * 50 + 1100
+				c.flipX = not dad.flipX
+				c.alpha = (0.95 - i * 0.2) * dad.alpha
+			else
+				c.x, c.y = dad.x + 1800, dad.y + 400
+				c.flipX = not dad.flipX
+				c.alpha = dad.alpha
+			end
+			c.scrollX, c.scrollY = dad.scrollX, dad.scrollY
+			c.visible = dad.visible
+			c.zIndex = 97
+			c.animOffsets = dad.animOffsets
+			c:render(camera)
+		else
+			for _, p in c.parts do
+				if p then
+					p.gui.Visible = false
+				end
+			end
+		end
+	end
+end
+
+-- characters/scrimbo-run.hxc (Smoke and Mirrors, while Scrimbo runs): three copies of him run beside
+-- him, and from step 1057 to 1192 the four swap places four times and the player has to click the
+-- real one. Clicking a copy shows which was real and shuffles again; missing him by step 1192 is death.
+local SCRIMBO_CLONE_OFFSETS = { { 380, -300 }, { 1360, -30 }, { 1040, -300 } }
+local SCRIMBO_CLONE_FLIP = { false, true, true }
+local SCRIMBO_MECH_OFFSETS = { { 0, 0 }, { 380, -300 }, { 1360, -30 }, { 1040, -300 } }
+local SCRIMBO_START, SCRIMBO_END = 1057, 1192
+local SCRIMBO_SWAP, SCRIMBO_COOLDOWN, SCRIMBO_SHUFFLES = 0.3, 0.45, 4
+local LIME, RED = Color3.fromRGB(0, 255, 0), Color3.fromRGB(255, 0, 0)
+
+local function shuffled(): { number }
+	local r = { 1, 2, 3, 4 }
+	for i = #r, 2, -1 do
+		local j = math.random(1, i)
+		r[i], r[j] = r[j], r[i]
+	end
+	return r
+end
+
+local function sameOrder(a: { number }, b: { number }): boolean
+	for i = 1, 4 do
+		if a[i] ~= b[i] then
+			return false
+		end
+	end
+	return true
+end
+
+function Rerun:scrimboRun(): any?
+	local dad = self.stage:getCharacter("dad")
+	if not dad or dad.charId ~= "scrimbo-run" then
+		return nil
+	end
+	local sr = self.srun
+	if not sr then
+		sr = { clones = {}, slots = { 1, 2, 3, 4 }, target = { 1, 2, 3, 4 }, phase = "off" }
+		for i = 1, 3 do
+			local ok, c = pcall(Character.new, self.play.gameLayer, "scrimbo-run", "dad")
+			if ok and c then
+				sr.clones[i] = c
+			end
+		end
+		local text = Instance.new("TextLabel")
+		text.Name = "ClickTheRealOne"
+		text.BackgroundTransparency = 1
+		text.Size = UDim2.fromScale(1, 0.1)
+		text.Position = UDim2.fromScale(0, 150 / GAME_H)
+		text.Font = Enum.Font.Arial
+		text.TextScaled = false
+		text.TextSize = 32
+		text.TextColor3 = WHITE
+		text.TextStrokeColor3 = BLACK
+		text.TextStrokeTransparency = 0
+		text.Text = "CLICK THE REAL ONE!"
+		text.ZIndex = 1600
+		text.Visible = false
+		text.Parent = self.play.hudLayer
+		sr.text = text
+		self.srun = sr
+	end
+	return sr
+end
+
+-- index 1 is the real Scrimbo, 2 to 4 the copies
+function Rerun:scrimboAt(index: number): any?
+	if index == 1 then
+		return self.stage:getCharacter("dad")
+	end
+	return self.srun and self.srun.clones[index - 1]
+end
+
+function Rerun:scrimboShuffle()
+	local sr = self.srun
+	sr.phase = "shuffle"
+	sr.target = shuffled()
+	local tries = 0
+	while sameOrder(sr.target, sr.slots) and tries < 10 do
+		sr.target = shuffled()
+		tries += 1
+	end
+	sr.moveClock = 0
+	sr.moving = true
+	sr.shuffles += 1
+	for i = 1, 4 do
+		local c = self:scrimboAt(i)
+		if c then
+			c.color = WHITE
+		end
+	end
+end
+
+-- a click or tap during the choosing: the character nearest to it (within 300 px of the world)
+function Rerun:scrimboClick(screenX: number, screenY: number)
+	local sr = self.srun
+	if not sr or sr.phase ~= "select" then
+		return
+	end
+	local cam = self.play.camGame
+	local z = cam.zoom or 1
+	local wx = (screenX - GAME_W / 2) / z + GAME_W / 2 + cam.scrollX
+	local wy = (screenY - GAME_H / 2) / z + GAME_H / 2 + cam.scrollY
+	local best, bestD = nil, 300
+	for i = 1, 4 do
+		local c = self:scrimboAt(i)
+		if c and c.visible ~= false then
+			local cx = c.x + (c.width or 0) / 2
+			local cy = c.y + (c.height or 0) / 2
+			local d = math.sqrt((cx - wx) ^ 2 + (cy - wy) ^ 2)
+			if d < bestD then
+				best, bestD = i, d
+			end
+		end
+	end
+	if not best then
+		return
+	end
+	sr.phase = "cooldown"
+	sr.cooldown = 0
+	for i = 1, 4 do
+		local c = self:scrimboAt(i)
+		if c then
+			c.color = if i == 1 then LIME else RED
+		end
+	end
+	if best == 1 then
+		sr.clickedReal = true
+		sr.text.Visible = false
+	else
+		sr.shuffles = 0
+	end
+end
+
+function Rerun:updateScrimboRun(dt: number)
+	local sr = self:scrimboRun()
+	if not sr then
+		if self.srun then
+			self:clearScrimboRun()
+		end
+		return
+	end
+	local dad = self.stage:getCharacter("dad")
+	local step = math.floor(Conductor.instance.currentStep or 0)
+	if step >= SCRIMBO_END then
+		if sr.started then
+			if not sr.clickedReal then
+				self.play.health = -5
+			end
+			sr.started = false
+			sr.phase = "off"
+			dad.x, dad.y = sr.baseX, sr.baseY
+			dad.flipX = sr.savedFlip
+			dad.color = WHITE
+			sr.text.Visible = false
+			for _, c in sr.clones do
+				c.color = WHITE
+			end
+			pcall(function()
+				game:GetService("UserInputService").MouseIconEnabled = false
+			end)
+		end
+	elseif step >= SCRIMBO_START and not sr.started and not self.play.startingSong then
+		sr.started = true
+		sr.clickedReal = false
+		sr.baseX, sr.baseY = dad.x, dad.y
+		sr.savedFlip = dad.flipX
+		sr.slots = { 1, 2, 3, 4 }
+		sr.shuffles = 0
+		sr.text.Visible = true
+		pcall(function()
+			game:GetService("UserInputService").MouseIconEnabled = true
+		end)
+		if not sr.inputConn then
+			pcall(function()
+				self:connectScrimboClicks(sr)
+			end)
+		end
+		self:scrimboShuffle()
+	end
+	self:scrimboTick(sr, dad, dt)
+end
+
+function Rerun:connectScrimboClicks(sr: any)
+	local UIS = game:GetService("UserInputService")
+	sr.inputConn = UIS.InputBegan:Connect(function(input: InputObject)
+		if
+			input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+		local screen = self.play.gameLayer:FindFirstAncestor("Screen") :: GuiObject?
+		if not screen then
+			return
+		end
+		local inset = game:GetService("GuiService"):GetGuiInset()
+		local p = Vector2.new(input.Position.X, input.Position.Y) + inset
+		local ap, as = screen.AbsolutePosition, screen.AbsoluteSize
+		if as.X <= 0 or as.Y <= 0 then
+			return
+		end
+		self:scrimboClick((p.X - ap.X) / as.X * GAME_W, (p.Y - ap.Y) / as.Y * GAME_H)
+	end)
+end
+
+function Rerun:scrimboTick(sr: any, dad: any, dt: number)
+	if not sr.started then
+		return
+	end
+	dad.visible = true
+	dad.alpha = 1
+	if sr.phase == "shuffle" and sr.moving then
+		sr.moveClock += dt
+		if sr.moveClock >= SCRIMBO_SWAP then
+			sr.moveClock = SCRIMBO_SWAP
+			sr.slots = table.clone(sr.target)
+			sr.moving = false
+			if sr.shuffles >= SCRIMBO_SHUFFLES then
+				sr.phase = "select"
+			else
+				self:scrimboShuffle()
+			end
+		end
+	elseif sr.phase == "cooldown" then
+		sr.cooldown += dt
+		if sr.cooldown >= SCRIMBO_COOLDOWN and not sr.clickedReal then
+			self:scrimboShuffle()
+		end
+	end
+	-- applyMechanicPositions
+	local t = if sr.moving then math.clamp(sr.moveClock / SCRIMBO_SWAP, 0, 1) else 1
+	t = 1 - (1 - t) ^ 2
+	for i = 1, 4 do
+		local from = SCRIMBO_MECH_OFFSETS[sr.slots[i]]
+		local to = SCRIMBO_MECH_OFFSETS[sr.target[i]]
+		local ox = from[1] + (to[1] - from[1]) * t
+		local oy = from[2] + (to[2] - from[2]) * t
+		local c = self:scrimboAt(i)
+		if c then
+			c.x, c.y = sr.baseX + ox, sr.baseY + oy
+			c.flipX = ox >= 1000
+		end
+	end
+end
+
+function Rerun:renderScrimboRun(camera: any)
+	local sr = self.srun
+	local dad = self.stage:getCharacter("dad")
+	if not sr then
+		return
+	end
+	for i, c in sr.clones do
+		if dad and dad.charId == "scrimbo-run" and dad.curPart and dad.curName then
+			if c.curName ~= dad.curName then
+				c.canPlayOtherAnims = true
+				c:playAnimation(dad.curName, true)
+			end
+			local part = c.curPart
+			if part then
+				local frame = if dad.curPart.getCurFrame
+					then dad.curPart:getCurFrame()
+					else (dad.curPart.animIndex or 1) - 1
+				part:play(dad.curName, true, nil, frame)
+				part.paused = true
+			end
+			if not sr.started then
+				local o = SCRIMBO_CLONE_OFFSETS[i]
+				c.x = if dad.flipX then dad.x - o[1] else dad.x + o[1]
+				c.y = dad.y + o[2]
+				c.flipX = SCRIMBO_CLONE_FLIP[i]
+				c.color = dad.color
+			end
+			if c.scale ~= dad.scale then
+				c:setScale(dad.scale)
+			end
+			c.animOffsets = dad.animOffsets
+			c.alpha = dad.alpha
+			c.visible = dad.visible
+			c.scrollX, c.scrollY = dad.scrollX, dad.scrollY
+			c.zIndex = 5000
+			c:render(camera)
+		else
+			for _, p in c.parts do
+				if p then
+					p.gui.Visible = false
+				end
+			end
+		end
+	end
+end
+
+function Rerun:clearScrimboRun()
+	local sr = self.srun
+	if not sr then
+		return
+	end
+	for _, c in sr.clones do
+		c:destroy()
+	end
+	if sr.inputConn then
+		sr.inputConn:Disconnect()
+	end
+	sr.text:Destroy()
+	if sr.started then
+		pcall(function()
+			game:GetService("UserInputService").MouseIconEnabled = false
+		end)
+	end
+	self.srun = nil
+end
+
 function Rerun:renderSilhouettes(camera: any)
 	for slot, entry in self.silhouettes or {} do
 		local base = self.stage:getCharacter(slot)
@@ -1734,6 +2128,8 @@ function Rerun:setupPiracy()
 	local stage = self.stage
 	local pr = { textSpawn = 12, waves = {}, particles = {}, particlesOn = false }
 	self.piracy = pr
+	-- piracy.hxc onCreate / onSongRetry: opponentStrumline.visible = false
+	self.hideOpponent = true
 	-- the purple static the piracy shader draws behind everything (from step 160 to 428)
 	local noise = ready("shared/bgs/neshill/daSTAT")
 		and Sprite.atlas(play.gameLayer, "shared/bgs/neshill/daSTAT", "static")
@@ -1808,6 +2204,10 @@ function Rerun:piracyCage(first: boolean)
 	end
 	if first then
 		self.piracy.sonicX, self.piracy.sonicY = dad.x, dad.y
+		-- BaseCharacter.set_x / set_y: the camera point moves with Boyfriend. The scale change
+		-- (scale.set + updateHitbox) leaves x and y alone there, so the point is kept from here.
+		local fx, fy = boy:focusPoint()
+		self.piracy.boyBase = { x = boy.x, y = boy.y, fx = fx, fy = fy }
 	end
 	boy:setScale(0.3)
 	boy.zIndex = dad.zIndex - 1
@@ -1846,6 +2246,11 @@ function Rerun:piracyUpdate(dt: number)
 					boy.x = pr.sonicX + row[2]
 					boy.y = pr.sonicY + row[3]
 					boy.angle = row[4]
+					local base = pr.boyBase
+					if base then
+						boy.cameraFocusX = base.fx + boy.x - base.x
+						boy.cameraFocusY = base.fy + boy.y - base.y
+					end
 					break
 				end
 			end
@@ -2306,6 +2711,7 @@ function Rerun:enterpriseStep(step: number)
 			self.entBg2.visible = true
 			self.entBg2.alpha = 1
 		end
+		self:startEntTrails()
 	elseif step == 1792 then
 		self.hudFx:flash(MAJIN_BLUE, 1)
 		self:entKick(0.9, 0.5, 0.8)
@@ -2449,6 +2855,8 @@ function Rerun:cloneRight(src: any): any?
 	c.pixelated = src.pixelated
 	c.alpha = src.alpha
 	c.zIndex = src.zIndex
+	c.propName = src.propName
+	c.propPath = src.propPath
 	table.insert(self.gameSprites, c)
 	return c
 end
@@ -2499,6 +2907,20 @@ function Rerun:setupSmoke()
 	self:smokeScenario(true)
 end
 
+-- smoke.hxc startCameraTween: the stage camera turns upside down (and back) with a sine ease. The HUD
+-- stays upright. Here the stage layer is turned around the middle of the screen.
+function Rerun:smokeTurn(target: number, secs: number)
+	local layer = self.play.gameLayer
+	local from = layer.Rotation
+	if self.smokeTurnTween then
+		self.smokeTurnTween:cancel()
+	end
+	self.smokeTurnTween = self:track(self.clock:tween(secs, 0, 1, nil, function(t)
+		local eased = -0.5 * (math.cos(math.pi * t) - 1)
+		layer.Rotation = from + (target - from) * eased
+	end))
+end
+
 function Rerun:smokeScenario(useSmoke: boolean)
 	local sm = self.smoke
 	sm.active = useSmoke
@@ -2529,8 +2951,89 @@ local function moveTriple(set: any, dt: number, spawn: number, despawn: number)
 	end
 end
 
+-- smoke.hxc rainShader (RuntimeRainShader on camGame, colour 0xCC3333): thin streaks falling over the
+-- stage while the smoke scenario is on, from intensity 0.2 at the start of the song to 0.4 at the end.
+-- A shader can't run here, so the streaks are thin frames over the stage, turned with it.
+local RAIN_COLOR = Color3.fromRGB(235, 150, 150)
+local RAIN_MAX = 400
+function Rerun:updateSmokeRain(dt: number, on: boolean)
+	local sm = self.smoke
+	if not on then
+		if sm.rain then
+			sm.rain.Visible = false
+		end
+		return
+	end
+	if not sm.rain then
+		local box = Instance.new("Frame")
+		box.Name = "SmokeRain"
+		box.BackgroundTransparency = 1
+		box.BorderSizePixel = 0
+		box.Size = UDim2.fromScale(1, 1)
+		box.ClipsDescendants = true
+		box.ZIndex = 1999000
+		box.Parent = self.play.gameLayer
+		sm.rain = box
+		sm.drops = {}
+	end
+	sm.rain.Visible = true
+	local len = self.play.songAudio and self.play.songAudio:length() or 0
+	local pos = Conductor.instance.songPosition
+	local k = if len > 0 then math.clamp(pos / len, 0, 1) else 0
+	local want = math.floor((0.2 + 0.2 * k) * RAIN_MAX)
+	local function rnd(a: number, b: number): number
+		return a + math.random() * (b - a)
+	end
+	while #sm.drops < want do
+		local f = Instance.new("Frame")
+		f.BorderSizePixel = 0
+		f.BackgroundColor3 = RAIN_COLOR
+		local h = rnd(18, 46)
+		f.Size = UDim2.fromScale(1.5 / GAME_W, h / GAME_H)
+		f.ZIndex = 1999000
+		f.Parent = sm.rain
+		table.insert(sm.drops, {
+			f = f,
+			x = rnd(0, GAME_W),
+			y = rnd(-GAME_H, GAME_H),
+			h = h,
+			v = rnd(1300, 1900),
+			a = rnd(0.55, 0.85),
+		})
+	end
+	for i, d in sm.drops do
+		local show = i <= want
+		d.f.Visible = show
+		if show then
+			d.y += d.v * dt
+			if d.y > GAME_H then
+				d.y = -d.h - rnd(0, 200)
+				d.x = rnd(0, GAME_W)
+			end
+			d.f.Position = UDim2.fromScale(d.x / GAME_W, d.y / GAME_H)
+			d.f.BackgroundTransparency = d.a
+		end
+	end
+end
+
 function Rerun:updateSmoke(dt: number)
 	local sm = self.smoke
+	-- the copies made for the scrolling belong to the smoke stage: they go when the song swaps to
+	-- another stage (SC_StageChanger kills the old stage) and come back when it starts over
+	local onSmoke = self.play.stage.id == "smoke"
+	if sm.shown ~= onSmoke then
+		sm.shown = onSmoke
+		for _, sets in { sm.smokeSets, sm.mirrorSets } do
+			for _, set in sets do
+				set[2].visible = onSmoke
+				set[3].visible = onSmoke
+			end
+		end
+	end
+	self:updateSmokeRain(dt, onSmoke and sm.active)
+	if not onSmoke then
+		return
+	end
 	if sm.active then
 		for _, set in sm.smokeSets do
 			if set.ground then
@@ -2595,6 +3098,10 @@ function Rerun:stageStep(step: number)
 			self:smokeScenario(false)
 		elseif step == 2399 then
 			self:smokeScenario(true)
+		elseif step == 16 or step == 1952 then
+			self:smokeTurn(180, if step == 16 then 0.5 else 0.8)
+		elseif step == 32 or step == 2007 then
+			self:smokeTurn(0, if step == 32 then 0.5 else 0.8)
 		end
 	end
 	-- twist2.hxc
@@ -2823,10 +3330,18 @@ function Rerun:songEvent(e: any)
 			end))
 		end
 	elseif kind == "Lyrics" then
-		-- LyricsEvent.hxc: one line at y 610 until the next (white in the mod, whatever v2 says)
+		-- LyricsEvent.hxc: one line at y 610 until the next, tinted by v2 (a hex colour) when given
 		local text = tostring(v.v1 or v.value1 or "")
 		self.lyrics.Text = text
 		self.lyrics.Visible = text ~= ""
+		local hex = string.gsub(string.gsub(tostring(v.v2 or v.value2 or ""), "^#", ""), "^0x", "")
+		if text ~= "" and string.match(hex, "^%x%x%x%x%x%x$") then
+			self.lyrics.TextColor3 = Color3.fromRGB(
+				tonumber(string.sub(hex, 1, 2), 16) or 255,
+				tonumber(string.sub(hex, 3, 4), 16) or 255,
+				tonumber(string.sub(hex, 5, 6), 16) or 255
+			)
+		end
 	elseif kind == "extra-events-addLyricsEvent" then
 		-- addLyricsEvent.hxc: the font, size, colors and border come with each line
 		local font = string.lower(tostring(v.font or "vcr"))
@@ -2836,6 +3351,7 @@ function Rerun:songEvent(e: any)
 			self.addLyrics = t
 		end
 		local text = tostring(v.text or "")
+		-- new FlxText(0, 0, FlxG.width): long lines wrap at the screen's width
 		t.Text = text
 		t.Visible = text ~= ""
 		t.TextSize = tonumber(v.fontSize) or 32
@@ -2965,9 +3481,52 @@ end
 
 ------------------------------------------------------------------------ hooks
 
-function Rerun:prefetch() end
+-- the song's videos (PlayVideo events, and Stranger Danger's opening) load with the song
+function Rerun:prefetch()
+	local chart = self.play.chart
+	for _, e in (chart and chart.events) or {} do
+		local v = e.value
+		if e.kind == "PlayVideo" and type(v) == "table" and type(v.path) == "string" then
+			Cutscene.prefetch(v.path)
+		end
+	end
+	if self.song == "stranger-danger" then
+		Cutscene.prefetch("SD Scene")
+	end
+end
+
+-- SpacedStrumline.hxc (onCountdownStart): the player's arrows sit against the right edge of the screen,
+-- the same gap from it as the opponent's arrows have from the left edge
+function Rerun:spaceStrumline()
+	-- (not with the touch "Arrows" controls, like the original's mobile version)
+	if MobileControls.isTouchDevice() then
+		return
+	end
+	local line = self.play.playerStrumline
+	if not line or not line.strums or #line.strums == 0 then
+		return
+	end
+	local left, right = math.huge, -math.huge
+	for _, st in line.strums do
+		left = math.min(left, st.relX)
+		right = math.max(right, st.relX + (st.width or 0))
+	end
+	line:setPosition(GAME_W - (right - left) - 48, line.y)
+end
 
 function Rerun:reset()
+	if self.smokeTurnTween then
+		self.smokeTurnTween:cancel()
+		self.smokeTurnTween = nil
+	end
+	self.play.gameLayer.Rotation = 0
+	if self.gameShake then
+		self.gameShake.left = 0
+		self:updateGameShake(0)
+	end
+	self:clearEntTrails()
+	self:clearHsGhosts()
+	self:clearScrimboRun()
 	for _, h in self.handles do
 		h:cancel()
 	end
@@ -2986,6 +3545,7 @@ function Rerun:reset()
 	self.addLyrics.Visible = false
 	self.camFollow = nil
 	self.noteCamera = NOTE_CAMERA[self.song]
+	self:spaceStrumline()
 	self.strumAlpha = 1
 	for _, bar in self.bars do
 		bar.size = 0
@@ -3084,8 +3644,69 @@ function Rerun:reset()
 	self:setSpecialAlpha(1)
 end
 
+-- FixAnimHoldNote.hxc (every step once the song has started): while a long note is held, the singer
+-- plays its sing animation again, so it keeps moving instead of freezing on the last frame
+local function plainKind(k: any): boolean
+	return k == nil or k == ""
+end
+function Rerun:fixAnimHoldNote()
+	local play = self.play
+	if play.startingSong then
+		return
+	end
+	local stage = self.stage
+	local dad, boy, girl = stage:getCharacter("dad"), stage:getCharacter("boy"), stage:getCharacter("girl")
+	local function held(h: any): boolean
+		return h.alive and h.hitNote and not h.missedNote and (h.sustainLength or 0) > 0
+	end
+	local function kindOf(h: any): any
+		return h.note and (h.note.kind or (h.note.noteData and h.note.noteData.kind))
+	end
+	local function oppSustain(h: any)
+		local k = kindOf(h)
+		if dad and (plainKind(k) or k == "Glitch Note") then
+			dad:playSingAnimation(h.direction, false)
+		end
+	end
+	local function playerSustain(h: any)
+		local k = kindOf(h)
+		if plainKind(k) then
+			if boy then
+				boy:playSingAnimation(h.direction, false)
+			end
+		elseif k == "GF Sing" and girl then
+			girl:playSingAnimation(h.direction, false)
+		end
+	end
+	for _, h in (play.opponentStrumline and play.opponentStrumline.holdNotes) or {} do
+		if held(h) then
+			if dad and dad.isSinging and dad:isSinging() then
+				dad.holdTimer = 0
+				oppSustain(h)
+			end
+			if girl then
+				girl.holdTimer = 0
+				oppSustain(h)
+			end
+		end
+	end
+	for _, h in (play.playerStrumline and play.playerStrumline.holdNotes) or {} do
+		if held(h) then
+			if boy and boy.isSinging and boy:isSinging() then
+				boy.holdTimer = 0
+				playerSustain(h)
+			end
+			if girl then
+				girl.holdTimer = 0
+				playerSustain(h)
+			end
+		end
+	end
+end
+
 function Rerun:onTime(beat: number, step: number)
 	if step > self.lastStep then
+		self:fixAnimHoldNote()
 		for s = math.max(self.lastStep + 1, step - 8), step do
 			if self.song == "twisted" then
 				self:twistedStep(s)
@@ -3143,6 +3764,9 @@ local function noteAnim(n: any): (string?, boolean)
 end
 
 function Rerun:noteHit(n: any, slot: string)
+	if self.play.stage.id == "hide and seek" then
+		self:hsDoubleNote(n, slot)
+	end
 	local anim, force = noteAnim(n)
 	if anim then
 		local c = self.stage:getCharacter(slot)
@@ -3191,6 +3815,94 @@ function Rerun:noteHit(n: any, slot: string)
 	end
 end
 
+-- stages/hide and seek.hxc: a chord (two notes at the same time in different lanes) leaves a ghost of
+-- the singer playing the first note's pose, red for the opponent and light blue for the player, that
+-- slides 40 px the first note's way and fades out over 0.75 s
+local HS_DIRS = { "LEFT", "DOWN", "UP", "RIGHT" }
+local HS_GHOST_COLOR = { dad = Color3.fromRGB(255, 40, 40), boy = Color3.fromRGB(90, 225, 255) }
+
+function Rerun:hsDoubleNote(n: any, slot: string)
+	local c = self.stage:getCharacter(slot)
+	if not c then
+		return
+	end
+	self.hsLast = self.hsLast or {}
+	local last = self.hsLast[slot]
+	local dir = (n.direction or 0) % 4
+	local kind = n.noteData and n.noteData.kind
+	if last and last.time == n.strumTime and last.dir ~= dir and last.kind == kind then
+		self:hsGhost(slot, c, last.anim, last.dir)
+	end
+	self.hsLast[slot] = {
+		time = n.strumTime,
+		dir = dir,
+		kind = kind,
+		anim = "sing" .. HS_DIRS[dir + 1] .. (c.idleSuffix or ""),
+	}
+end
+
+function Rerun:hsGhost(slot: string, c: any, anim: string, dir: number)
+	self.hsGhosts = self.hsGhosts or {}
+	local g = self.hsGhosts[slot]
+	if g and g.charId ~= c.charId then
+		g.char:destroy()
+		g = nil
+	end
+	if not g then
+		local ok, ch = pcall(Character.new, self.play.gameLayer, c.charId, slot)
+		if not ok or not ch then
+			return
+		end
+		g = { char = ch, charId = c.charId }
+		self.hsGhosts[slot] = g
+	end
+	local ghost = g.char
+	if g.tween then
+		g.tween:cancel()
+	end
+	ghost.canPlayOtherAnims = true
+	ghost:playAnimation(anim, true, true)
+	if ghost.scale ~= c.scale then
+		ghost:setScale(c.scale)
+	end
+	ghost.x, ghost.y = c.x + 20, c.y + 20
+	ghost.flipX = c.flipX
+	ghost.scrollX, ghost.scrollY = c.scrollX, c.scrollY
+	ghost.zIndex = (c.zIndex or 0) - 1
+	ghost.color = HS_GHOST_COLOR[slot]
+	ghost.alpha = 1
+	ghost.visible = true
+	local tx, ty = ghost.x, ghost.y
+	if dir == 0 then
+		tx -= 40
+	elseif dir == 1 then
+		ty += 40
+	elseif dir == 2 then
+		ty -= 40
+	else
+		tx += 40
+	end
+	g.tween = self:track(self.clock:tweenProps(ghost, { alpha = 0, x = tx, y = ty }, 0.75, Clock.Ease.quadOut))
+end
+
+function Rerun:renderHsGhosts(camera: any, dt: number?)
+	for _, g in self.hsGhosts or {} do
+		local ch = g.char
+		if dt and ch.curPart then
+			ch.curPart:update(dt)
+		end
+		ch:render(camera)
+	end
+end
+
+function Rerun:clearHsGhosts()
+	for _, g in self.hsGhosts or {} do
+		g.char:destroy()
+	end
+	self.hsGhosts = nil
+	self.hsLast = nil
+end
+
 -- characters/ct.hxc and ct-crazy.hxc: every note hit while Tails is on stage takes a little health
 local NOTE_DRAIN = { ct = { 0.3, 0.01 }, ["ct-crazy"] = { 0.2, 0.02 } }
 
@@ -3212,7 +3924,38 @@ end
 
 function Rerun:playerNoteMiss(_n: any) end
 
+-- characters/nes.hxc and piracy-sonic-final.hxc: their glitch notes ("Alt Animation" and "alt2") shake
+-- the stage camera a little (camGame.shake(0.003, 0.08)); the glitch shader itself is left out
+local GLITCH_SHAKERS = { nes = true, ["piracy-sonic-final"] = true }
+
+function Rerun:shakeGame(intensity: number, secs: number)
+	self.gameShake = { intensity = intensity, left = secs }
+end
+
+function Rerun:updateGameShake(dt: number)
+	local sh = self.gameShake
+	local layer = self.play.gameLayer
+	if not sh then
+		return
+	end
+	sh.left -= dt
+	if sh.left <= 0 then
+		layer.Position = UDim2.new(0, 0, 0, 0)
+		self.gameShake = nil
+		return
+	end
+	local zoom = self.play.camGame.zoom or 1
+	local dx = (math.random() * 2 - 1) * sh.intensity * GAME_W * zoom
+	local dy = (math.random() * 2 - 1) * sh.intensity * GAME_H * zoom
+	layer.Position = UDim2.fromOffset(dx, dy)
+end
+
 function Rerun:opponentNoteHit(n: any)
+	local dad = self.stage:getCharacter("dad")
+	local kind = n.noteData and n.noteData.kind
+	if dad and GLITCH_SHAKERS[dad.charId] and (kind == "Alt Animation" or kind == "alt2") then
+		self:shakeGame(0.003, 0.08)
+	end
 	self:noteHit(n, "dad")
 	self:characterDrain()
 	local play = self.play
@@ -3227,6 +3970,15 @@ function Rerun:opponentNoteHit(n: any)
 end
 
 function Rerun:update(dt: number, _songPos: number)
+	self:updateGameShake(dt)
+	for _, g in self.hsGhosts or {} do
+		if g.char.curPart then
+			g.char.curPart:update(dt)
+		end
+	end
+	if self.song == "smoke-and-mirrors" then
+		self:updateScrimboRun(dt)
+	end
 	local play = self.play
 	self.gameFx:update(dt)
 	self.hudFx:update(dt)
@@ -3381,6 +4133,15 @@ function Rerun:render(camera: any)
 	end
 	if self.silhouettes then
 		self:renderSilhouettes(camera)
+	end
+	if self.entTrails then
+		self:renderEntTrails(camera)
+	end
+	if self.srun then
+		self:renderScrimboRun(camera)
+	end
+	if self.hsGhosts then
+		self:renderHsGhosts(camera)
 	end
 end
 

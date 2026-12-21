@@ -1441,8 +1441,11 @@ def build_mod_notestyles(build, ids_needed):
                 fin.append((e.get("end") or {}).get("prefix", ""))
             if all(atlases):
                 out["cover"] = {"atlases": atlases, "scale": cover.get("scale", 1),
+                                "alpha": cover.get("alpha", 1), "enabled": cd.get("enabled", True),
                                 "offsets": cover.get("offsets") or [0, 0],
                                 "start": start, "hold": hold_, "finish": fin}
+            elif cd.get("enabled") is False or "alpha" in cover:
+                out["cover"] = {"enabled": cd.get("enabled", True), "alpha": cover.get("alpha", 1)}
 
         # countdown: sounds always; pictures only when they're big enough to see
         sounds = []
@@ -2458,7 +2461,7 @@ def apply_overrides():
     They hold the user's own edited (censored) pictures and the already-uploaded song mixes, so a
     rebuild never undoes those edits or makes the uploader send identical files again."""
     n = 0
-    for kind in ("images", "audio"):
+    for kind in ("images", "audio", "cutscenes_hq"):
         src = os.path.join(OVERRIDES, kind)
         if not os.path.isdir(src):
             continue

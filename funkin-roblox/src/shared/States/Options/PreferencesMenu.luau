@@ -5,7 +5,8 @@
 --
 -- Kept: Naughtyness, Downscroll, Strumline Background, Flashing Lights,
 -- Camera Zooms, Subtitles, Pause on Unfocus.
--- Left out because Roblox decides them: Debug Display, Launch in Fullscreen,
+-- Debug Display shows the FPS counter (Engine/FpsCounter.luau).
+-- Left out because Roblox decides them: Launch in Fullscreen,
 -- VSync, Unlocked Framerate, FPS, the screenshot options and Discord RPC.
 
 local Funkin = script.Parent.Parent.Parent
@@ -276,6 +277,14 @@ function PreferencesMenu:createPrefItems()
 			Preferences.hqCutscenes = value
 		end,
 		Preferences.hqCutscenes
+	)
+	self:createPrefItemCheckbox(
+		"Debug Display",
+		"When enabled, the FPS counter shows in the top-left corner.",
+		function(value)
+			Preferences.debugDisplay = value
+		end,
+		Preferences.debugDisplay
 	)
 	self:createPrefItemCheckbox(
 		"Pause on Unfocus",

@@ -39,6 +39,8 @@ export type Style = {
 		prefixes: { { string } },
 	},
 	cover: {
+		enabled: boolean?,
+		alpha: number?,
 		atlas: (color: string) -> string,
 		scale: number,
 		offsets: { number },
@@ -244,9 +246,16 @@ local function fromData(d: any): Style
 	if d.splash then
 		style.splash = d.splash
 	end
-	if d.cover then
+	if d.cover and not d.cover.atlases then
+		-- only switched off (or dimmed): the stock covers, with the style's switch
+		style.cover = table.clone(base.cover)
+		style.cover.enabled = d.cover.enabled
+		style.cover.alpha = d.cover.alpha
+	elseif d.cover then
 		local c = d.cover
 		style.cover = {
+			enabled = c.enabled,
+			alpha = c.alpha,
 			atlas = function(color)
 				return c.atlases[COLORS[color] or 1]
 			end,

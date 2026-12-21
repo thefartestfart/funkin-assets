@@ -578,7 +578,7 @@ function Strumline:playNoteSplash(direction: number)
 end
 
 function Strumline:playNoteHoldCover(hold: any)
-	if not self.showNotesplash then
+	if not self.showNotesplash or (self.style.cover :: any).enabled == false then
 		return
 	end
 	local dir = hold.direction
@@ -855,11 +855,18 @@ function Strumline:render(camera: any)
 		n:render(camera)
 		n.alpha = a
 	end
+	-- FlxSpriteGroup.alpha: the strumline's alpha reaches its splashes and hold covers too
 	for _, sp in self.splashes do
+		local a = sp.alpha
+		sp.alpha = a * self.alpha
 		sp:render(camera)
+		sp.alpha = a
 	end
 	for _, c in self.covers do
+		local a = c.sprite.alpha
+		c.sprite.alpha = a * self.alpha
 		c.sprite:render(camera)
+		c.sprite.alpha = a
 	end
 	-- pooled pieces stay hidden
 	for _, n in self._notePool do

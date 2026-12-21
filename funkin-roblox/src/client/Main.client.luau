@@ -11,6 +11,8 @@ local Funkin = ReplicatedStorage:WaitForChild("Funkin")
 local Engine = Funkin:WaitForChild("Engine")
 local Canvas = require(Engine:WaitForChild("Canvas"))
 local Controls = require(Engine:WaitForChild("Controls"))
+local FpsCounter = require(Engine:WaitForChild("FpsCounter"))
+local MobileControls = require(Engine:WaitForChild("MobileControls"))
 local StateManager = require(Engine:WaitForChild("StateManager"))
 local Config = require(Funkin:WaitForChild("Config"))
 local Title = require(Funkin:WaitForChild("States"):WaitForChild("Title"))
@@ -44,12 +46,15 @@ end
 
 local _, screen = Canvas.create()
 Controls.init()
+MobileControls.init(screen)
 
 local manager = StateManager.new(screen)
+local fps = FpsCounter.create(screen)
 -- First screen: the title screen, with no wipe (Funkin's InitState skips it too).
 manager:switch(Title, nil, { skipTransOut = true, skipTransIn = true })
 
 RunService.RenderStepped:Connect(function(dt: number)
+	fps.update(dt)
 	-- flixel caps a frame's step at 0.1 s
 	manager:update(math.min(dt, 0.1))
 end)

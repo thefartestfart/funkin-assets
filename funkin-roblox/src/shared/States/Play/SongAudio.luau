@@ -313,7 +313,18 @@ function SongAudio:update(dt: number)
 	self.drift = self.drift or {}
 	self.lastSeek = self.lastSeek or {}
 	for _, v in self.voices do
-		if not v.IsPlaying or t >= v.TimeLength then
+		if not v.IsPlaying then
+			-- vocals that stopped on their own while the song plays on (Roblox can drop a sound,
+			-- most often one turned down to nothing after a miss) start again where the song is
+			if v.TimeLength > 0 and t < v.TimeLength - 0.2 then
+				v:Play()
+				v.TimePosition = t
+				self.drift[v] = 0
+				self.lastSeek[v] = now
+			end
+			continue
+		end
+		if t >= v.TimeLength then
 			continue
 		end
 		local raw = v.TimePosition - t

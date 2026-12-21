@@ -17,6 +17,7 @@ local Camera = require(Engine.Camera)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Conductor = require(Engine.Conductor)
+local MobileControls = require(Funkin.Engine.MobileControls)
 local Controls = require(Engine.Controls)
 local Preferences = require(Engine.Preferences)
 local Names = require(Engine.Names)
@@ -1312,6 +1313,13 @@ function Play:update(dt: number)
 		return
 	end
 
+	if self.pause or self.gameOver then
+		MobileControls.setMode("menu")
+	else
+		MobileControls.setMode("gameplay")
+		MobileControls.followStrums(self.playerStrumline.strums)
+	end
+
 	if self.gameOver then
 		Controls.clearNoteEvents()
 		self:updateGameOver(dt)
@@ -1466,6 +1474,7 @@ function Play:destroy()
 	self.stage:destroy()
 	self.fx:destroy()
 	Controls.clearNoteEvents()
+	MobileControls.setMode("menu")
 end
 
 return Play
