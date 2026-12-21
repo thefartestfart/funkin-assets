@@ -383,6 +383,19 @@ end
 
 -- Position of the whole strumline (the receptors follow; the background stays at the top)
 function Strumline:setPosition(x: number, y: number)
+	-- notes, holds and covers already on screen keep their lane, so they move with it
+	local dx = x - (self.x or 0)
+	if dx ~= 0 then
+		for _, n in self.notes or {} do
+			n.x += dx
+		end
+		for _, h in self.holdNotes or {} do
+			h.x += dx
+		end
+		for _, c in self.covers or {} do
+			c.sprite.x += dx
+		end
+	end
 	self.x, self.y = x, y
 	for _, s in self.strums do
 		s.x = x + s.relX
@@ -854,16 +867,31 @@ function Strumline:render(camera: any)
 	-- laneOffsets (a song script's per-lane shift, e.g. Fiddle Riddle's scrambled receptors):
 	-- the receptor, its notes, holds and hold covers move with it; splashes stay put
 	local offs = self.laneOffsets
-	local function shifted(obj: any, dir: number?, draw: () -> ())
+	-- modScaleX / modScaleY (a song script's strumlineScale, e.g. Overhead's Pico mix): receptors and
+	-- notes grow or shrink around their middles, and the lanes spread with the width
+	local msx, msy = self.modScaleX or 1, self.modScaleY or 1
+	local modScaled = msx ~= 1 or msy ~= 1
+	local function shifted(obj: any, dir: number?, draw: () -> (), scaleIt: boolean?)
 		local o = offs and dir and offs[dir]
-		if o and (o.x ~= 0 or o.y ~= 0) then
-			obj.x += o.x
-			obj.y += o.y
-			draw()
-			obj.x -= o.x
-			obj.y -= o.y
-		else
-			draw()
+		local ox, oy = 0, 0
+		if o then
+			ox, oy = o.x, o.y
+		end
+		if modScaled and dir then
+			ox += dir * NOTE_SPACING * (msx - 1)
+		end
+		local sx0, sy0 = obj.scaleX, obj.scaleY
+		local doScale = modScaled and scaleIt and sx0 ~= nil
+		if doScale then
+			obj.scaleX, obj.scaleY = sx0 * msx, sy0 * msy
+		end
+		obj.x += ox
+		obj.y += oy
+		draw()
+		obj.x -= ox
+		obj.y -= oy
+		if doScale then
+			obj.scaleX, obj.scaleY = sx0, sy0
 		end
 	end
 	for i, s in self.strums do
@@ -871,7 +899,7 @@ function Strumline:render(camera: any)
 		s.alpha = a * self.alpha
 		shifted(s, i - 1, function()
 			s:render(camera)
-		end)
+		end, true)
 		s.alpha = a
 	end
 	for _, h in self.holdNotes do
@@ -888,7 +916,7 @@ function Strumline:render(camera: any)
 		n.visible = n.alive and n.y > -GAME_H and n.y < GAME_H * 2
 		shifted(n, n.direction, function()
 			n:render(camera)
-		end)
+		end, true)
 		n.alpha = a
 	end
 	-- FlxSpriteGroup.alpha: the strumline's alpha reaches its splashes and hold covers too

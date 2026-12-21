@@ -1256,6 +1256,15 @@ STAGE_SCRIPT_SPRITES = {
                              ("shared", "whitty/xplodeTimer/bombGraphic", "animate"),
                              ("shared", "characters/bfBallisticSmoke", "animate"),
                              ("shared", "characters/gfBallisticSmoke", "animate")],
+    # Vs Whitty (mods/whitty/scripts/songs/overhead-pico.hxc): Whitty's rage meter, Pico's fourth-wall bit
+    # and the gunfight scene, and the "funny effect" overlay
+    "whittyAlleyErect": [("shared", "whitty/erect/rageMeter/rageHearts", "animate"),
+                         ("shared", "whitty/erect/rageMeter/rageMeter", "image"),
+                         ("shared", "whitty/erect/rageMeter/redStuff", "image"),
+                         ("shared", "characters/pico-whitty/PicoFourthWall", "animate"),
+                         ("shared", "characters/pico-whitty/PicoGunfight", "animate"),
+                         ("shared", "whitty/erect/diagonalStage", "image"),
+                         ("shared", "whitty/thefunnyeffect")],
 }
 # Vs Kapi (mods/kapi/scripts/modules/DpzKapiKapiModule.hxc): the traffic light countdown on every Kapi stage,
 # and dpz_pyoro.hxc's city pictures behind Pyoro
@@ -1320,7 +1329,9 @@ for _rid in RERUN_STAGES:
 
 STAGE_SCRIPT_SOUNDS = {
     "whittyAlley": WHITTY_MISS_SOUNDS,
-    "whittyAlleyErect": WHITTY_CAR_SOUNDS + WHITTY_MISS_SOUNDS,
+    "whittyAlleyErect": WHITTY_CAR_SOUNDS + WHITTY_MISS_SOUNDS + [
+        ("whitty_whittyTweak", "sounds/whitty/whittyTweak"), ("whitty_picoGunFire", "sounds/whitty/picoGunFire"),
+        ("whitty_whittyStabbed", "sounds/whitty/whittyStabbed")],
     "whittyAlleyBallistic": [("whitty_bombTicks", "sounds/whitty/bombTicks"),
                              ("whitty_whittyBlowsUp", "sounds/whitty/whittyBlowsUp")],
 }

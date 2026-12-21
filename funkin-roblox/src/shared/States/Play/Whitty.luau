@@ -15,7 +15,8 @@
 --   scripts/characters/whitty.hxc     Whitty grunts when he misses, and punches at "haymaker" notes
 --
 -- Left out for now: cutscenes and dialogue, the colour shaders, the Pico mix of Overhead's rage
--- meter, fourth-wall bit and gunfight scene, and its moving-arrows modchart.
+-- meter, fourth-wall bit, gunfight scene and moving arrows are in OverheadPico.luau, apart from its
+-- story mode cutscenes.
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -26,6 +27,7 @@ local Clock = require(Funkin.Engine.Clock)
 local Conductor = require(Funkin.Engine.Conductor)
 local Names = require(Funkin.Engine.Names)
 local ScreenFx = require(Funkin.Engine.ScreenFx)
+local OverheadPico = require(script.Parent.OverheadPico)
 
 local Ease = Clock.Ease :: any
 
@@ -119,6 +121,10 @@ function Whitty.new(play: any): any
 
 	if self.isBallistic then
 		self:makeBomb()
+	end
+	-- overhead-pico.hxc: the rage meter, the fourth wall, the gunfight and the moving arrows
+	if play.songId == "overhead" and variation == "pico" then
+		self.pico = OverheadPico.new(play, self.funny)
 	end
 
 	-- Whitty's miss grunts
@@ -445,7 +451,7 @@ function Whitty:overheadBeat(beat: number)
 	end
 end
 
--- overhead-pico.hxc's idle changes (the rest of that script is left out for now)
+-- overhead-pico.hxc's idle changes (the rest of that script is in OverheadPico.luau)
 local PICO_DAD_IDLES: { [number]: string } = {
 	[342] = "-alt",
 	[398] = "-alt",
@@ -477,6 +483,9 @@ function Whitty:overheadStep(step: number)
 	end
 	local dad = self.stage:getCharacter("dad")
 	local boy = self.stage:getCharacter("boy")
+	if self.pico then
+		self.pico:stepHit(step)
+	end
 	if dad and PICO_DAD_IDLES[step] then
 		dad.idleSuffix = PICO_DAD_IDLES[step]
 	end
@@ -608,6 +617,9 @@ function Whitty:prefetch()
 			Assets.prefetchSound("whitty_carPass" .. i)
 		end
 	end
+	if self.pico then
+		OverheadPico.prefetch()
+	end
 	if self.dadIsWhitty then
 		for i = 1, 3 do
 			Assets.prefetchSound("whitty_Badnoise" .. i)
@@ -644,6 +656,9 @@ function Whitty:reset()
 			c.idleSuffix = ""
 		end
 	end
+	if self.pico then
+		self.pico:reset()
+	end
 end
 
 function Whitty:beatHit(beat: number)
@@ -652,6 +667,9 @@ function Whitty:beatHit(beat: number)
 	end
 	if self.song == "overhead" then
 		self:overheadBeat(beat)
+		if self.pico then
+			self.pico:beatHit(beat)
+		end
 	end
 	if self.isAlleyHarder then
 		self:alleyBeat(beat)
@@ -720,6 +738,9 @@ function Whitty:update(dt: number, songPos: number)
 	if self.funny then
 		self.funny:update(dt)
 	end
+	if self.pico then
+		self.pico:update(dt)
+	end
 	-- whitty.hxc: a miss animation comes with one of his grunts
 	if self.dadIsWhitty then
 		local dad = self.stage:getCharacter("dad")
@@ -741,10 +762,16 @@ function Whitty:render(camera: any)
 			s:render(camera)
 		end
 	end
+	if self.pico then
+		self.pico:render(camera)
+	end
 end
 
 -- drawn with the HUD (camHUD), see-through as the HUD fades
 function Whitty:renderHud(camera: any)
+	if self.pico then
+		self.pico:renderTop(camera)
+	end
 	local hudAlpha = self.play.hudAlpha or 1
 	local funny = self.funny
 	if funny then
@@ -794,6 +821,9 @@ function Whitty:setVisible(on: boolean)
 	if self.flash then
 		self.flash.sheet.Visible = on and self.flash.flashAlpha > 0
 	end
+	if self.pico then
+		self.pico:setVisible(on)
+	end
 end
 
 function Whitty:destroy()
@@ -810,6 +840,9 @@ function Whitty:destroy()
 	end
 	if self.flash then
 		self.flash.sheet:Destroy()
+	end
+	if self.pico then
+		self.pico:destroy()
 	end
 end
 
