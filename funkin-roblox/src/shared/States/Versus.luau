@@ -627,7 +627,7 @@ function Versus:pick()
 					name = "CPU",
 					character = cpuChar.id,
 					noteskin = skin.id,
-					splash = skin.id,
+					splash = VersusConfig.SPLASHES[math.random(1, #VersusConfig.SPLASHES)].id,
 				})
 			end
 		end)

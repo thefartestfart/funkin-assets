@@ -284,7 +284,13 @@ Config.NOTESKINS = {
 	{ id = "sonicblue", name = "Sonic Blue" },
 	{ id = "lastchance", name = "Last Chance" },
 }
-Config.SPLASHES = Config.NOTESKINS
+-- splashes: only the styles that have splash art of their own
+Config.SPLASHES = {
+	{ id = "funkin", name = "Funkin" },
+	{ id = "pixel", name = "Pixel" },
+	{ id = "dissonance", name = "Dissonance" },
+	{ id = "Twist", name = "Twisted" },
+}
 
 Config.DEFAULT_LOADOUT = {
 	character = "boy",
