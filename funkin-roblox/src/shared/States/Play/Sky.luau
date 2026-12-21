@@ -51,6 +51,9 @@ local CANDY_ALL = { "boyHeart", "jollyRancher", "lollipop", "packofSkittles", "p
 local CANDY_PICO = { "packofSkittles", "popTart", "lollipop", "jollyRancher" }
 local ANGRY_FACES = { flabbergasted = true, mad = true, huh = true, bothered = true, scream = true }
 
+-- CardboardEasterEgg.cardboardFell: kept across songs, like the module's static
+local cardboardFell = false
+
 local Sky = {}
 Sky.__index = Sky
 
@@ -457,6 +460,16 @@ function Sky:reset()
 	if play.hud and POPUPS_HIGHER[self.stageId] then
 		play.hud.popupOffsetX, play.hud.popupOffsetY = 0, -120
 	end
+	-- theShift.hxc: the cardboard boy stays down through Story Mode once he fell, and stands again otherwise
+	if self.stageId == "theShift" then
+		if not play.isStoryMode then
+			cardboardFell = false
+		end
+		local cut = findProp(self.stage, "boyCutout")
+		if cut and cut.play then
+			cut:play(if cardboardFell then "fall" else "idle", true)
+		end
+	end
 	-- sky.hxc: the girl (or Nene) bops every other beat on Sky, every beat was too fast
 	if self.song == "sky" then
 		local girl = self.stage:getCharacter("girl")
@@ -507,6 +520,14 @@ function Sky:setCandyMode(mode: string)
 end
 
 function Sky:beatHit(beat: number)
+	-- CardboardEasterEgg: on the first stage, each beat has a 1 in 2000 chance to knock the cardboard boy over
+	if self.stageId == "theShift" and not cardboardFell and math.random() < 0.0005 then
+		cardboardFell = true
+		local cut = findProp(self.stage, "boyCutout")
+		if cut and cut.play then
+			cut:play("fall", true)
+		end
+	end
 	if self.kind == "shift" then
 		if beat == 72 then
 			self:setCandy(true)
