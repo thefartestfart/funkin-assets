@@ -10,6 +10,7 @@
 --   Vs Whitty: its song, stage and character scripts, in Whitty.luau
 --   Vs Kapi: its song and stage scripts, in Kapi.luau
 --   VS Sonic.exe Rerun: its HUD, song, stage and event scripts, in Rerun.luau
+--   characters/nene*.hxc: Nene's A-Bot speaker and her knife, in Nene.luau
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -21,6 +22,7 @@ local Kapi = require(script.Parent.Kapi)
 local Dissonance = require(script.Parent.Dissonance)
 local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
+local Nene = require(script.Parent.Nene)
 
 local GAME_W = 1280
 
@@ -177,6 +179,11 @@ function Scripts.attach(play: any): any
 		end
 	end
 
+	-- nene.hxc and the Nenes made from it (multiplayer too: she sits on her speaker there as well)
+	if Nene.wants(play) then
+		self.nene = Nene.new(play)
+	end
+
 	-- pico-speaker.hxc
 	local girl = play.stage:getCharacter("girl")
 	if girl and girl.charId == "pico-speaker" and girl.playAnimation then
@@ -252,6 +259,9 @@ end
 
 -- the player hit or missed a note (onNoteHit / onNoteMiss)
 function Scripts:playerNoteHit(n: any)
+	if self.nene then
+		self.nene:noteKind(n)
+	end
 	if self.whitty then
 		self.whitty:playerNoteHit(n)
 	end
@@ -270,6 +280,9 @@ function Scripts:playerNoteHit(n: any)
 end
 
 function Scripts:playerNoteMiss(n: any)
+	if self.nene then
+		self.nene:noteKind(n)
+	end
 	if self.whitty then
 		self.whitty:playerNoteMiss(n)
 	end
@@ -296,6 +309,9 @@ end
 
 -- a chart event (onSongEvent)
 function Scripts:songEvent(e: any)
+	if self.nene then
+		self.nene:songEvent(e)
+	end
 	if self.whitty then
 		self.whitty:songEvent(e)
 	end
@@ -343,6 +359,9 @@ function Scripts:opponentNoteHit(n: any)
 end
 
 function Scripts:reset()
+	if self.nene then
+		self.nene:reset()
+	end
 	if self.hijinx then
 		self.hijinx:reset()
 	end
@@ -397,6 +416,9 @@ function Scripts:moveTank(dt: number)
 end
 
 function Scripts:update(dt: number, songPos: number)
+	if self.nene then
+		self.nene:update(dt, songPos)
+	end
 	self:moveTank(dt)
 	if self.hijinx then
 		self.hijinx:update(dt, songPos)
@@ -453,6 +475,9 @@ function Scripts:update(dt: number, songPos: number)
 end
 
 function Scripts:render(camera: any)
+	if self.nene then
+		self.nene:render(camera)
+	end
 	if self.hijinx then
 		self.hijinx:render(camera)
 	end
@@ -496,6 +521,9 @@ function Scripts:renderHud(camera: any)
 end
 
 function Scripts:setVisible(on: boolean)
+	if self.nene then
+		self.nene:setVisible(on)
+	end
 	if self.hijinx then
 		self.hijinx:setVisible(on)
 	end
@@ -520,6 +548,10 @@ function Scripts:setVisible(on: boolean)
 end
 
 function Scripts:destroy()
+	if self.nene then
+		self.nene:destroy()
+		self.nene = nil
+	end
 	if self.hijinx then
 		self.hijinx:destroy()
 		self.hijinx = nil

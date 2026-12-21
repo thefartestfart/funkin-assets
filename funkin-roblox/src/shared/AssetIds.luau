@@ -3,6 +3,17 @@
 -- "rbxassetid://0" means "not uploaded yet" (the game shows a stand-in).
 return {
 	Images = {
+		["shared_characters_abot_abotSystem_1"] = "rbxassetid://0",
+		["shared_characters_abot_systemEyes_1"] = "rbxassetid://0",
+		["shared_characters_abot_aBotViz_1"] = "rbxassetid://0",
+		["shared_characters_abot_stereoBG_1"] = "rbxassetid://0",
+		["shared_characters_abot_dark_abotSystem_1"] = "rbxassetid://0",
+		["shared_characters_Nene_comboHeart_1"] = "rbxassetid://0",
+		["shared_characters_abotPixel_abotHead_1"] = "rbxassetid://0",
+		["shared_characters_abotPixel_aBotPixelBody_1"] = "rbxassetid://0",
+		["shared_characters_abotPixel_aBotPixelSpeaker_1"] = "rbxassetid://0",
+		["shared_characters_abotPixel_aBotPixelBack_1"] = "rbxassetid://0",
+		["shared_characters_abotPixel_aBotVizPixel_1"] = "rbxassetid://0",
 		["shared_whitty_harder_rageMeter_rageHearts_1"] = "rbxassetid://0",
 		["shared_whitty_harder_rageMeter_rageHearts_2"] = "rbxassetid://0",
 		["shared_whitty_harder_rageMeter_rageHearts_3"] = "rbxassetid://0",
