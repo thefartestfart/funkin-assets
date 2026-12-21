@@ -1,0 +1,47 @@
+if process.env.CHARBOX then
+	local Character = mockRequire(funkin:FindFirstChild("States"):FindFirstChild("Play"):FindFirstChild("Character"))
+	local Assets = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Assets"))
+	local parent = newInstance("Folder", "BoxTest")
+	local REF = {
+		mainStage = { "boy", "dad" }, spookyMansion = { "boy", "spooky" }, phillyTrain = { "boy", "pico" },
+		limoRide = { "boy-car", "mom-car" }, mallXmas = { "boy-christmas", "parents-christmas" },
+		school = { "boy-pixel", "senpai" }, schoolEvil = { "boy-pixel", "spirit" },
+		tankmanBattlefield = { "boy", "tankman" }, phillyStreets = { "pico-playable", "darnell" },
+		whittyAlley = { "boy", "whitty" }, dpz_kapiArcade = { "dpz_kapi_boy", "dpz_kapi" }, theShift = { "boy", "skyanxious" },
+	}
+	local function box(id, slot, sd)
+		local c = Character.new(parent, id, slot)
+		if not c then return nil end
+		c:placeOnStage(sd)
+		c:dance(true)
+		c:render(nil)
+		local l, t, r, b = c:visualBox()
+		local res = { l = l, t = t, r = r, b = b, fx = c.cameraFocusX, fy = c.cameraFocusY, scale = c.scale, x = c.x, y = c.y }
+		c:destroy()
+		return res
+	end
+	for stageId, ids in REF do
+		local sdata = Assets.getData("Stages/" .. stageId)
+		for i, slot in { "boy", "dad" } do
+			local sd = sdata.characters[slot]
+			local r = box(ids[i], slot, sd)
+			if r then
+				out(string.format("REF %s %s %s box=%.1f,%.1f,%.1f,%.1f focus=%.1f,%.1f", stageId, slot, ids[i], r.l, r.t, r.r, r.b, r.fx, r.fy))
+			else
+				out("REF " .. stageId .. " " .. slot .. " " .. ids[i] .. " FAILED")
+			end
+		end
+	end
+	for _, id in { "boy", "pico-playable", "girl", "dad", "spooky", "monster", "senpai", "spirit", "tankman", "darnell", "whitty", "dpz_kapi", "sky", "sonic", "shadow" } do
+		for _, slot in { "boy", "dad" } do
+			local r = box(id, slot, { position = { 0, 0 } })
+			if r then
+				out(string.format("CHAR %s %s box=%.1f,%.1f,%.1f,%.1f w=%.1f h=%.1f scale=%.2f", id, slot, r.l, r.t, r.r, r.b, r.r - r.l, r.b - r.t, r.scale))
+			else
+				out("CHAR " .. id .. " " .. slot .. " FAILED")
+			end
+		end
+	end
+	for _, l in log do out(l) end
+	return
+end

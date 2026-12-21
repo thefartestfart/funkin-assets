@@ -340,6 +340,66 @@ function Character:resetCharacter()
 	end
 end
 
+-- The box the current frame's picture covers on the stage (camera at 0,0), as left, top,
+-- right, bottom: the trimmed picture of a sprite sheet frame, or every piece of an Animate
+-- frame. Used to stand a character in another one's place by what is drawn, not by the
+-- frame box, which can be mostly empty.
+function Character:visualBox(): (number?, number?, number?, number?)
+	local part = self.curPart
+	if not part then
+		return nil
+	end
+	local dx = (self.animOffsets[1] - self.globalOffsets[1]) * self.scale
+	local dy = (self.animOffsets[2] - self.globalOffsets[2]) * self.scale
+	local x, y = self.x - dx, self.y - dy
+	local sx, sy = part.scaleX, part.scaleY
+	local ox, oy = part.originX or 0, part.originY or 0
+	local px, py = x - (part.offsetX or 0), y - (part.offsetY or 0)
+	local data = part.data
+	if data and data.timeline and data.frames then
+		-- Animate atlas: the bounds of the pieces, turned ones included
+		local frameIndex = data.timeline[(part.timelineFrame or 0) + 1] or 1
+		local cmds = data.frames[frameIndex]
+		if not cmds or #cmds == 0 then
+			return nil
+		end
+		local l, t, r, b = math.huge, math.huge, -math.huge, -math.huge
+		for _, cmd in cmds do
+			local tile = data.tiles[cmd[1]]
+			if tile then
+				local a, bb, c, d, tx, ty = cmd[2], cmd[3], cmd[4], cmd[5], cmd[6], cmd[7]
+				if self.flipX then
+					a, c, tx = -a, -c, (part.frameWidth or 0) - tx
+				end
+				local w, h = tile.w, tile.h
+				local cx = a * w / 2 + c * h / 2 + tx
+				local cy = bb * w / 2 + d * h / 2 + ty
+				-- half extents of the turned piece
+				local hw = (math.abs(a * w) + math.abs(c * h)) / 2 * math.abs(sx)
+				local hh = (math.abs(bb * w) + math.abs(d * h)) / 2 * math.abs(sy)
+				local scx = px + ox + (cx - ox) * sx
+				local scy = py + oy + (cy - oy) * sy
+				l, t = math.min(l, scx - hw), math.min(t, scy - hh)
+				r, b = math.max(r, scx + hw), math.max(b, scy + hh)
+			end
+		end
+		if l == math.huge then
+			return nil
+		end
+		return l, t, r, b
+	end
+	local frame = part.curFrame
+	if not frame or frame.fake or not frame.ow then
+		local w, h = self.width or 0, self.height or 0
+		return x, y, x + w, y + h
+	end
+	local fx = if self.flipX then frame.fw - frame.ox - frame.ow else frame.ox
+	local fy = frame.oy
+	local left = px + ox + (fx - ox) * sx
+	local top = py + oy + (fy - oy) * sy
+	return left, top, left + frame.ow * math.abs(sx), top + frame.oh * math.abs(sy)
+end
+
 function Character:focusPoint(): (number, number)
 	return self.cameraFocusX or self.x, self.cameraFocusY or self.y
 end

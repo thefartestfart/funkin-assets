@@ -19,14 +19,17 @@ local AtlasText = require(Engine.AtlasText)
 local VersusConfig = require(Funkin.Versus.Config)
 local Net = require(Funkin.Versus.Net)
 local Strumline = require(script.Parent.Strumline)
+local Placement = require(Funkin.Versus.Placement)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 local HIT_WINDOW_MS = 160
 local DELAY = VersusConfig.REMOTE_DISPLAY_DELAY_MS
 -- how long a note of theirs waits for their message after it reaches the receptors
 local GRACE_MS = 900
--- the heights a character is kept between (Boyfriend is about 420 tall, Daddy Dearest about 700)
-local MIN_HEIGHT, MAX_HEIGHT = 340, 720
+-- the drawn heights a pick is kept between (Boyfriend is 394 tall, Daddy Dearest 768)
+local MIN_HEIGHT, MAX_HEIGHT = 380, 780
+-- how far past the usual spot's edge a wide pick may reach toward the middle before it leans away
+local WIDE_ROOM = 80
 
 local Versus = {}
 Versus.__index = Versus
@@ -64,23 +67,12 @@ function Versus.new(play: any): any
 	self.leaveTimer = 0
 	self.handles = {} :: { () -> () }
 
-	-- every pick stands at the stage's own spot for that side, at a normal size: a character
-	-- much taller or shorter than Boyfriend is scaled into the usual range, feet where they were
+	-- every pick stands where the background's own character for that side stands: feet on the
+	-- same ground line, centred on the same spot, sized like a Boyfriend-sized character is there
+	-- (Versus/Placement.luau has the drawn boxes, measured from the pictures)
+	self.tagRel = {} :: { [string]: { number } }
 	for _, slot in { "boy", "dad" } do
-		local c = play.stage:getCharacter(slot)
-		local h = c and c.height
-		if c and h and h > 0 and c.setScale and c.scale then
-			local target = math.clamp(h, MIN_HEIGHT, MAX_HEIGHT)
-			if math.abs(target - h) > 1 then
-				c:setScale(c.scale * target / h)
-				c.originalX, c.originalY = c.x, c.y
-				-- the camera point moves with the new size
-				local camOff = (c.data and c.data.cameraOffsets) or { 0, 0 }
-				local stageCam = c.stageCameraOffsets or { 0, 0 }
-				c.cameraFocusX = c.x + (c.width or 0) / 2 + camOff[1] + stageCam[1]
-				c.cameraFocusY = c.y + (c.height or 0) / 2 + camOff[2] + stageCam[2]
-			end
-		end
+		self:placeCharacter(slot)
 	end
 
 	-- their note splashes, and mine, can come from another note style than the notes
@@ -330,6 +322,52 @@ function Versus:update(dt: number)
 	end
 end
 
+-- Stands one pick in its side's place on this background (see Versus.new)
+function Versus:placeCharacter(slot: string)
+	local play = self.play
+	local c = play.stage:getCharacter(slot)
+	if not c or not c.setScale then
+		return
+	end
+	local stageRef = Placement.REF[self.v.stage]
+	local ref = stageRef and stageRef[slot]
+	local boxes = Placement.BOX[c.charId]
+	local box = boxes and boxes[slot]
+	if not (ref and box) then
+		return
+	end
+	local bh = box.b - box.t
+	if bh <= 0 then
+		return
+	end
+	local base = c.baseScale or 1
+	local natural = math.clamp(bh * base, MIN_HEIGHT, MAX_HEIGHT)
+	local s = natural * stageRef.unit / bh
+	c:setScale(s)
+	-- feet on the ground line, middle on the same spot
+	local refCx = (ref.l + ref.r) / 2
+	local myCx = refCx
+	-- a much wider pick (a gun held out, a big tail) leans away from the middle of the stage
+	-- by half of what would reach past the usual spot, so it covers less of the girl
+	local half = s * (box.r - box.l) / 2
+	if slot == "boy" then
+		myCx += math.max(0, (ref.l - WIDE_ROOM) - (myCx - half)) / 2
+	else
+		myCx -= math.max(0, (myCx + half) - (ref.r + WIDE_ROOM)) / 2
+	end
+	c.x = myCx - s * (box.l + box.r) / 2
+	c.y = ref.b - s * box.b
+	c.originalX, c.originalY = c.x, c.y
+	-- the camera looks at this pick as it looked at the background's own one, moved by the
+	-- difference between the two middles
+	local myCy = ref.b - s * bh / 2
+	local refCy = (ref.t + ref.b) / 2
+	c.cameraFocusX = ref.fx + (myCx - refCx)
+	c.cameraFocusY = ref.fy + (myCy - refCy)
+	-- the name tag goes over the middle of what is drawn
+	self.tagRel[slot] = { myCx - c.x, (ref.b - s * bh) - c.y }
+end
+
 function Versus:render()
 	local play = self.play
 	local cam = play.camGame
@@ -338,9 +376,9 @@ function Versus:render()
 		local c = play.stage:getCharacter(pair[1])
 		local tag = pair[2]
 		if c and c.x then
-			local w = c.width or 0
-			local x = c.x + w / 2 - (cam.scrollX or 0) * (c.scrollX or 1)
-			local y = c.y - 20 - (cam.scrollY or 0) * (c.scrollY or 1)
+			local rel = self.tagRel[pair[1]] or { (c.width or 0) / 2, 0 }
+			local x = c.x + rel[1] - (cam.scrollX or 0) * (c.scrollX or 1)
+			local y = c.y + rel[2] - 20 - (cam.scrollY or 0) * (c.scrollY or 1)
 			-- keep the tag on screen when the character's head is above it
 			local top = (40 - GAME_H / 2) / z + GAME_H / 2
 			Sprite.place(tag, cam, x, math.max(y, top), 0, 0)

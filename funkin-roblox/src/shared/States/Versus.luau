@@ -1,7 +1,9 @@
 --!strict
--- Versus lobby (1v1 multiplayer): pick a character, a background, a note skin, a note splash
--- and a song, then quick match (or play the CPU). Laid out like Funkin's own menus: the bold
--- letters, the scrolling purple background, the picks with arrows either side.
+-- Versus lobby (1v1 multiplayer), built like Freeplay and out of Freeplay's own pieces: the
+-- card on the left with its scrolling words, the backdrop sliding in on the right, the black
+-- strip along the top, and one capsule for each choice, curving down the screen as in the
+-- song list. Your character dances on the card where the DJ stands; your note skin and splash
+-- show on the right. LEFT and RIGHT change the picked capsule's choice, ENTER picks it.
 --
 -- The background is only ever shown to the player who picked it; the character, note skin
 -- and splash are what the other player sees of you.
@@ -9,6 +11,7 @@
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
 local AtlasText = require(Engine.AtlasText)
+local Assets = require(Engine.Assets)
 local Audio = require(Engine.Audio)
 local BitmapText = require(Engine.BitmapText)
 local Canvas = require(Engine.Canvas)
@@ -18,26 +21,62 @@ local MobileControls = require(Engine.MobileControls)
 local Sprite = require(Engine.Sprite)
 local VersusConfig = require(Funkin.Versus.Config)
 local Net = require(Funkin.Versus.Net)
+local FreeplayFolder = script.Parent:FindFirstChild("Freeplay") :: Instance
+local Parts = require(FreeplayFolder:FindFirstChild("Parts") :: ModuleScript) :: any
+local SongMenuItem = require(FreeplayFolder:FindFirstChild("SongMenuItem") :: ModuleScript) :: any
 local PlayFolder = script.Parent:FindFirstChild("Play") :: Instance
 local Character = require(PlayFolder:FindFirstChild("Character") :: ModuleScript) :: any
 local Strumline = require(PlayFolder:FindFirstChild("Strumline") :: ModuleScript) :: any
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
+local Ease = Clock.Ease
+local BLACK = Color3.new(0, 0, 0)
+local WHITE = Color3.new(1, 1, 1)
 local CAMERA = { scrollX = 0, scrollY = 0, zoom = 1 }
+
+-- where the dancing character stands on the card (feet), and the room it has
+local PREVIEW_X, PREVIEW_FEET = 215, 700
+local PREVIEW_MAX_H, PREVIEW_MAX_W = 430, 400
+-- where the note skin's receptors go (left end), on the backdrop
+local STRUM_X, STRUM_Y = 790, 500
 
 -- the picks stay picked while the game is open
 local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
 
 local ROWS = {
-	{ id = "quick", label = "QUICK MATCH" },
-	{ id = "cpu", label = "VS CPU" },
+	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
+	{ id = "cpu", text = "Vs CPU", label = "PRACTICE" },
 	{ id = "character", label = "CHARACTER", list = VersusConfig.CHARACTERS },
 	{ id = "stage", label = "BACKGROUND", list = VersusConfig.STAGES },
 	{ id = "noteskin", label = "NOTE SKIN", list = VersusConfig.NOTESKINS },
-	{ id = "splash", label = "SPLASH", list = VersusConfig.SPLASHES },
+	{ id = "splash", label = "NOTE SPLASH", list = VersusConfig.SPLASHES },
 	{ id = "song", label = "SONG", list = VersusConfig.SONGS },
-	{ id = "back", label = "BACK" },
 }
+
+-- the opponent of a song's chart, for the song capsule's little picture
+local songIcons: { [string]: string } = {}
+local function findOpponent(t: any, depth: number): string?
+	if type(t) ~= "table" or depth > 6 then
+		return nil
+	end
+	if type(t.opponent) == "string" then
+		return t.opponent
+	end
+	for _, v in t do
+		local found = findOpponent(v, depth + 1)
+		if found then
+			return found
+		end
+	end
+	return nil
+end
+local function songIcon(songId: string): string
+	if songIcons[songId] == nil then
+		local ok, data = pcall(Assets.getData, "Songs/" .. songId)
+		songIcons[songId] = (ok and findOpponent(data, 0)) or ""
+	end
+	return songIcons[songId]
+end
 
 local Versus = {}
 Versus.__index = Versus
@@ -50,96 +89,230 @@ function Versus.new(manager, args: any?)
 		saved = VersusConfig.cleanLoadout(self.args.loadout)
 	end
 	self.loadout = saved
-	self.selected = 1
+	self.curSelected = 0
 	self.clock = Clock.new()
-	self.mode = "menu" -- "menu", "searching", "found"
+	self.mode = "intro" -- "intro", "menu", "confirm", "searching", "found"
 	self.handles = {} :: { () -> () }
 	self.time = 0
 	self.splashTimer = 0
 	self.danceTimer = 0
+	self.z = 0
+	self.capsules = {} :: { any }
+	self.camera = CAMERA
+	self.styleData = Assets.getData("FreeplayStyles/boy") or {}
 	return self
+end
+
+-- the pieces borrowed from Freeplay ask for these
+function Versus:nextZ(): number
+	self.z += 1
+	return self.z
+end
+
+local function textObject(parent: Instance, name: string, text: string, size: number, font: string, zIndex: number)
+	local label = Parts.makeLabel(parent, font, size, WHITE, zIndex)
+	label.Name = name
+	label.Text = text
+	label.AutomaticSize = Enum.AutomaticSize.XY
+	local obj = {
+		label = label,
+		x = 0,
+		y = 0,
+		visible = true,
+		alpha = 1,
+		centerWidth = nil :: number?,
+		rightAlignWidth = nil :: number?,
+	}
+	function obj.render(o, _cam)
+		label.Visible = o.visible and o.alpha > 0
+		label.TextTransparency = 1 - o.alpha
+		label.Position = UDim2.fromScale(o.x / GAME_W, o.y / GAME_H)
+		local boxW = o.centerWidth or o.rightAlignWidth
+		if boxW then
+			label.AutomaticSize = Enum.AutomaticSize.None
+			label.TextXAlignment = if o.centerWidth then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
+			label.Size = UDim2.fromScale(boxW / GAME_W, (size * 1.2) / GAME_H)
+		end
+	end
+	function obj.destroy(_o)
+		label:Destroy()
+	end
+	return obj
+end
+
+local function layerFrame(parent: Instance, name: string, z: number): Frame
+	local f = Instance.new("Frame")
+	f.Name = name
+	f.BackgroundTransparency = 1
+	f.Size = UDim2.fromScale(1, 1)
+	f.ZIndex = z
+	f.Parent = parent
+	return f
 end
 
 function Versus:create(layer: Frame)
 	self.layer = layer
+	local clock = self.clock
 	Audio.playMusic("freakyMenu", { looped = true })
 	task.spawn(Net.connect)
 
-	-- the purple menu background, drifting slowly
-	local bg = Sprite.image(layer, "menuBGMagenta", Color3.fromRGB(150, 60, 160), Vector2.new(1286, 730))
-	bg:setGraphicSize(math.floor(GAME_W * 1.15))
-	bg:updateHitbox()
-	bg:screenCenter()
-	bg.scrollX, bg.scrollY = 0, 0
-	bg.zIndex = 1
-	self.bg = bg
-	self.bgX = bg.x
+	local root = layerFrame(layer, "Versus", 4000)
+	self.root = root
 
-	-- a dark panel behind the preview
-	local panel = Instance.new("Frame")
-	panel.Name = "PreviewPanel"
-	panel.BackgroundColor3 = Color3.new(0, 0, 0)
-	panel.BackgroundTransparency = 0.55
-	panel.BorderSizePixel = 0
-	panel.Position = UDim2.fromScale(840 / GAME_W, 100 / GAME_H)
-	panel.Size = UDim2.fromScale(420 / GAME_W, 600 / GAME_H)
-	panel.ZIndex = 2
-	panel.Parent = layer
-	self.panel = panel
+	-- the card, with its words scrolling across
+	local card = Parts.BoyCard.new(self, {
+		freeplayDJ = {
+			text1 = "VERSUS",
+			text2 = "ONE ON ONE WITH ANYONE IN ANY SERVER",
+			text3 = "QUICK MATCH",
+		},
+	})
+	self.backingCard = card
+	local style = self.styleData
+	local bgPath = style.bgAsset or "freeplay/freeplayBGweek1-boy"
+	self.backingImage = Sprite.image(root, bgPath, Color3.fromRGB(0x2A, 0x2A, 0x4A), Vector2.new(821, 720))
+	card:create()
 
-	self.title = AtlasText.new(layer, 40, 20, "MULTIPLAYER", "bold")
-	self.title.zIndex = 5
+	-- your character, where Freeplay's DJ stands
+	self.charLayer = layerFrame(root, "CharacterPreview", self:nextZ())
 
-	self.rows = {}
-	for i, row in ROWS do
-		local y = 120 + (i - 1) * 70
-		local t = AtlasText.new(layer, 60, y, row.label, "bold")
-		t.zIndex = 5
-		local value = nil
-		if row.list then
-			value = BitmapText.label("vcr-bmp")
-			value.Gutter = 0
-			value.Outline = 2
-			value.TextSize = 28
-			value.TextColor3 = Color3.new(1, 1, 1)
-			value.TextXAlignment = Enum.TextXAlignment.Left
-			value.TextYAlignment = Enum.TextYAlignment.Center
-			value.ZIndex = 6
-			value.Position = UDim2.fromScale((80 + t:getWidth()) / GAME_W, (y + 34) / GAME_H)
-			value.Size = UDim2.fromScale(0, 0)
-			value.Parent = layer
-		end
-		self.rows[i] = { def = row, text = t, value = value }
+	-- the backdrop, and its black copy that slides in first
+	local backingImage = self.backingImage
+	backingImage.x = card.pinkBack.width * 0.74
+	backingImage.visible = false
+	backingImage:setGraphicSize(0, GAME_H + 1)
+	backingImage:updateHitbox()
+	local blackOverlay = Sprite.image(root, bgPath, BLACK, Vector2.new(821, 720))
+	blackOverlay.color = BLACK
+	blackOverlay.x = GAME_W
+	blackOverlay:setGraphicSize(0, GAME_H + 1)
+	blackOverlay:updateHitbox()
+	blackOverlay.zIndex = self:nextZ()
+	self.blackOverlay = blackOverlay
+	backingImage.zIndex = self:nextZ()
+
+	-- note skin and splash, on the backdrop
+	self.strumLayer = layerFrame(root, "NotePreview", self:nextZ())
+	local strumLabel = textObject(root, "NotePreviewLabel", "WHAT THEY SEE", 24, Parts.PIXEL_FONT, self:nextZ())
+	strumLabel.label.Outline = 2
+	strumLabel.label.OutlineColor = BLACK
+	strumLabel.x, strumLabel.y = STRUM_X, STRUM_Y - 60
+	strumLabel.centerWidth = 440
+	strumLabel.visible = false
+	self.strumLabel = strumLabel
+
+	-- the capsules draw here, each above the one before
+	self.capsuleZ = self:nextZ()
+	self.z += 1000
+
+	-- the arrows either side of the picked capsule's choice
+	local function selector(flipped: boolean)
+		local s = Sprite.atlas(
+			root,
+			style.selectorAsset or "freeplay/freeplaySelector",
+			if flipped then ">" else "<",
+			Vector2.new(40, 60)
+		)
+		s:addByPrefix("shine", "arrow pointer loop", 24, true)
+		s:play("shine")
+		s.flipX = flipped
+		s.scaleX, s.scaleY = 0.7, 0.7
+		s:updateHitbox()
+		s.visible = false
+		s.zIndex = self:nextZ()
+		return s
 	end
+	self.selLeft = selector(false)
+	self.selRight = selector(true)
 
-	-- the status line (searching, found)
+	-- the black strip along the top, MULTIPLAYER on the left
+	local overhang = Parts.box(root, "Overhang", GAME_W, 164, BLACK)
+	overhang.y = -164
+	overhang.zIndex = self:nextZ()
+	self.overhang = overhang
+	self.titleBg = Parts.box(root, "TitleBg", 1, 1, BLACK)
+	self.titleBg.zIndex = self:nextZ()
+	self.titleBg.visible = false
+	local title = textObject(root, "TitleText", "MULTIPLAYER", 48, Parts.VCR_FONT, self:nextZ())
+	title.x, title.y = 8, 8
+	title.visible = false
+	title.label.Outline = 2
+	title.label.OutlineColor = WHITE
+	self.title = title
+	local textW = Parts.measureText("MULTIPLAYER", 48, Parts.VCR_FONT)
+	self.titleBg.width = math.floor(textW + 16 + 0.5)
+	self.titleBg.height = math.floor(48 * 1.2 + 16 + 0.5)
+	local corner = textObject(root, "CornerText", "1V1", 48, Parts.VCR_FONT, self:nextZ())
+	corner.x, corner.y = 8, 8
+	corner.rightAlignWidth = GAME_W - 16
+	corner.visible = false
+	self.corner = corner
+	local hint = textObject(root, "HintText", "LEFT or RIGHT to change", 32, Parts.PIXEL_FONT, self:nextZ())
+	hint.label.TextColor3 = Parts.rgb(0x5F5F5F)
+	hint.label.Outline = 0
+	hint.x, hint.y = -40, 18 - 100
+	hint.centerWidth = GAME_W - 16
+	self.hint = hint
+
+	-- searching and found: a dark cover with the big words
+	local dim = Parts.box(root, "SearchDim", GAME_W, GAME_H, BLACK)
+	dim.alpha = 0.6
+	dim.visible = false
+	dim.zIndex = self:nextZ()
+	self.dim = dim
+	self.overlayZ = self:nextZ()
 	local status = BitmapText.label("vcr-bmp")
+	status.Name = "SearchStatus"
 	status.Gutter = 0
 	status.Outline = 2
 	status.TextSize = 32
 	status.TextColor3 = Color3.fromRGB(255, 230, 120)
 	status.TextXAlignment = Enum.TextXAlignment.Center
 	status.TextYAlignment = Enum.TextYAlignment.Center
-	status.ZIndex = 20
+	status.ZIndex = self:nextZ()
 	status.Position = UDim2.fromScale(0.5, 0.62)
 	status.Size = UDim2.fromScale(0, 0)
 	status.Text = ""
-	status.Parent = layer
+	status.Parent = root
 	self.status = status
 
-	local dim = Instance.new("Frame")
-	dim.Name = "SearchDim"
-	dim.BackgroundColor3 = Color3.new(0, 0, 0)
-	dim.BackgroundTransparency = 0.35
-	dim.BorderSizePixel = 0
-	dim.Size = UDim2.fromScale(1, 1)
-	dim.ZIndex = 15
-	dim.Visible = false
-	dim.Parent = layer
-	self.dim = dim
-
+	-- one capsule for each choice
+	for i, row in ROWS do
+		local item = SongMenuItem.new(self, self.capsuleZ + i)
+		item.row = row
+		item.index = i
+		item:initPosition(GAME_W, 0)
+		item.y = item:intendedY(i) + 10
+		item.targetX = item.x
+		item.capsule.alpha = 0.5
+		-- no BPM or difficulty on these
+		item.bpmText.visible = false
+		item.difficultyText.visible = false
+		for _, n in item.difficultyNumbers do
+			n.visible = false
+		end
+		for _, n in item.bpmNumbers do
+			n.visible = false
+		end
+		item.favIcon.visible = false
+		item.weekText.Text = row.label
+		item.weekVisible = true
+		table.insert(self.capsules, item)
+	end
 	self:refreshValues()
 	self:buildPreview()
+
+	-- the intro: the strip drops, the backdrop slides in, then the capsules jump in
+	clock:tweenProps(overhang, { y = -100 }, 0.3, Ease.quartOut)
+	clock:tweenProps(blackOverlay, { x = backingImage.x }, 0.7, Ease.quintOut)
+	clock:tweenProps(hint, { y = 18 }, 0.8, Ease.quartOut)
+	for _, c in self.capsules do
+		c:initJumpIn(0, false)
+	end
+	clock:wait(0.75, function()
+		self:introDone()
+	end)
+	self:changeSelection(0, true)
 
 	table.insert(
 		self.handles,
@@ -170,24 +343,91 @@ function Versus:create(layer: Frame)
 	self:render()
 end
 
+function Versus:introDone()
+	if self.mode == "intro" then
+		self.mode = "menu"
+	end
+	local clock = self.clock
+	self.backingImage.visible = true
+	clock:tweenColor(self.backingImage, 0.6, BLACK, WHITE, Ease.expoOut, function()
+		self.blackOverlay.visible = false
+	end)
+	self.backingCard:introDone()
+	self.strumLabel.visible = true
+	clock:wait(1 / 24, function()
+		self.title.visible = true
+		self.titleBg.visible = true
+		self.corner.visible = true
+		clock:wait(1.5 / 24, function()
+			self.title.label.Outline = 0
+		end)
+	end)
+	self:changeSelection(0, true)
+end
+
 ------------------------------------------------------------------------
--- the picks
+-- the choices
 ------------------------------------------------------------------------
 
+function Versus:currentCapsule(): any
+	return self.capsules[self.curSelected + 1]
+end
+
 function Versus:refreshValues()
-	for i, r in self.rows do
-		r.text.alpha = if i == self.selected then 1 else 0.6
-		if r.value then
-			local id = self.loadout[r.def.id]
-			r.value.Text = "< " .. VersusConfig.nameOf(r.def.list, id) .. " >"
-			r.value.TextColor3 = if i == self.selected then Color3.fromRGB(255, 230, 120) else Color3.new(1, 1, 1)
+	for _, item in self.capsules do
+		local row = item.row
+		local text = row.text
+		if row.list then
+			text = VersusConfig.nameOf(row.list, self.loadout[row.id])
+		end
+		item:setText(text)
+		item:checkClip()
+		if row.id == "character" then
+			item:setPixelIcon(self.loadout.character)
+		elseif row.id == "song" then
+			local icon = songIcon(self.loadout.song)
+			if icon ~= "" then
+				item:setPixelIcon(icon)
+			else
+				item.iconValid = false
+				item.pixelIcon.visible = false
+			end
+		end
+		item:updateSelected()
+	end
+end
+
+-- moves through the capsules like Freeplay.changeSelection
+function Versus:changeSelection(delta: number, quiet: boolean?)
+	local count = #self.capsules
+	local prev = self.curSelected
+	self.curSelected = (self.curSelected + delta) % count
+	if self.curSelected ~= prev and not quiet then
+		Audio.playOnce("scrollMenu", 0.4)
+	end
+	for i, capsule in self.capsules do
+		capsule.forceHighlight = false
+		capsule:setSelected(i == self.curSelected + 1)
+		capsule.curSelected = self.curSelected
+		local capsuleIndex = i - self.curSelected
+		local yOffset = 0
+		if capsuleIndex < 0 then
+			yOffset += 50
+		elseif capsuleIndex > 4 then
+			yOffset -= 10
+		end
+		capsule.targetY = capsule:intendedY(capsuleIndex) - yOffset
+		capsule.targetX = capsule:intendedX(capsuleIndex)
+		if i < self.curSelected then
+			capsule.targetY -= 100
 		end
 	end
 end
 
 function Versus:change(delta: number)
-	local row = self.rows[self.selected].def
-	if not row.list then
+	local cur = self:currentCapsule()
+	local row = cur and cur.row
+	if not row or not row.list then
 		return
 	end
 	local list = row.list
@@ -201,33 +441,41 @@ function Versus:change(delta: number)
 	self.loadout[row.id] = list[index].id
 	Audio.playOnce("scrollMenu", 0.4)
 	self:refreshValues()
+	-- the arrow on that side squashes, like Freeplay's difficulty arrows
+	local arrow = if delta < 0 then self.selLeft else self.selRight
+	arrow.squash = 2 / 24
 	if row.id == "character" or row.id == "noteskin" or row.id == "splash" then
 		self:buildPreview()
 	end
 	Net.send("loadout", self.loadout)
 end
 
--- the character dancing, the note skin's receptors and now and then a splash
+-- the character dancing on the card, the note skin's receptors and now and then a splash
 function Versus:buildPreview()
 	self:clearPreview()
-	local ok, c = pcall(Character.new, self.layer, self.loadout.character, "boy")
+	local ok, c = pcall(Character.new, self.charLayer, self.loadout.character, "boy")
 	if ok and c then
-		c:placeOnStage({ position = { 1050, 470 }, scale = 1 })
-		local h = c.height or 400
-		local w = c.width or 400
-		local scale = math.min(1, 330 / math.max(h, 1), 380 / math.max(w, 1))
-		if scale < 1 then
-			c:setScale(c.scale * scale)
+		c:placeOnStage({ position = { 0, 0 }, scale = 1 })
+		c:dance(true)
+		c:update(0, 125)
+		-- sized and stood by what is drawn, not by the frame box, which can be mostly empty
+		local l, t, r, b = c:visualBox()
+		if l then
+			local w, h = r - l, b - t
+			local k = math.min(1, PREVIEW_MAX_H / math.max(h, 1), PREVIEW_MAX_W / math.max(w, 1))
+			if k < 1 then
+				c:setScale(c.scale * k)
+				l, t, r, b = c:visualBox()
+			end
+			c.x += PREVIEW_X - (l + r) / 2
+			c.y += PREVIEW_FEET - b
 		end
-		-- feet on the panel's floor, in the middle
-		c.x = 1050 - (c.width or 0) / 2
-		c.y = 470 - (c.height or 0)
-		c.zIndex = 4
+		c.zIndex = 1
 		self.char = c
 	end
-	local line = Strumline.new(self.layer, true, 1, {}, self.loadout.noteskin)
+	local line = Strumline.new(self.strumLayer, true, 1, {}, self.loadout.noteskin)
 	line:setSplashStyle(self.loadout.splash)
-	line:setPosition(846, 520)
+	line:setPosition(STRUM_X, STRUM_Y)
 	for _, st in line.strums do
 		st.alpha = 1
 	end
@@ -250,15 +498,52 @@ end
 -- quick match
 ------------------------------------------------------------------------
 
+function Versus:pick()
+	local cur = self:currentCapsule()
+	local id = cur and cur.row.id
+	if id == "quick" or id == "cpu" then
+		self.mode = "confirm"
+		Audio.playOnce("confirmMenu", 0.7)
+		cur:confirm()
+		self.backingCard:confirm()
+		self.clock:wait(0.6, function()
+			if id == "quick" then
+				self:startSearching("LOOKING FOR AN OPPONENT", true)
+			else
+				self:startSearching("GETTING THE CPU READY", false)
+				local cpuChar = VersusConfig.CHARACTERS[math.random(1, #VersusConfig.CHARACTERS)]
+				local skin = VersusConfig.NOTESKINS[math.random(1, #VersusConfig.NOTESKINS)]
+				Net.bot(self.loadout, {
+					name = "CPU",
+					character = cpuChar.id,
+					noteskin = skin.id,
+					splash = skin.id,
+				})
+			end
+		end)
+	else
+		self:change(1)
+	end
+end
+
+function Versus:bigWords(text: string)
+	if self.searchTitle then
+		self.searchTitle:destroy()
+	end
+	local t = AtlasText.new(self.root, 0, GAME_H * 0.4, text, "bold")
+	t.zIndex = self.overlayZ
+	t:screenCenterX()
+	self.searchTitle = t
+end
+
 function Versus:startSearching(text: string, send: boolean)
+	if self.mode == "found" then
+		return
+	end
 	self.mode = "searching"
 	self.statusText = text
-	self.dim.Visible = true
-	if not self.searchTitle then
-		self.searchTitle = AtlasText.new(self.layer, 0, GAME_H * 0.4, "SEARCHING", "bold")
-		self.searchTitle.zIndex = 20
-		self.searchTitle:screenCenterX()
-	end
+	self.dim.visible = true
+	self:bigWords("SEARCHING")
 	if send then
 		Net.send("quick", self.loadout)
 	end
@@ -266,11 +551,25 @@ end
 
 function Versus:stopSearching()
 	self.mode = "menu"
-	self.dim.Visible = false
+	self.dim.visible = false
 	self.status.Text = ""
 	if self.searchTitle then
 		self.searchTitle:destroy()
 		self.searchTitle = nil
+	end
+	-- the card and backdrop go back to how they were
+	local card = self.backingCard
+	self.clock:cancelTweensOf(card.pinkBack)
+	self.clock:cancelTweensOf(self.backingImage)
+	card.confirmGlow.visible = false
+	card.confirmGlow2.visible = false
+	card.confirmTextGlow.visible = false
+	self.backingImage.color = WHITE
+	card:introDone()
+	local cur = self:currentCapsule()
+	if cur then
+		cur:resetText()
+		cur:updateSelected()
 	end
 end
 
@@ -282,13 +581,8 @@ function Versus:onMatch(d: any)
 	local them = type(d.them) == "table" and d.them or {}
 	local theirs = VersusConfig.cleanLoadout(them)
 	local themName = if type(them.name) == "string" then string.sub(them.name, 1, 20) else "Opponent"
-	if self.searchTitle then
-		self.searchTitle:destroy()
-	end
-	self.dim.Visible = true
-	self.searchTitle = AtlasText.new(self.layer, 0, GAME_H * 0.4, "VS " .. string.upper(themName), "bold")
-	self.searchTitle.zIndex = 20
-	self.searchTitle:screenCenterX()
+	self.dim.visible = true
+	self:bigWords("VS " .. string.upper(themName))
 	self.statusText = VersusConfig.nameOf(VersusConfig.SONGS, d.song)
 	Audio.playOnce("confirmMenu", 0.7)
 	local song = if type(d.song) == "string" then d.song else self.loadout.song
@@ -325,45 +619,23 @@ end
 
 function Versus:update(dt: number)
 	self.clock:update(dt)
+	if self.destroyed then
+		return
+	end
 	self.time += dt
 	MobileControls.setMode("menu")
-	-- the background drifts side to side
-	self.bg.x = self.bgX + math.sin(self.time * 0.25) * 20
 
 	if self.mode == "menu" then
 		if Controls.justPressed("UI_UP") then
-			self.selected = (self.selected - 2) % #self.rows + 1
-			Audio.playOnce("scrollMenu", 0.4)
-			self:refreshValues()
+			self:changeSelection(-1)
 		elseif Controls.justPressed("UI_DOWN") then
-			self.selected = self.selected % #self.rows + 1
-			Audio.playOnce("scrollMenu", 0.4)
-			self:refreshValues()
+			self:changeSelection(1)
 		elseif Controls.justPressed("UI_LEFT") then
 			self:change(-1)
 		elseif Controls.justPressed("UI_RIGHT") then
 			self:change(1)
 		elseif Controls.justPressed("ACCEPT") then
-			local id = self.rows[self.selected].def.id
-			if id == "quick" then
-				Audio.playOnce("confirmMenu", 0.7)
-				self:startSearching("LOOKING FOR AN OPPONENT", true)
-			elseif id == "cpu" then
-				Audio.playOnce("confirmMenu", 0.7)
-				self:startSearching("GETTING THE CPU READY", false)
-				local cpuChar = VersusConfig.CHARACTERS[math.random(1, #VersusConfig.CHARACTERS)]
-				local skin = VersusConfig.NOTESKINS[math.random(1, #VersusConfig.NOTESKINS)]
-				Net.bot(self.loadout, {
-					name = "CPU",
-					character = cpuChar.id,
-					noteskin = skin.id,
-					splash = skin.id,
-				})
-			elseif id == "back" then
-				self:exit()
-			else
-				self:change(1)
-			end
+			self:pick()
 		elseif Controls.justPressed("BACK") then
 			self:exit()
 		end
@@ -376,10 +648,13 @@ function Versus:update(dt: number)
 		end
 	end
 
-	if self.mode ~= "menu" then
+	if self.mode == "searching" or self.mode == "found" then
 		local dots = string.rep(".", math.floor(self.time * 2) % 4)
 		self.status.Text = (self.statusText or "") .. (if self.mode == "searching" then dots else "")
 	end
+
+	-- the hint fades between 0.3 and 0.9, like Freeplay's
+	self.hint.alpha = 0.3 + 0.6 * (math.sin(self.time * 2) + 1) / 2
 
 	-- preview
 	self.danceTimer -= dt
@@ -404,9 +679,21 @@ function Versus:update(dt: number)
 		end
 		self.line:update(dt, 0)
 	end
-	self.title:update(dt)
-	for _, r in self.rows do
-		r.text:update(dt)
+
+	self.backingCard:update(dt)
+	for _, c in self.capsules do
+		c:update(dt)
+	end
+	for _, s in { self.selLeft, self.selRight } do
+		s:update(dt)
+		if s.squash then
+			s.squash -= dt
+			s.scaleX, s.scaleY = 0.7 * 0.9, 0.7 * 0.6
+			if s.squash <= 0 then
+				s.squash = nil
+				s.scaleX, s.scaleY = 0.7, 0.7
+			end
+		end
 	end
 	if self.searchTitle then
 		self.searchTitle:update(dt)
@@ -415,19 +702,44 @@ function Versus:update(dt: number)
 end
 
 function Versus:render()
-	self.bg:render(CAMERA)
-	self.title:render(CAMERA)
-	for _, r in self.rows do
-		r.text:render(CAMERA)
-	end
+	local cam = CAMERA
+	self.backingCard:render(cam)
 	if self.char then
-		self.char:render(CAMERA)
+		self.char:render(cam)
 	end
+	self.blackOverlay:render(cam)
+	self.backingImage:render(cam)
 	if self.line then
-		self.line:render(CAMERA)
+		self.line:render(cam)
 	end
+	self.strumLabel:render(cam)
+	for _, c in self.capsules do
+		c:render(cam)
+	end
+	-- the arrows sit either side of the picked capsule's words while it has choices
+	local cur = self:currentCapsule()
+	local showArrows = self.mode == "menu" and cur ~= nil and cur.row.list ~= nil and cur.visible
+	self.selLeft.visible = showArrows == true
+	self.selRight.visible = showArrows == true
+	if showArrows then
+		local t = cur.songText
+		local w = if t.tooLong then math.min(t.width, t.clipWidth) else t.width
+		local midY = cur.y + t.ry + t.height / 2
+		self.selLeft.x = cur.x + t.rx - self.selLeft.width - 6
+		self.selLeft.y = midY - self.selLeft.height / 2
+		self.selRight.x = cur.x + t.rx + w + 8
+		self.selRight.y = midY - self.selRight.height / 2
+	end
+	self.selLeft:render(cam)
+	self.selRight:render(cam)
+	self.overhang:render(cam)
+	self.titleBg:render(cam)
+	self.title:render(cam)
+	self.corner:render(cam)
+	self.hint:render(cam)
+	self.dim:render(cam)
 	if self.searchTitle then
-		self.searchTitle:render(CAMERA)
+		self.searchTitle:render(cam)
 	end
 end
 
@@ -442,24 +754,21 @@ function Versus:exit()
 end
 
 function Versus:destroy()
+	self.destroyed = true
 	for _, off in self.handles do
 		off()
 	end
+	self.clock:clear()
 	self:clearPreview()
-	self.title:destroy()
-	for _, r in self.rows do
-		r.text:destroy()
-		if r.value then
-			r.value:Destroy()
-		end
+	for _, c in self.capsules do
+		c:destroy()
 	end
 	if self.searchTitle then
 		self.searchTitle:destroy()
 	end
-	self.status:Destroy()
-	self.dim:Destroy()
-	self.panel:Destroy()
-	self.bg:destroy()
+	if self.root then
+		self.root:Destroy()
+	end
 end
 
 return Versus
