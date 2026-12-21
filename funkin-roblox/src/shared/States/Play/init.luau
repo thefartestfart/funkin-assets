@@ -27,6 +27,7 @@ local EVENT_SLOTS = { boy = "boy", girl = "girl", dad = "dad", player = "boy", o
 local Save = require(Engine.Save)
 local ScreenFx = require(Engine.ScreenFx)
 local Stickers = require(Engine.Stickers)
+local Warm = require(Engine.Warm)
 
 local ChartLoader = require(script.ChartLoader)
 local Hud = require(script.Hud)
@@ -138,6 +139,8 @@ Play.__index = Play
 function Play.new(manager, args: any?)
 	local self = setmetatable({}, Play) :: any
 	local a = args or {}
+	-- every picture this song asks for stays drawn until it ends, so nothing blinks (Engine/Warm)
+	Warm.start(self)
 	self.manager = manager
 	self.args = a
 	self.isStoryMode = a.isStoryMode == true
@@ -807,7 +810,9 @@ end
 -- by the girl as well
 -- Sonic.exe Rerun's GFNote.hxc and GFsing.hxc: "GF" and "GF Sing" notes are the girl's alone, and its
 -- "duetplay" notes are sung by the girl as well
-local GIRL_ONLY_KINDS = { ["gf-sing"] = true, GF = true, ["GF Sing"] = true }
+-- (the build's name clean-up turned "gf" into "girl" in the charts too, so both spellings count)
+local GIRL_ONLY_KINDS =
+	{ ["gf-sing"] = true, ["girl-sing"] = true, GF = true, GIRL = true, ["GF Sing"] = true, ["GIRL Sing"] = true }
 local GIRL_TOO_KINDS = { duet = true, duetplay = true }
 
 function Play:girlSings(n: any): boolean
@@ -821,6 +826,27 @@ function Play:girlSings(n: any): boolean
 		girl.holdTimer = 0
 	end
 	return GIRL_ONLY_KINDS[kind] == true
+end
+
+-- A long note being held keeps whoever sings it in their sing pose until it ends: the opponent
+-- (PlayState.processNotes), the girl for her own notes (GFNote.hxc). The player's character
+-- already keeps singing while a note key is held (BaseCharacter.isHoldingNote).
+function Play:keepSinging(h: any, slot: string)
+	local note = h.note or h.noteData
+	local kind = note and (note.kind or (note.noteData and note.noteData.kind))
+	if kind and GIRL_ONLY_KINDS[kind] then
+		local girl = self.stage:getCharacter("girl")
+		if girl and girl.isSinging and girl:isSinging() then
+			girl.holdTimer = 0
+		end
+		return
+	end
+	if slot == "dad" then
+		local dad = self.stage:getCharacter("dad")
+		if dad and dad.isSinging and dad:isSinging() then
+			dad.holdTimer = 0
+		end
+	end
 end
 
 -- BaseCharacter.playComboAnimation (girl only)
@@ -969,6 +995,11 @@ function Play:processNotes(dt: number)
 		end
 	end
 	for _, h in opp.holdNotes do
+		-- PlayState.processNotes: while the opponent holds a long note, keep them singing to its end
+		-- (and the girl, for notes that are hers: GFNote.hxc)
+		if not self.vs and h.alive and h.hitNote and not h.missedNote and (h.sustainLength or 0) > 0 then
+			self:keepSinging(h, "dad")
+		end
 		if h.alive and h.missedNote and not h.handledMiss then
 			h.handledMiss = true
 		end
@@ -999,6 +1030,7 @@ function Play:processNotes(dt: number)
 			if boy and boy.singTimer then
 				boy.singTimer = math.max(boy.singTimer, 0.1)
 			end
+			self:keepSinging(h, "boy")
 		end
 		if h.missedNote and not h.handledMiss then
 			h.handledMiss = true
@@ -1549,6 +1581,7 @@ end
 
 function Play:destroy()
 	self.destroyed = true
+	Warm.stop(self)
 	if self.pause then
 		self.pause:destroy()
 		self.pause = nil

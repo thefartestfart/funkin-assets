@@ -2119,7 +2119,12 @@ function Rerun:playVideo(v: any, time: number)
 	if kind == 3 then
 		layer, z = play.overlayLayer, 1500000
 	end
-	local c = Cutscene.new(layer, name, z)
+	local c = self.preparedVideos and self.preparedVideos[v]
+	if c ~= nil then
+		self.preparedVideos[v] = nil
+	else
+		c = Cutscene.new(layer, name, z)
+	end
 	if not c then
 		return
 	end
@@ -2136,6 +2141,48 @@ function Rerun:playVideo(v: any, time: number)
 	if kind == 3 then
 		self.videoHidesHud = (self.videoHidesHud or 0) + 1
 		play.hudLayer.Visible = false
+	end
+end
+
+-- each video is made, hidden, a few seconds before its event, so its first pictures are ready when it
+-- starts instead of the screen going black for a moment while Roblox fetches them
+local PREPARE_VIDEO_AHEAD = 4000 -- ms
+function Rerun:prepareVideos()
+	local list = self.videoEvents
+	if not list then
+		list = {}
+		for _, e in (self.play.chart and self.play.chart.events) or {} do
+			if e.kind == "PlayVideo" and type(e.value) == "table" then
+				table.insert(list, e)
+			end
+		end
+		self.videoEvents = list
+	end
+	if #list == 0 then
+		return
+	end
+	local pos = Conductor.instance.songPosition
+	self.preparedVideos = self.preparedVideos or {}
+	self.videoPrepared = self.videoPrepared or {}
+	for _, e in list do
+		local v = e.value
+		local t = e.time or 0
+		if not self.videoPrepared[v] and t > pos and t - pos <= PREPARE_VIDEO_AHEAD then
+			self.videoPrepared[v] = true
+			local kind = tonumber(v.isCutscene) or 1
+			local layer, z = self.play.gameLayer, 1999980
+			if kind == 3 then
+				layer, z = self.play.overlayLayer, 1500000
+			end
+			local c = Cutscene.new(layer, tostring(v.path or ""), z)
+			if c then
+				c:setVisible(false)
+				c:setTime(0)
+				self.preparedVideos[v] = c
+			else
+				self.preparedVideos[v] = false
+			end
+		end
 	end
 end
 
@@ -2170,6 +2217,13 @@ function Rerun:clearVideos()
 		entry.cutscene:destroy()
 	end
 	self.videos = {}
+	for _, c in self.preparedVideos or {} do
+		if c then
+			c:destroy()
+		end
+	end
+	self.preparedVideos = {}
+	self.videoPrepared = {}
 	if (self.videoHidesHud or 0) > 0 then
 		self.play.hudLayer.Visible = true
 	end
@@ -3612,6 +3666,34 @@ function Rerun:prefetch()
 	if self.song == "stranger-danger" then
 		Cutscene.prefetch("SD Scene")
 	end
+	-- the white copies that ColorCharacter puts in a character's place: made once now and let go, so
+	-- their pictures load with the song and stay ready (Engine/Warm) instead of coming in blank
+	local whiteSlots = {}
+	for _, e in (chart and chart.events) or {} do
+		local v = e.value
+		if e.kind == "PA HIGH EFFORT | ColorCharacter" and type(v) == "table" and v.color == "White" then
+			local slot = slotOf(v.character)
+			if slot then
+				whiteSlots[slot] = true
+			end
+		end
+	end
+	for slot in whiteSlots do
+		local ids = {}
+		for id in (self.stage.charCache and self.stage.charCache[slot]) or {} do
+			ids[id] = true
+		end
+		local cur = self.stage:getCharacter(slot)
+		if cur then
+			ids[cur.charId] = true
+		end
+		for id in ids do
+			local ok, c = pcall(Character.new, self.play.gameLayer, id .. "-silhouette", slot)
+			if ok and c then
+				c:destroy()
+			end
+		end
+	end
 end
 
 -- SpacedStrumline.hxc (onCountdownStart): the player's arrows sit against the right edge of the screen,
@@ -3802,7 +3884,7 @@ function Rerun:fixAnimHoldNote()
 			if boy then
 				boy:playSingAnimation(h.direction, false)
 			end
-		elseif k == "GF Sing" and girl then
+		elseif (k == "GF Sing" or k == "GIRL Sing") and girl then
 			girl:playSingAnimation(h.direction, false)
 		end
 	end
@@ -4187,6 +4269,7 @@ function Rerun:update(dt: number, _songPos: number)
 	if self.markiplier then
 		self:updateMarkiplier(dt)
 	end
+	self:prepareVideos()
 	if self.videos and #self.videos > 0 then
 		self:updateVideos()
 	end

@@ -143,10 +143,15 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 	self.baseScale = data.scale or 1
 	self:dance(true)
 	if not self.curPart then
-		-- no idle or dance animation (Sonic.exe Rerun's laughing Scrimbo): show its first animation
+		-- no idle or dance animation (Sonic.exe Rerun's laughing Scrimbo): like a sprite that was never
+		-- told to play, it sits on the first frame of its first animation (Scrimbo's is nearly empty:
+		-- he isn't there until a PlayAnimation event starts his entrance)
 		local first = (data.animations or {})[1]
 		if first and self.animations[first.name] then
 			self:playAnimation(first.name, true)
+			if self.curPart then
+				self.curPart.paused = true
+			end
 		end
 	end
 	self:setScale(self.baseScale)

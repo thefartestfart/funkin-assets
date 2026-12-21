@@ -90,7 +90,7 @@ function Cutscene.prefetch(name: string)
 	if set then
 		local per = set.cols * set.rows
 		for i = 1, math.ceil(set.frames / per) do
-			Assets.imageId(set.prefix .. "_" .. i)
+			Assets.imageIdCold(set.prefix .. "_" .. i)
 		end
 	end
 	if d.sound then
@@ -176,7 +176,9 @@ function Cutscene.new(layer: Instance, name: string, zIndex: number?): any?
 	local ahead = math.max(1, math.ceil(AHEAD_SECONDS * set.fps / self.per))
 	self.ahead = math.min(ahead, sheets)
 	for i = 1, self.ahead do
+		-- too faint to see, but drawn, so Roblox has the picture ready when it shows
 		self.waiting[i] = label("Next", z)
+		self.waiting[i].ImageTransparency = 0.99
 	end
 	local black = Instance.new("Frame")
 	black.Name = "Black"
@@ -235,8 +237,11 @@ function Cutscene:setTime(t: number)
 	self.picture.ImageRectOffset = Vector2.new((inSheet % set.cols) * set.fw, (inSheet // set.cols) * set.fh)
 end
 
+-- hidden, the waiting pictures still draw (too faint to see), so a video made a few seconds
+-- early has its first pictures ready the moment it shows
 function Cutscene:setVisible(on: boolean)
-	self.root.Visible = on
+	self.picture.Visible = on
+	self.black.Visible = on
 end
 
 function Cutscene:setAlpha(a: number)

@@ -23,6 +23,9 @@ local NUDGE_THRESHOLD = 0.03 -- seconds of drift before the playback speed is nu
 local MAX_NUDGE = 0.04 -- the most the vocals' speed changes (4%), too little to hear
 local SEEK_COOLDOWN = 3 -- seconds between two seeks of the same vocals
 local DRIFT_SMOOTHING = 0.15 -- how much of each frame's measured drift goes into the average
+local SETTLE_TIME = 2 -- seconds after a start, resume or jump when the vocals jump to any real gap
+local SETTLE_THRESHOLD = 0.05 -- the gap that makes them jump then
+local SETTLE_COOLDOWN = 0.3 -- seconds between those jumps
 
 local SongAudio = {}
 SongAudio.__index = SongAudio
@@ -214,6 +217,8 @@ end
 
 function SongAudio:setTime(ms: number)
 	self.silentTime = ms
+	self.pausedAt = nil
+	self.settleUntil = os.clock() + SETTLE_TIME
 	self.drift = {}
 	local t = math.max(0, ms) / 1000
 	if #self.parts > 0 then
@@ -226,25 +231,50 @@ function SongAudio:setTime(ms: number)
 	end
 end
 
+-- puts every track at `t` seconds (the instrumental part holding it and each vocal) without starting them
+function SongAudio:_placeAll(t: number)
+	t = math.max(0, t)
+	if #self.parts > 0 then
+		local index = self:_partAt(t)
+		if index ~= self.part then
+			self:_usePart(index, t, false)
+		end
+	end
+	if self.hasInst and not self.partSilent then
+		self.inst.TimePosition = math.max(0, t - self.partOffset)
+	end
+	for _, v in self.voices do
+		v.PlaybackSpeed = 1
+		v.TimePosition = t
+	end
+	self.drift = {}
+	self.lastSeek = {}
+	-- right after a start, a pause or a jump Roblox can let one track begin a moment late, so for
+	-- a short while any gap is closed by a jump straight away (see update)
+	self.settleUntil = os.clock() + SETTLE_TIME
+end
+
 function SongAudio:play(fromMs: number?)
 	self.started = true
 	self.playing = true
-	if fromMs then
-		self:setTime(fromMs)
-	end
+	local t = if fromMs then math.max(0, fromMs) / 1000 else self:getTime() / 1000
+	self.silentTime = t * 1000
+	self:_placeAll(t)
 	if self.hasInst and not self.partSilent then
 		self.inst:Play()
-		if fromMs then
-			self.inst.TimePosition = math.max(0, math.max(0, fromMs) / 1000 - self.partOffset)
-		end
 	end
 	for _, v in self.voices do
 		v:Play()
-		v.TimePosition = self:getTime() / 1000
 	end
+	-- Play can reset a sound's position, so place them again now they run
+	self:_placeAll(t)
 end
 
 function SongAudio:pause()
+	if self.playing then
+		-- where the song stopped, so it starts again from exactly there with every track together
+		self.pausedAt = self:getTime() / 1000
+	end
 	self.playing = false
 	if self.hasInst and not self.partSilent then
 		self.inst:Pause()
@@ -258,15 +288,17 @@ function SongAudio:resume()
 	if not self.started or self.finished then
 		return
 	end
-	self.drift = {}
+	local t = self.pausedAt or self:getTime() / 1000
+	self.pausedAt = nil
 	self.playing = true
+	self:_placeAll(t)
 	if self.hasInst and not self.partSilent then
 		self.inst:Resume()
 	end
 	for _, v in self.voices do
 		v:Resume()
-		v.TimePosition = self:getTime() / 1000
 	end
+	self:_placeAll(t)
 end
 
 function SongAudio:setPlayerVolume(v: number)
@@ -328,6 +360,16 @@ function SongAudio:update(dt: number)
 			continue
 		end
 		local raw = v.TimePosition - t
+		if now < (self.settleUntil or 0) then
+			-- just started or resumed: line them up at once instead of drifting back slowly
+			if math.abs(raw) > SETTLE_THRESHOLD and now - (self.lastSeek[v] or 0) > SETTLE_COOLDOWN then
+				v.TimePosition = t
+				v.PlaybackSpeed = 1
+				self.lastSeek[v] = now
+			end
+			self.drift[v] = 0
+			continue
+		end
 		local d = (self.drift[v] or raw) * (1 - DRIFT_SMOOTHING) + raw * DRIFT_SMOOTHING
 		self.drift[v] = d
 		if math.abs(d) > SEEK_THRESHOLD and now - (self.lastSeek[v] or 0) > SEEK_COOLDOWN then

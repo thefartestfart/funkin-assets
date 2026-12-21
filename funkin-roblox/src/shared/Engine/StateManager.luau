@@ -16,6 +16,7 @@ local Controls = require(script.Parent.Controls)
 local Loading = require(script.Parent.Loading)
 local Stickers = require(script.Parent.Stickers)
 local Transition = require(script.Parent.Transition)
+local Warm = require(script.Parent.Warm)
 
 local StateManager = {}
 StateManager.__index = StateManager
@@ -23,6 +24,7 @@ StateManager.__index = StateManager
 function StateManager.new(screen: Frame)
 	local self = setmetatable({}, StateManager)
 	self.screen = screen
+	Warm.attach(screen)
 	self.current = nil :: any
 	self.layer = nil :: Frame?
 	self.transition = nil :: any

@@ -12,6 +12,7 @@
 local Funkin = script.Parent.Parent
 local AssetIds = require(Funkin:WaitForChild("AssetIds")) :: any
 local Names = require(script.Parent:WaitForChild("Names")) :: any
+local Warm = require(script.Parent:WaitForChild("Warm")) :: any
 
 local Assets = {}
 
@@ -110,6 +111,18 @@ function Assets.nameOf(id: string): string?
 end
 
 function Assets.imageId(key: string): string?
+	local id = AssetIds.Images[Names.clean(key)]
+	if isRealId(id) then
+		want(id, "image")
+		Warm.add(id)
+		return id
+	end
+	return nil
+end
+
+-- like imageId, but the picture isn't kept warm (Warm.luau): a video's many sheets, which
+-- Cutscene keeps ready a few seconds ahead itself
+function Assets.imageIdCold(key: string): string?
 	local id = AssetIds.Images[Names.clean(key)]
 	if isRealId(id) then
 		want(id, "image")
