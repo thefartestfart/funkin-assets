@@ -27,6 +27,7 @@ local Sprite = require(Funkin.Engine.Sprite)
 local Assets = require(Funkin.Engine.Assets)
 local Audio = require(Funkin.Engine.Audio)
 local Names = require(Funkin.Engine.Names)
+local Clock = require(Funkin.Engine.Clock)
 
 local GAME_W, GAME_H = 1280, 720
 local DIR = "shared/shift/"
@@ -42,6 +43,9 @@ local STAGES = {
 	theShiftManifestHarder = "manifest",
 	theShiftScenecore = "scenecore",
 }
+
+-- the stages whose script moves the rating pop-ups up 120 px (PopUpStuff.offsets)
+local POPUPS_HIGHER = { theShift = true, theShiftHarder = true, theShiftManifestHarder = true }
 
 local CANDY_ALL = { "boyHeart", "jollyRancher", "lollipop", "packofSkittles", "popTart", "xoxoHeart" }
 local CANDY_PICO = { "packofSkittles", "popTart", "lollipop", "jollyRancher" }
@@ -356,9 +360,10 @@ function Sky.new(play: any): any
 
 	-- manifest.hxc: the harder mix starts in the dark and fades in over twelve seconds
 	if self.song == "manifest" and self.variation == "harder" then
-		local black = Sprite.solid(play.overlayLayer, Color3.new(0, 0, 0), GAME_W, GAME_H, "SkyBlack")
+		-- camGame.fade: over the stage only, the HUD stays in view
+		local black = Sprite.solid(play.gameLayer, Color3.new(0, 0, 0), GAME_W, GAME_H, "SkyBlack")
 		black.scrollX, black.scrollY = 0, 0
-		black.zIndex = 10
+		black.zIndex = 1999995
 		black.alpha = 0
 		self.black = black
 	end
@@ -438,10 +443,56 @@ function Sky:reset()
 	self.tomato = false
 	self.dadSuffix, self.boySuffix = nil, nil
 	if self.black then
+		-- black until the song starts; manifest.hxc's intro then fades it out (see Sky:startIntro)
 		self.clock:cancelTweensOf(self.black)
 		self.black.alpha = 1
-		self.clock:tweenProps(self.black, { alpha = 0 }, 12)
+		self.introPending = true
 	end
+	if self.introWait then
+		self.introWait:cancel()
+		self.introWait = nil
+	end
+	local play = self.play
+	-- theShift.hxc, theShiftErect.hxc, theShiftManifestErect.hxc: the rating pop-ups sit higher
+	if play.hud and POPUPS_HIGHER[self.stageId] then
+		play.hud.popupOffsetX, play.hud.popupOffsetY = 0, -120
+	end
+	-- sky.hxc: the girl (or Nene) bops every other beat on Sky, every beat was too fast
+	if self.song == "sky" then
+		local girl = self.stage:getCharacter("girl")
+		if girl then
+			girl.danceEvery = 2
+		end
+	end
+end
+
+-- manifest.hxc (manifestErectIntro): the harder mix opens on the girl, zoomed right in, and over
+-- twenty seconds the camera pulls back and drops a little while the black fades out over twelve
+function Sky:startIntro()
+	local play = self.play
+	self.clock:cancelTweensOf(self.black)
+	self.clock:tweenProps(self.black, { alpha = 0 }, 12)
+	local girl = self.stage:getCharacter("girl")
+	if not girl then
+		return
+	end
+	local gx, gy = girl:focusPoint()
+	play:tweenCameraTo(gx, gy, 0)
+	if play.zoomTween then
+		play.zoomTween:cancel()
+		play.zoomTween = nil
+	end
+	play.currentCameraZoom = 2
+	self.introWait = self.clock:wait(1, function()
+		self.introWait = nil
+		if play.zoomTween then
+			play.zoomTween:cancel()
+		end
+		play.zoomTween = self.clock:tween(20, play.currentCameraZoom, 0.4, Clock.Ease.quadInOut, function(z)
+			play.currentCameraZoom = z
+		end)
+		play:tweenCameraTo(gx, gy + 200, 20, (Clock.Ease :: any).cubeInOut)
+	end)
 end
 
 -- boy-candy: idles and sing poses with the candy, then the lollipop
@@ -560,6 +611,10 @@ end
 
 function Sky:update(dt: number, songPos: number)
 	self.time += dt
+	if self.introPending and not self.play.startingSong then
+		self.introPending = false
+		self:startIntro()
+	end
 	local t = math.max(songPos, 0) / 1000
 	local play = self.play
 	local camera = play.camGame

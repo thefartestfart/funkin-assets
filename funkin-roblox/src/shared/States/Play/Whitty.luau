@@ -28,6 +28,7 @@ local Conductor = require(Funkin.Engine.Conductor)
 local Names = require(Funkin.Engine.Names)
 local ScreenFx = require(Funkin.Engine.ScreenFx)
 local OverheadPico = require(script.Parent.OverheadPico)
+local Preferences = require(Funkin.Engine.Preferences)
 
 local Ease = Clock.Ease :: any
 
@@ -654,6 +655,14 @@ function Whitty:reset()
 		local c = self.stage:getCharacter(slot)
 		if c then
 			c.idleSuffix = ""
+		end
+	end
+	-- whittyAlleyErect.hxc and overhead-pico.hxc: where the rating and combo pop-ups go
+	if play.hud then
+		if self.pico then
+			play.hud.popupOffsetX, play.hud.popupOffsetY = -430, 0
+		elseif self.isAlleyHarder then
+			play.hud.popupOffsetX, play.hud.popupOffsetY = 0, if Preferences.downscroll then 300 else -140
 		end
 	end
 	if self.pico then

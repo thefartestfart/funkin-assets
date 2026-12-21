@@ -82,6 +82,8 @@ function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar:
 	self.noteStyle = noteStyle or require(script.Parent.NoteStyles).get("funkin")
 	self.parent = parent
 	self.clock = clock
+	-- PopUpStuff.offsets: a song or stage script can move the rating and combo pop-ups
+	self.popupOffsetX, self.popupOffsetY = 0, 0
 	self.health = 1
 	self.healthLerp = 1
 	self.score = 0
@@ -307,8 +309,8 @@ function Hud:displayRating(rating: string, beatLengthMs: number)
 	s.scaleX, s.scaleY = style.judgement.scale, style.judgement.scale
 	s:updateHitbox()
 	s.zIndex = 1000
-	s.x = GAME_W * 0.474 - s.width / 2
-	s.y = GAME_H * 0.45 - 60 - s.height / 2
+	s.x = GAME_W * 0.474 - s.width / 2 + self.popupOffsetX
+	s.y = GAME_H * 0.45 - 60 - s.height / 2 + self.popupOffsetY
 	local p = { sprite = s, vx = -math.random(0, 10), vy = -math.random(140, 175), ay = 550, dead = false }
 	table.insert(self.popups, p)
 	self.clock:tweenProps(s, { alpha = 0 }, 0.2, if style.pixel then stepped(2) else nil, function()
@@ -335,8 +337,8 @@ function Hud:displayCombo(combo: number, beatLengthMs: number)
 		s.scaleX, s.scaleY = style.combo.scale, style.combo.scale
 		s:updateHitbox()
 		s.zIndex = 1000
-		s.x = GAME_W * 0.507 - 36 * loop - 65
-		s.y = GAME_H * 0.44
+		s.x = GAME_W * 0.507 - 36 * loop - 65 + self.popupOffsetX
+		s.y = GAME_H * 0.44 + self.popupOffsetY
 		local p = {
 			sprite = s,
 			vx = (math.random() * 10) - 5,
