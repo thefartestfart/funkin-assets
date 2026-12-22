@@ -128553,6 +128553,12 @@ local GIRL_LIGHT = Color3.fromRGB(0x88, 0x88, 0x88)
 local STRUCK = Color3.fromRGB(0x60, 0x60, 0x60)
 local LIGHTNING_FULL_DURATION = 1.5
 local LIGHTNING_FADE_DURATION = 0.3
+-- stage units each character is moved by (see Blazin.new)
+local BLAZIN_NUDGE = {
+	pico = { 217, -115 },
+	darnell = { 0, -27 },
+	nene = { 0, 99 },
+}
 
 local Blazin = {}
 Blazin.__index = Blazin
@@ -128618,6 +128624,29 @@ function Blazin.new(play: any, nene: any?): any
 		end
 		-- the one moved to the front last stays in front of the other when both are at the same depth
 		self.depthOrder = { boy, dad }
+	end
+	-- Where the three stand, matched to the original game's video of this song: the atlas boxes
+	-- flixel-animate works out for these characters aren't the boxes of what they draw (Pico's
+	-- death animation has a wide blur in it), so the same numbers put them elsewhere here. Moved
+	-- without moving the camera, which stays on Nene's point as the stage script sets it.
+	local girl = stage:getCharacter("girl")
+	for _, nudge in
+		{
+			{ self.fight and boy or nil, BLAZIN_NUDGE.pico },
+			{ self.fight and dad or nil, BLAZIN_NUDGE.darnell },
+			{ if girl and girl.charId == "nene" then girl else nil, BLAZIN_NUDGE.nene },
+		}
+	do
+		local c, d = nudge[1], nudge[2]
+		if c then
+			c.x += d[1]
+			c.y += d[2]
+			if c.originalX then
+				c.originalX += d[1]
+				c.originalY += d[2]
+			end
+			c:focusSet()
+		end
 	end
 	return self
 end
@@ -137836,8 +137865,9 @@ function Rerun:stageStep(step: number)
 			end
 		end
 	end
-	-- smoke.hxc
-	if self.smoke then
+	-- smoke.hxc (only in its own song: in multiplayer and other songs the stage keeps its first
+	-- scenery, with no mirrors, transition or upside-down turns)
+	if self.smoke and self.song == "smoke-and-mirrors" and not self.play.versus then
 		local t = self.smoke.transition
 		if step == 1040 and t then
 			t.visible = true
@@ -141390,6 +141420,11 @@ local function newCharacter(parent: Instance, id: string, slot: string, slotData
 end
 
 -- characters: { boy = id, dad = id, girl = id } from the song's metadata
+-- smoke.hxc: the hall of mirrors (with Scrimbo in them) only comes on at step 1885 of Smoke and Mirrors
+local LATER_PROPS: { [string]: { [string]: boolean } } = {
+	smoke = { floor = true, MIRRORS_BG = true, BGFront = true },
+}
+
 function Stage.new(parent: Instance, stageId: string, characters: { [string]: string })
 	local self = setmetatable({}, Stage) :: any
 	local data = loadStageData(stageId) or loadStageData("mainStage")
@@ -141402,6 +141437,16 @@ function Stage.new(parent: Instance, stageId: string, characters: { [string]: st
 	self.data = data
 	self.cameraZoom = data.cameraZoom or 1
 	self.props = buildProps(parent, data)
+	-- props a stage's script only shows later in its own song; until then (and in every other
+	-- song and in multiplayer, where that script doesn't run) the stage shows its first scenery
+	local later = LATER_PROPS[stageId]
+	if later then
+		for _, p in self.props do
+			if later[p.propName] then
+				p.alpha = 0
+			end
+		end
+	end
 	-- stages and characters a song swaps to mid-song (ChangeStage / ChangeCharacter events), made up front
 	self.propSets = { [stageId] = self.props }
 	self.dataSets = { [stageId] = data }
@@ -142688,6 +142733,23 @@ local function nameTag(parent: Instance, text: string, color: Color3): any
 	return t
 end
 
+-- accuracy: the share of judged notes hit Sick or Good (the same sum the results banner shows);
+-- nil before the first note is judged
+local function accuracyOf(t: any): number?
+	local total = t.sick + t.good + t.bad + t.meh + t.missed
+	if total <= 0 then
+		return nil
+	end
+	return (t.sick + t.good) / total
+end
+
+local function accuracyText(a: number?): string
+	if a == nil then
+		return "--"
+	end
+	return string.format("%.2f%%", math.clamp(a, 0, 1) * 100)
+end
+
 function Versus.new(play: any): any
 	local self = setmetatable({}, Versus) :: any
 	local v = play.versus
@@ -142697,6 +142759,7 @@ function Versus.new(play: any): any
 	self.sentBot = {} :: { [any]: boolean }
 	self.theirScore = 0
 	self.theirMisses = 0
+	self.theirAccuracy = nil :: number?
 	self.lastScoreSent = -1
 	self.scoreTimer = 0
 	self.leaveTimer = 0
@@ -142835,6 +142898,7 @@ function Versus:onRemote(msg: any)
 	if kind == "score" then
 		self.theirScore = tonumber(d.score) or self.theirScore
 		self.theirMisses = tonumber(d.misses) or self.theirMisses
+		self.theirAccuracy = tonumber(d.accuracy) or self.theirAccuracy
 		return
 	end
 	local dir = tonumber(d.d)
@@ -142941,18 +143005,31 @@ function Versus:update(dt: number)
 	-- my score, now and then, so their screen can show it
 	self.scoreTimer += dt
 	local score = math.floor(play.songScore)
-	if self.scoreTimer >= 0.5 and score ~= self.lastScoreSent then
+	local misses = play.tallies.missed
+	local acc = accuracyOf(play.tallies)
+	if self.scoreTimer >= 0.5 and (score ~= self.lastScoreSent or misses ~= self.lastMissesSent) then
 		self.scoreTimer = 0
 		self.lastScoreSent = score
-		Net.send("score", { score = score, misses = play.tallies.missed })
+		self.lastMissesSent = misses
+		Net.send("score", { score = score, misses = misses, accuracy = acc })
 	end
-	-- the score line: mine, then theirs under it
-	play.hud.scoreText.Text = "You: " .. tostring(score) .. " | Misses: " .. tostring(play.tallies.missed)
-	self.theirScoreText.Text = self.v.them.name
+	-- the score line: mine, then theirs under it (the text only changes when a number does)
+	local mine = "You: " .. tostring(score) .. " | Misses: " .. tostring(misses) .. " | Accuracy: " .. accuracyText(acc)
+	if mine ~= self.myLine then
+		self.myLine = mine
+		play.hud.scoreText.Text = mine
+	end
+	local theirs = self.v.them.name
 		.. ": "
 		.. tostring(self.theirScore)
 		.. " | Misses: "
 		.. tostring(self.theirMisses)
+		.. " | Accuracy: "
+		.. accuracyText(self.theirAccuracy)
+	if theirs ~= self.theirLine then
+		self.theirLine = theirs
+		self.theirScoreText.Text = theirs
+	end
 
 	-- BACK twice (within 2 s) leaves the match
 	if self.leaveTimer > 0 then
@@ -143161,12 +143238,10 @@ end
 function Versus:finish()
 	local play = self.play
 	local t = play.tallies
-	local hits = t.sick + t.good + t.bad + t.meh
-	local total = hits + t.missed
 	Net.send("finish", {
 		score = math.floor(play.songScore),
 		misses = t.missed,
-		accuracy = if total > 0 then (t.sick + t.good) / total else 1,
+		accuracy = accuracyOf(t) or 1,
 	})
 	if not self.resultsShown then
 		self:showBanner("WAITING FOR " .. string.upper(self.v.them.name))
@@ -148287,19 +148362,15 @@ Config.CHARACTERS = {
 	{ id = "scenecoresky", name = "Sky (Scenecore)" },
 	-- Sonic.exe Rerun
 	{ id = "BFrerunEXE", name = "Boy (Rerun)" },
-	{ id = "girl-snm", name = "Girl (Rerun)" },
 	{ id = "hijinx", name = "Hijinx" },
 	{ id = "ben", name = "Ben" },
 	{ id = "fakescrimbo-newstart", name = "Fake Scrimbo" },
-	{ id = "scrimbo-smm", name = "Scrimbo" },
 	{ id = "sunky1", name = "Sunky" },
 	{ id = "bfsunky", name = "Boy (Sunky)" },
 	{ id = "stranger", name = "Stranger" },
 	{ id = "pump", name = "Pump" },
 	{ id = "ct", name = "Tails (Twisted)" },
 	{ id = "sonicexePerspective", name = "Sonic.exe" },
-	{ id = "fleatway", name = "Fleetway" },
-	{ id = "sonicPJ", name = "Sonic (Powerjack)" },
 	{ id = "piracy-sonic", name = "Anti-Piracy Sonic" },
 	{ id = "danger", name = "Danger" },
 	{ id = "markiplier", name = "Markiplier" },
@@ -148355,7 +148426,6 @@ Config.STAGES = {
 Config.NOTESKINS = {
 	{ id = "funkin", name = "Funkin" },
 	{ id = "pixel", name = "Pixel" },
-	{ id = "dpz_kapi1", name = "Kapi" },
 	{ id = "dissonance", name = "Dissonance" },
 	{ id = "exe", name = "Sonic.exe" },
 	{ id = "rerun", name = "Rerun" },
@@ -148643,6 +148713,9 @@ function Bot:play(notes: { any }, songPos: number, sent: { [any]: boolean })
 				local roll = math.random()
 				local r = if roll < 0.8 then "sick" elseif roll < 0.95 then "good" else "bad"
 				self.hits += 1
+				if r ~= "bad" then
+					self.goodHits = (self.goodHits or 0) + 1
+				end
 				self.cpuScore += if r == "sick" then 350 elseif r == "good" then 200 else 100
 				dispatch("remote", { kind = "hit", data = { t = n.time, d = n.data % 4, r = r } })
 			end
@@ -148650,8 +148723,12 @@ function Bot:play(notes: { any }, songPos: number, sent: { [any]: boolean })
 	end
 	if changed then
 		local total = self.cpuMisses + self.hits
-		self.cpuAccuracy = if total > 0 then self.hits / total else 1
-		dispatch("remote", { kind = "score", data = { score = self.cpuScore, misses = self.cpuMisses } })
+		-- Sick and Good hits out of every judged note, like the players' own
+		self.cpuAccuracy = if total > 0 then (self.goodHits or 0) / total else 1
+		dispatch(
+			"remote",
+			{ kind = "score", data = { score = self.cpuScore, misses = self.cpuMisses, accuracy = self.cpuAccuracy } }
+		)
 	end
 end
 

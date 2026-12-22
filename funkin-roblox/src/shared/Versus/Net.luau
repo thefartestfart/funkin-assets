@@ -178,6 +178,9 @@ function Bot:play(notes: { any }, songPos: number, sent: { [any]: boolean })
 				local roll = math.random()
 				local r = if roll < 0.8 then "sick" elseif roll < 0.95 then "good" else "bad"
 				self.hits += 1
+				if r ~= "bad" then
+					self.goodHits = (self.goodHits or 0) + 1
+				end
 				self.cpuScore += if r == "sick" then 350 elseif r == "good" then 200 else 100
 				dispatch("remote", { kind = "hit", data = { t = n.time, d = n.data % 4, r = r } })
 			end
@@ -185,8 +188,12 @@ function Bot:play(notes: { any }, songPos: number, sent: { [any]: boolean })
 	end
 	if changed then
 		local total = self.cpuMisses + self.hits
-		self.cpuAccuracy = if total > 0 then self.hits / total else 1
-		dispatch("remote", { kind = "score", data = { score = self.cpuScore, misses = self.cpuMisses } })
+		-- Sick and Good hits out of every judged note, like the players' own
+		self.cpuAccuracy = if total > 0 then (self.goodHits or 0) / total else 1
+		dispatch(
+			"remote",
+			{ kind = "score", data = { score = self.cpuScore, misses = self.cpuMisses, accuracy = self.cpuAccuracy } }
+		)
 	end
 end
 

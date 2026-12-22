@@ -58,6 +58,23 @@ local function nameTag(parent: Instance, text: string, color: Color3): any
 	return t
 end
 
+-- accuracy: the share of judged notes hit Sick or Good (the same sum the results banner shows);
+-- nil before the first note is judged
+local function accuracyOf(t: any): number?
+	local total = t.sick + t.good + t.bad + t.meh + t.missed
+	if total <= 0 then
+		return nil
+	end
+	return (t.sick + t.good) / total
+end
+
+local function accuracyText(a: number?): string
+	if a == nil then
+		return "--"
+	end
+	return string.format("%.2f%%", math.clamp(a, 0, 1) * 100)
+end
+
 function Versus.new(play: any): any
 	local self = setmetatable({}, Versus) :: any
 	local v = play.versus
@@ -67,6 +84,7 @@ function Versus.new(play: any): any
 	self.sentBot = {} :: { [any]: boolean }
 	self.theirScore = 0
 	self.theirMisses = 0
+	self.theirAccuracy = nil :: number?
 	self.lastScoreSent = -1
 	self.scoreTimer = 0
 	self.leaveTimer = 0
@@ -205,6 +223,7 @@ function Versus:onRemote(msg: any)
 	if kind == "score" then
 		self.theirScore = tonumber(d.score) or self.theirScore
 		self.theirMisses = tonumber(d.misses) or self.theirMisses
+		self.theirAccuracy = tonumber(d.accuracy) or self.theirAccuracy
 		return
 	end
 	local dir = tonumber(d.d)
@@ -311,18 +330,31 @@ function Versus:update(dt: number)
 	-- my score, now and then, so their screen can show it
 	self.scoreTimer += dt
 	local score = math.floor(play.songScore)
-	if self.scoreTimer >= 0.5 and score ~= self.lastScoreSent then
+	local misses = play.tallies.missed
+	local acc = accuracyOf(play.tallies)
+	if self.scoreTimer >= 0.5 and (score ~= self.lastScoreSent or misses ~= self.lastMissesSent) then
 		self.scoreTimer = 0
 		self.lastScoreSent = score
-		Net.send("score", { score = score, misses = play.tallies.missed })
+		self.lastMissesSent = misses
+		Net.send("score", { score = score, misses = misses, accuracy = acc })
 	end
-	-- the score line: mine, then theirs under it
-	play.hud.scoreText.Text = "You: " .. tostring(score) .. " | Misses: " .. tostring(play.tallies.missed)
-	self.theirScoreText.Text = self.v.them.name
+	-- the score line: mine, then theirs under it (the text only changes when a number does)
+	local mine = "You: " .. tostring(score) .. " | Misses: " .. tostring(misses) .. " | Accuracy: " .. accuracyText(acc)
+	if mine ~= self.myLine then
+		self.myLine = mine
+		play.hud.scoreText.Text = mine
+	end
+	local theirs = self.v.them.name
 		.. ": "
 		.. tostring(self.theirScore)
 		.. " | Misses: "
 		.. tostring(self.theirMisses)
+		.. " | Accuracy: "
+		.. accuracyText(self.theirAccuracy)
+	if theirs ~= self.theirLine then
+		self.theirLine = theirs
+		self.theirScoreText.Text = theirs
+	end
 
 	-- BACK twice (within 2 s) leaves the match
 	if self.leaveTimer > 0 then
@@ -531,12 +563,10 @@ end
 function Versus:finish()
 	local play = self.play
 	local t = play.tallies
-	local hits = t.sick + t.good + t.bad + t.meh
-	local total = hits + t.missed
 	Net.send("finish", {
 		score = math.floor(play.songScore),
 		misses = t.missed,
-		accuracy = if total > 0 then (t.sick + t.good) / total else 1,
+		accuracy = accuracyOf(t) or 1,
 	})
 	if not self.resultsShown then
 		self:showBanner("WAITING FOR " .. string.upper(self.v.them.name))

@@ -24,6 +24,12 @@ local GIRL_LIGHT = Color3.fromRGB(0x88, 0x88, 0x88)
 local STRUCK = Color3.fromRGB(0x60, 0x60, 0x60)
 local LIGHTNING_FULL_DURATION = 1.5
 local LIGHTNING_FADE_DURATION = 0.3
+-- stage units each character is moved by (see Blazin.new)
+local BLAZIN_NUDGE = {
+	pico = { 217, -115 },
+	darnell = { 0, -27 },
+	nene = { 0, 99 },
+}
 
 local Blazin = {}
 Blazin.__index = Blazin
@@ -89,6 +95,29 @@ function Blazin.new(play: any, nene: any?): any
 		end
 		-- the one moved to the front last stays in front of the other when both are at the same depth
 		self.depthOrder = { boy, dad }
+	end
+	-- Where the three stand, matched to the original game's video of this song: the atlas boxes
+	-- flixel-animate works out for these characters aren't the boxes of what they draw (Pico's
+	-- death animation has a wide blur in it), so the same numbers put them elsewhere here. Moved
+	-- without moving the camera, which stays on Nene's point as the stage script sets it.
+	local girl = stage:getCharacter("girl")
+	for _, nudge in
+		{
+			{ self.fight and boy or nil, BLAZIN_NUDGE.pico },
+			{ self.fight and dad or nil, BLAZIN_NUDGE.darnell },
+			{ if girl and girl.charId == "nene" then girl else nil, BLAZIN_NUDGE.nene },
+		}
+	do
+		local c, d = nudge[1], nudge[2]
+		if c then
+			c.x += d[1]
+			c.y += d[2]
+			if c.originalX then
+				c.originalX += d[1]
+				c.originalY += d[2]
+			end
+			c:focusSet()
+		end
 	end
 	return self
 end

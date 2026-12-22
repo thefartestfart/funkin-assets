@@ -319,6 +319,11 @@ local function newCharacter(parent: Instance, id: string, slot: string, slotData
 end
 
 -- characters: { boy = id, dad = id, girl = id } from the song's metadata
+-- smoke.hxc: the hall of mirrors (with Scrimbo in them) only comes on at step 1885 of Smoke and Mirrors
+local LATER_PROPS: { [string]: { [string]: boolean } } = {
+	smoke = { floor = true, MIRRORS_BG = true, BGFront = true },
+}
+
 function Stage.new(parent: Instance, stageId: string, characters: { [string]: string })
 	local self = setmetatable({}, Stage) :: any
 	local data = loadStageData(stageId) or loadStageData("mainStage")
@@ -331,6 +336,16 @@ function Stage.new(parent: Instance, stageId: string, characters: { [string]: st
 	self.data = data
 	self.cameraZoom = data.cameraZoom or 1
 	self.props = buildProps(parent, data)
+	-- props a stage's script only shows later in its own song; until then (and in every other
+	-- song and in multiplayer, where that script doesn't run) the stage shows its first scenery
+	local later = LATER_PROPS[stageId]
+	if later then
+		for _, p in self.props do
+			if later[p.propName] then
+				p.alpha = 0
+			end
+		end
+	end
 	-- stages and characters a song swaps to mid-song (ChangeStage / ChangeCharacter events), made up front
 	self.propSets = { [stageId] = self.props }
 	self.dataSets = { [stageId] = data }
