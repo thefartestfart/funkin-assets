@@ -47,7 +47,7 @@ POLL_TIMEOUT = 180                 # seconds to wait for Roblox to finish one as
 PROGRESS_NAME = "upload_progress.json"
 # the Roblox account everything is uploaded to, unless --user or --group says otherwise, or the
 # last run's account saved in upload_progress.json
-DEFAULT_USER_ID = "12227821697"
+DEFAULT_USER_ID = "12253444097"
 
 KINDS = {
     # folder: (assetType, AssetIds.luau section, {extension: content type})
@@ -96,7 +96,7 @@ class Client:
             self.rate_limited += 1
 
     def request(self, method: str, url: str, body: bytes | None = None,
-                content_type: str | None = None) -> dict:
+                content_type: str | None = None, soft: bool = False) -> dict:
         delay = 2.0
         last = "no answer"
         for attempt in range(1, MAX_TRIES + 1):
@@ -119,6 +119,9 @@ class Client:
                     delay = min(delay * 2, 60)
                     last = "Roblox said too many requests (429)"
                     continue
+                if soft and e.code in (403, 404):
+                    # (--check) this one asset isn't there or isn't this account's
+                    raise Permanent(f"{e.code}: {text}")
                 if e.code in (401, 403):
                     raise StopRun(
                         f"Roblox refused the API key ({e.code}): {text}\n"
@@ -284,67 +287,131 @@ def upload_one(client: Client, job: Job, creator: dict, record: dict, index: int
 
 # --------------------------------------------------------------------- files etc.
 
-def check_review(args, progress, progress_path, files, jobs, luau_path, all_names, creator) -> int:
-    """--check: asks Roblox for the moderation state of every file that was still in review."""
-    keys = [k for k, r in files.items() if r.get("status") == "done" and r.get("assetId")
-            and str(r.get("state", "")).lower() != "approved"]
-    if not keys:
-        print("Nothing is waiting on Roblox's review.")
-        return 0
-    print(f"Asking Roblox about {len(keys)} files that were still in review...")
-    client = Client(get_key(), args.api_base)
-
-    def one(key):
-        rec = files[key]
-        try:
-            resp = client.request("GET", f"{client.base}/assets/{rec['assetId']}?readMask=moderationResult")
-        except Permanent as e:
-            return key, None, str(e)
-        return key, (resp.get("moderationResult") or {}).get("moderationState", ""), None
-
-    approved, rejected, waiting, unknown = [], [], [], []
-    with futures.ThreadPoolExecutor(max_workers=8) as pool:
-        for key, state, err in pool.map(one, keys):
-            rec = files[key]
-            low = (state or "").lower()
-            if err or not state:
-                unknown.append((key, err or "no answer"))
-            elif low == "rejected":
-                files[key] = {"sha1": rec.get("sha1"), "status": "rejected", "assetId": rec["assetId"]}
-                rejected.append(key)
-            else:
-                rec["state"] = state
-                (approved if low == "approved" else waiting).append(key)
-    save_progress(progress_path, progress)
-
+def read_luau_ids(path: str) -> dict[str, dict[str, str]]:
+    """section -> {name: id} for every non-zero ID in AssetIds.luau."""
     ids = {"Images": {}, "Sounds": {}}
+    if not os.path.isfile(path):
+        return ids
+    section = None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            m_open = re.match(r"^\s*(\w+)\s*=\s*\{\s*$", line)
+            if m_open and m_open.group(1) in ids:
+                section = m_open.group(1)
+                continue
+            m = re.match(r'^\s*\["((?:[^"\\]|\\.)*)"\]\s*=\s*"rbxassetid://(\d+)"', line)
+            if section and m and m.group(2) != "0":
+                ids[section][m.group(1).replace('\\"', '"')] = m.group(2)
+    return ids
+
+
+def owner_of(asset: dict) -> dict:
+    ctx = (asset.get("creationContext") or {}).get("creator") or {}
+    if ctx.get("userId"):
+        return {"userId": str(ctx["userId"])}
+    if ctx.get("groupId"):
+        return {"groupId": str(ctx["groupId"])}
+    return {}
+
+
+def check_all(args, files, jobs, luau_path, creator) -> dict:
+    """--check: asks Roblox about every picture and sound that has an ID (in upload_progress.json
+    or in AssetIds.luau). An ID that Roblox doesn't know, that belongs to another account (an old
+    or banned one), or that moderation rejected, is dropped, so this run uploads that file again.
+    Returns {"ok": [...], "review": [...], "broken": [(key, why)], "unknown": [(key, why)]}."""
+    luau_ids = read_luau_ids(luau_path)
+    todo = []
     for job in jobs:
         rec = files.get(job.key, {})
-        if rec.get("status") == "done" and rec.get("sha1") == job.sha1:
-            ids[job.section][job.name] = rec["assetId"]
-    write_luau(luau_path, ids, all_names, reset=False)
+        aid = rec.get("assetId") if rec.get("status") in ("done", "rejected") else None
+        aid = aid or luau_ids[job.section].get(job.name)
+        if aid:
+            todo.append((job, str(aid)))
+    report = {"ok": [], "review": [], "broken": [], "unknown": []}
+    if not todo:
+        print("No file has an ID yet, so there's nothing to check.")
+        return report
+    print(f"Asking Roblox about all {len(todo)} pictures and sounds that have an ID "
+          "(this can take a while)...")
+    client = Client(get_key(), args.api_base)
 
-    print("\n========== Review check ==========")
-    print(f"{len(approved)} approved now. They load in the game.")
-    if waiting:
-        print(f"{len(waiting)} still in Roblox's review (they show blank until approved):")
-        for k in sorted(waiting)[:40]:
-            print("  " + k)
-        if len(waiting) > 40:
-            print(f"  ...and {len(waiting) - 40} more")
-    if rejected:
-        print(f"{len(rejected)} rejected by Roblox moderation. Their IDs are taken out of AssetIds.luau:")
-        for k in sorted(rejected)[:40]:
-            print("  " + k)
-        if len(rejected) > 40:
-            print(f"  ...and {len(rejected) - 40} more (see {PROGRESS_NAME})")
-    if unknown:
-        print(f"{len(unknown)} couldn't be checked:")
-        for k, why in sorted(unknown)[:10]:
-            print(f"  {k}: {why}")
+    def one(item):
+        job, aid = item
+        try:
+            resp = client.request("GET", f"{client.base}/assets/{aid}?readMask=moderationResult,creationContext",
+                                  soft=True)
+        except Permanent as e:
+            return job, aid, None, str(e)
+        return job, aid, resp, None
+
+    results = []
+    done_count = 0
+    with futures.ThreadPoolExecutor(max_workers=8) as pool:
+        for r in pool.map(one, todo):
+            results.append(r)
+            done_count += 1
+            if done_count % 500 == 0:
+                print(f"  {done_count}/{len(todo)} checked")
+
+    not_found = sum(1 for _, _, resp, err in results if err and err.startswith(("403", "404")))
+    if not_found > 0.9 * len(results) and len(results) > 20:
+        # every single one "not found": the key can't read assets, not the assets being gone
+        raise StopRun("Roblox wouldn't show me almost any of your assets. The API key probably lacks "
+                      "the Assets API Read permission, or it was made by another account. Nothing "
+                      "was changed.")
+
+    for job, aid, resp, err in results:
+        rec = files.get(job.key, {})
+        why = None
+        if err:
+            if err.startswith(("403", "404")):
+                why = "Roblox doesn't have it for this account (made on another account, or deleted)"
+            else:
+                report["unknown"].append((job.key, err))
+                continue
+        else:
+            who = owner_of(resp)
+            state = str((resp.get("moderationResult") or {}).get("moderationState", "")).lower()
+            if who and creator and who != creator:
+                why = f"made by another account ({list(who.values())[0]})"
+            elif state == "rejected":
+                why = "rejected by Roblox moderation"
+            elif state and state != "approved":
+                report["review"].append(job.key)
+                if rec.get("assetId") == aid:
+                    rec["state"] = state
+                continue
+        if why:
+            report["broken"].append((job.key, why))
+            # forget it: the upload below sends it again, and AssetIds.luau gets the new ID
+            files.pop(job.key, None)
+        else:
+            report["ok"].append(job.key)
+            if rec.get("assetId") == aid:
+                rec["state"] = "Approved"
+            elif rec.get("status") != "done" or rec.get("sha1") != job.sha1:
+                # an ID only AssetIds.luau knew, and it works: keep it
+                files[job.key] = {"sha1": job.sha1, "status": "done", "assetId": aid, "state": "Approved"}
     if client.rate_limited:
         print(f"Roblox asked me to slow down {client.rate_limited} times; I waited each time.")
-    return 0
+    return report
+
+
+def print_check(report: dict):
+    print("\n========== Check ==========")
+    print(f"{len(report['ok'])} work.")
+    if report["review"]:
+        print(f"{len(report['review'])} are still in Roblox's review (they show blank until approved).")
+    if report["broken"]:
+        print(f"{len(report['broken'])} were broken and are being uploaded again:")
+        for k, why in sorted(report["broken"])[:60]:
+            print(f"  {k}: {why}")
+        if len(report["broken"]) > 60:
+            print(f"  ...and {len(report['broken']) - 60} more")
+    if report["unknown"]:
+        print(f"{len(report['unknown'])} couldn't be checked (run --check again later):")
+        for k, why in sorted(report["unknown"])[:10]:
+            print(f"  {k}: {why}")
 
 
 def sha1_of(path: str) -> str:
@@ -573,8 +640,8 @@ def main(argv=None) -> int:
                    help="also send again files Roblox's moderation rejected last time")
     p.add_argument("--dry-run", action="store_true", help="list what would be sent, send nothing")
     p.add_argument("--check", action="store_true",
-                   help="ask Roblox again about files that were still in review, and list which "
-                        "ones are approved, rejected or still waiting (uploads nothing)")
+                   help="ask Roblox about every picture and sound that has an ID, and upload again any "
+                        "that are missing, belong to another account, or were rejected")
     p.add_argument("--api-base", default=os.environ.get("ROBLOX_ASSETS_API", DEFAULT_API_BASE),
                    help=argparse.SUPPRESS)
     args = p.parse_args(argv)
@@ -606,6 +673,14 @@ def main(argv=None) -> int:
         return 2
 
     print(f"Folder: {folder}")
+    check_report = None
+    if args.check and not args.dry_run:
+        for job in jobs:
+            job.sha1 = sha1_of(job.path)
+        creator = creator or ask_creator(args, progress)
+        check_report = check_all(args, files, jobs, luau_path, creator)
+        save_progress(progress_path, progress)
+        print_check(check_report)
     print("Checking files...")
     todo = []
     forced_done = progress.setdefault("forcedOnce", [])
@@ -613,7 +688,7 @@ def main(argv=None) -> int:
     for job in jobs:
         job.sha1 = sha1_of(job.path)
         tag = FORCE_ONCE.get(job.key)
-        if tag and tag not in forced_done and not args.check:
+        if tag and tag not in forced_done:
             # a fresh upload, not the old one picked up again
             files[job.key] = {}
             forced_now.append((job.key, tag))
@@ -638,9 +713,6 @@ def main(argv=None) -> int:
     if audio_todo:
         print(f"Heads up: {audio_todo} of them are sounds. Roblox lets ID-verified accounts upload "
               "2,000 sounds every 30 days, and others 100.")
-
-    if args.check:
-        return check_review(args, progress, progress_path, files, jobs, luau_path, all_names, creator)
 
     if args.dry_run:
         for job in todo[:20]:
@@ -706,16 +778,20 @@ def main(argv=None) -> int:
     if forced_now:
         save_progress(progress_path, progress)
 
-    # Write every ID we have into AssetIds.luau.
+    # Write every ID we have into AssetIds.luau. A file with no ID of this account's gets 0, so an
+    # old ID (from another account, or a deleted upload) never stays behind and fails in the game.
     ids = {"Images": {}, "Sounds": {}}
     for job in jobs:
         rec = files.get(job.key, {})
-        if rec.get("status") == "done" and rec.get("sha1") == job.sha1:
+        if rec.get("status") == "done" and rec.get("assetId"):
+            # (a file that changed since keeps its last upload until the new one is in)
             ids[job.section][job.name] = rec["assetId"]
+        else:
+            ids[job.section][job.name] = "0"
     write_luau(luau_path, ids, all_names, reset=fresh)
 
     # Summary
-    got = sum(len(v) for v in ids.values())
+    got = sum(1 for v in ids.values() for aid in v.values() if aid != "0")
     failed = [(k, r) for k, r in files.items() if r.get("status") in ("failed", "rejected")]
     pending = [k for k, r in files.items() if r.get("status") == "pending"]
     review = [k for k, r in files.items() if r.get("status") == "done"

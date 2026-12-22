@@ -1451,8 +1451,13 @@ for _suf in ("-pico", "-pixel", "-pixel-pico"):
     GAMEOVER_SOUNDS["fnf_loss_sfx" + _suf] = "sounds/gameplay/gameover/fnf_loss_sfx" + _suf
 GAMEOVER_SOUNDS["fnf_loss_sfx-pico-gutpunch"] = "weekend1/sounds/gameplay/gameover/fnf_loss_sfx-pico-gutpunch"
 GAMEOVER_SOUNDS["fnf_loss_sfx-pico-and-nene"] = "week7/sounds/gameplay/gameover/fnf_loss_sfx-pico-and-nene"
+# 2hot: dying to the can
+GAMEOVER_SOUNDS["fnf_loss_sfx-pico-explode"] = "weekend1/sounds/gameplay/gameover/fnf_loss_sfx-pico-explode"
+GAMEOVER_SOUNDS["gameOverStart-pico-explode"] = "weekend1/music/gameplay/gameover/gameOverStart-pico-explode"
 STAGE_SCRIPT_SOUNDS["phillyBlazin"] = [(f"w1_Lightning{i}", f"weekend1/sounds/Lightning{i}") for i in range(1, 4)]
 STAGE_SCRIPT_SOUNDS["__gameover"] = list(GAMEOVER_SOUNDS.items())
+# pico-playable.hxc's game over: Nene tossing her knife
+STAGE_SCRIPT_SPRITES["__gameover"] = [("shared", "characters/NeneKnifeToss")]
 W1_SOUNDS = [("w1_Gun_Prep", "weekend1/sounds/Gun_Prep"), ("w1_Pico_Bonk", "weekend1/sounds/Pico_Bonk")] + [
     (f"w1_shot{i}", f"weekend1/sounds/shot{i}") for i in range(1, 5)]
 STAGE_SCRIPT_SPRITES["phillyStreets"] = [("weekend1", "phillyStreets/phillySkybox", "image")] + W1_SPRITES
@@ -1905,7 +1910,9 @@ def build_gameplay(build, ids_needed, song_audio=True):
                 img = Image.open(png).convert("RGBA")
                 done[rel] = build_image(build, rel, ids_needed, img=img, source=os.path.relpath(png, build))
         # sprites the stage's and songs' scripts add (scripts/stages, scripts/songs); the game's Play/Scripts uses them
-        for entry in STAGE_SCRIPT_SPRITES.get(stage_id, []):
+        # (the game over's own sprites ride along with the main stage, which is always built)
+        extra = STAGE_SCRIPT_SPRITES["__gameover"] if stage_id == "mainStage" else []
+        for entry in STAGE_SCRIPT_SPRITES.get(stage_id, []) + extra:
             plib, asset = entry[0], entry[1]
             kind = entry[2] if len(entry) > 2 else "sparrow"
             rel = f"images/{plib}/{asset}"

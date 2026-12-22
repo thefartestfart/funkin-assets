@@ -1,35 +1,60 @@
 --!strict
--- MobileControls: playing and getting around by touch, after the original's mobile version
--- (funkin.mobile.ui.FunkinHitbox, "Arrows" scheme, and its back and pause buttons).
+-- MobileControls: playing and getting around by touch, after the official mobile release
+-- (funkin.mobile.ui.FunkinHitbox and the menus' touch handling).
 --
--- In a song, each of your four arrows has a tall tap zone around it (1.35 times as wide, reaching
--- far down the screen). Touching it holds that lane; it glows in the note's color while held.
--- In the menus, a swipe moves the selection (up, down, left, right), a tap accepts, and the back
--- button in the corner goes back. Only on a touch screen with no keyboard.
+-- In a song the whole screen is four tall lanes, left to right: left, down, up, right. A finger
+-- anywhere in a lane holds that arrow, several fingers play chords, a finger that slides into the
+-- next lane moves to that arrow, and a lane lights up in its note's colour while it's held. The
+-- light stays off the arrows themselves. The pause button sits in the corner away from the arrows.
+--
+-- In the menus you tap the thing you want: a menu item, a song, a week, a character, an option.
+-- A screen tells this module where its items are each frame (setTargets); a tap on one runs it.
+-- A swipe scrolls the list (up and down) or changes the choice (left and right). A screen with no
+-- items to tap (the title, the results, the game over) takes a tap anywhere as "accept". The back
+-- button sits in the bottom right corner. Only on a touch screen.
 
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local Canvas = require(script.Parent.Canvas)
 local Controls = require(script.Parent.Controls)
+local Preferences = require(script.Parent.Preferences)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 local NOTE_ACTIONS = { "NOTE_LEFT", "NOTE_DOWN", "NOTE_UP", "NOTE_RIGHT" }
--- FunkinHitbox's hint colors
+-- FunkinHitbox's hint colours
 local HINT_COLORS = {
 	Color3.fromRGB(195, 75, 154),
 	Color3.fromRGB(0, 255, 255),
 	Color3.fromRGB(18, 251, 6),
 	Color3.fromRGB(249, 57, 63),
 }
-local PRESSED_ALPHA = 0.3 -- INVISIBLE_TILL_PRESS
-local SWIPE_STEP = 70 -- game pixels of finger travel per menu step
-local TAP_MOVE = 18
-local TAP_TIME = 0.45
+local PRESSED_ALPHA = 0.35
+local EDGE_ALPHA = 0.12 -- the thin lane edges, always there so you can see where the lanes are
+local SWIPE_STEP = 64 -- game pixels of finger travel per menu step
+local TAP_MOVE = 24
+local TAP_TIME = 0.5
+local BUTTON_SIZE = 96
+
+export type Target = {
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	onTap: () -> (),
+}
 
 local MobileControls = {}
 
 local state: any = nil
+
+-- the top bar's height (the screen's (0, 0) sits below it)
+local function guiInset(): Vector2
+	local ok, v = pcall(function()
+		return GuiService:GetGuiInset()
+	end)
+	return if ok and typeof(v) == "Vector2" then v else Vector2.new(0, 0)
+end
 
 local function isTouchDevice(): boolean
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -37,27 +62,31 @@ end
 MobileControls.isTouchDevice = isTouchDevice
 
 -- a touch's place on the 1280 x 720 game screen
-local function toGame(input: InputObject): Vector2?
+local function toGame(pos: Vector2): Vector2?
 	local screen = state and state.screen
 	if not screen then
 		return nil
 	end
-	local inset = GuiService:GetGuiInset()
-	local p = Vector2.new(input.Position.X, input.Position.Y) + inset
+	local inset = guiInset()
+	local p = Vector2.new(pos.X + inset.X, pos.Y + inset.Y)
 	local ap, as = screen.AbsolutePosition, screen.AbsoluteSize
-	if as.X <= 0 or as.Y <= 0 then
-		return nil
+	if typeof(as) ~= "Vector2" or typeof(ap) ~= "Vector2" or as.X <= 0 or as.Y <= 0 then
+		return p -- (no size yet: the screen is taken as the game screen itself)
 	end
 	return Vector2.new((p.X - ap.X) / as.X * GAME_W, (p.Y - ap.Y) / as.Y * GAME_H)
 end
 
-local function zoneAt(p: Vector2): number?
-	for i, z in state.zones do
-		if z and p.X >= z.x and p.X <= z.x + z.w and p.Y >= z.y and p.Y <= z.y + z.h then
-			return i
-		end
+-- the lane under a point: the screen split in four from left to right
+local function laneAt(p: Vector2): number?
+	if p.X < 0 or p.X > GAME_W or p.Y < 0 or p.Y > GAME_H then
+		return nil
 	end
-	return nil
+	-- the pause button's corner belongs to the button
+	local b = state.pauseRect
+	if b and p.X >= b.x and p.X <= b.x + b.w and p.Y >= b.y and p.Y <= b.y + b.h then
+		return nil
+	end
+	return math.clamp(math.floor(p.X / (GAME_W / 4)) + 1, 1, 4)
 end
 
 local function refreshGlow()
@@ -67,8 +96,8 @@ local function refreshGlow()
 			held[lane] = true
 		end
 	end
-	for i, f in state.glows do
-		f.BackgroundTransparency = if held[i] then 1 - PRESSED_ALPHA else 1
+	for i, g in state.glows do
+		g.fill.BackgroundTransparency = if held[i] then 1 - PRESSED_ALPHA else 1
 	end
 end
 
@@ -87,16 +116,15 @@ local function setFinger(id: any, lane: number?)
 	refreshGlow()
 end
 
-local function button(name: string, text: string, x: number, y: number, onTap: () -> ())
+local function button(name: string, text: string, onTap: () -> ())
 	local b = Instance.new("TextButton")
 	b.Name = name
-	b.Size = UDim2.fromOffset(90, 90)
-	b.Position = UDim2.fromOffset(x, y)
+	b.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
 	b.BackgroundColor3 = Color3.new(0, 0, 0)
-	b.BackgroundTransparency = 0.55
+	b.BackgroundTransparency = 0.45
 	b.TextColor3 = Color3.new(1, 1, 1)
 	b.Font = Enum.Font.GothamBold
-	b.TextSize = 44
+	b.TextSize = 46
 	b.Text = text
 	b.ZIndex = 99999999
 	b.AutoButtonColor = true
@@ -104,109 +132,214 @@ local function button(name: string, text: string, x: number, y: number, onTap: (
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0.5, 0)
 	corner.Parent = b
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.new(1, 1, 1)
+	stroke.Transparency = 0.4
+	stroke.Thickness = 3
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = b
 	b.Parent = state.screen
-	b.Activated:Connect(onTap)
+	local activated = (b :: any).Activated
+	if activated then
+		activated:Connect(onTap)
+	end
 	return b
 end
 
-function MobileControls.init(screen: GuiObject)
-	if state or not isTouchDevice() then
+-- one lane's light: an edge line on each side (always faintly there) and a fill that lights up
+-- while held, fading toward the arrows so they stay clear
+local function makeLane(i: number)
+	local lane = Instance.new("Frame")
+	lane.Name = "TouchLane" .. i
+	lane.BackgroundTransparency = 1
+	lane.BorderSizePixel = 0
+	lane.Size = UDim2.fromOffset(GAME_W / 4, GAME_H)
+	lane.Position = UDim2.fromOffset((i - 1) * GAME_W / 4, 0)
+	lane.ZIndex = 99999990
+	lane.Visible = false
+	lane.Parent = state.screen
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.BorderSizePixel = 0
+	fill.BackgroundColor3 = HINT_COLORS[i]
+	fill.BackgroundTransparency = 1
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.ZIndex = 99999990
+	fill.Parent = lane
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Parent = fill
+	for side = 0, 1 do
+		local edge = Instance.new("Frame")
+		edge.Name = "Edge" .. side
+		edge.BorderSizePixel = 0
+		edge.BackgroundColor3 = HINT_COLORS[i]
+		edge.BackgroundTransparency = 1 - EDGE_ALPHA
+		edge.Size = UDim2.new(0, 4, 1, 0)
+		edge.Position = UDim2.new(side, if side == 1 then -4 else 0, 0, 0)
+		edge.ZIndex = 99999991
+		edge.Parent = lane
+	end
+	return { frame = lane, fill = fill, grad = grad }
+end
+
+-- the fill fades out toward the arrows (the top in upscroll, the bottom in downscroll)
+local function setGlowDirection(down: boolean)
+	local k = NumberSequenceKeypoint.new
+	local seq = if down
+		then NumberSequence.new({ k(0, 0), k(0.55, 0.6), k(0.8, 1), k(1, 1) })
+		else NumberSequence.new({ k(0, 1), k(0.2, 1), k(0.45, 0.6), k(1, 0) })
+	for _, g in state.glows do
+		g.grad.Transparency = seq
+	end
+end
+
+------------------------------------------------------------------------ touches
+
+local function touchStarted(id: any, pos: Vector2)
+	local p = toGame(pos)
+	if not p then
+		return
+	end
+	if state.mode == "gameplay" then
+		setFinger(id, laneAt(p))
+	elseif state.mode == "menu" then
+		state.swipes[id] = { start = p, last = p, t = os.clock(), moved = 0 }
+	end
+end
+
+local function touchMoved(id: any, pos: Vector2)
+	local p = toGame(pos)
+	if not p then
+		return
+	end
+	if state.mode == "gameplay" then
+		if state.fingers[id] ~= nil then
+			-- a finger that slides into another lane plays that arrow instead
+			setFinger(id, laneAt(p))
+		end
+	elseif state.mode == "menu" then
+		local sw = state.swipes[id]
+		if not sw then
+			return
+		end
+		local dx, dy = p.X - sw.last.X, p.Y - sw.last.Y
+		if math.abs(dy) >= SWIPE_STEP and math.abs(dy) >= math.abs(dx) then
+			-- dragging the list up brings up what's below
+			Controls.tap(if dy < 0 then "UI_DOWN" else "UI_UP")
+			sw.last = p
+			sw.moved += 1
+		elseif math.abs(dx) >= SWIPE_STEP then
+			Controls.tap(if dx < 0 then "UI_RIGHT" else "UI_LEFT")
+			sw.last = p
+			sw.moved += 1
+		end
+	end
+end
+
+local function touchEnded(id: any, pos: Vector2?)
+	if state.fingers[id] ~= nil then
+		setFinger(id, nil)
+		state.fingers[id] = nil
+	end
+	local sw = state.swipes[id]
+	state.swipes[id] = nil
+	if not (sw and state.mode == "menu" and sw.moved == 0) then
+		return
+	end
+	local p = (pos and toGame(pos)) or sw.start
+	local mx, my = p.X - sw.start.X, p.Y - sw.start.Y
+	if math.sqrt(mx * mx + my * my) > TAP_MOVE or os.clock() - sw.t > TAP_TIME then
+		return
+	end
+	MobileControls.tapAt(sw.start)
+end
+
+-- a tap at a point on the game screen: the item there, or "accept" on a screen with no items
+function MobileControls.tapAt(p: Vector2)
+	if not state then
+		return
+	end
+	local targets = state.targets
+	if targets == nil then
+		Controls.tap("ACCEPT")
+		Controls.tap("ENTER")
+		return
+	end
+	-- the last one listed is drawn on top, so it wins
+	for i = #targets, 1, -1 do
+		local t = targets[i]
+		if p.X >= t.x and p.X <= t.x + t.w and p.Y >= t.y and p.Y <= t.y + t.h then
+			t.onTap()
+			return
+		end
+	end
+end
+
+-- force: set up even without a touch screen (tests drive the touches with simulate)
+function MobileControls.init(screen: GuiObject, force: boolean?)
+	if state or not (force or isTouchDevice()) then
 		return
 	end
 	state = {
 		screen = screen,
 		mode = "menu",
-		zones = {},
 		fingers = {},
 		glows = {},
 		swipes = {},
+		targets = nil,
+		pauseRect = nil,
 	}
-	-- the four hint glows (FunkinHitbox lanes, drawn on top of the game)
 	for i = 1, 4 do
-		local f = Instance.new("Frame")
-		f.Name = "TouchHint" .. i
-		f.BorderSizePixel = 0
-		f.BackgroundColor3 = HINT_COLORS[i]
-		f.BackgroundTransparency = 1
-		f.ZIndex = 99999990
-		f.Visible = false
-		local g = Instance.new("UIGradient")
-		g.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(0.35, 0.85),
-			NumberSequenceKeypoint.new(0.65, 0.85),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		g.Parent = f
-		f.Parent = screen
-		state.glows[i] = f
+		state.glows[i] = makeLane(i)
 	end
-	state.back = button("TouchBack", "<", 14, 14, function()
+	state.back = button("TouchBack", "<", function()
 		Controls.tap("BACK")
 	end)
-	state.pauseButton = button("TouchPause", "II", GAME_W - 104, 14, function()
+	-- (bottom right, where the official mobile release has it: clear of every menu's items)
+	state.back.Position = UDim2.fromOffset(GAME_W - BUTTON_SIZE - 16, GAME_H - BUTTON_SIZE - 16)
+	state.pauseButton = button("TouchPause", "II", function()
 		Controls.tap("PAUSE")
 	end)
-
+	state.back.Visible = true
+	if force then
+		return
+	end
 	UserInputService.TouchStarted:Connect(function(input: InputObject, processed: boolean)
 		if processed then
-			return
+			return -- on a button (pause, back)
 		end
-		local p = toGame(input)
-		if not p then
-			return
-		end
-		if state.mode == "gameplay" then
-			setFinger(input, zoneAt(p))
-		elseif state.mode == "menu" then
-			state.swipes[input] = { start = p, last = p, t = os.clock(), moved = 0 }
-		end
+		touchStarted(input, Vector2.new(input.Position.X, input.Position.Y))
 	end)
 	UserInputService.TouchMoved:Connect(function(input: InputObject)
-		local p = toGame(input)
-		if not p then
-			return
-		end
-		if state.mode == "gameplay" then
-			if state.fingers[input] ~= nil then
-				-- onOut: a finger that slides off its lane lets go; onto another lane holds that one
-				setFinger(input, zoneAt(p))
-			end
-		elseif state.mode == "menu" then
-			local sw = state.swipes[input]
-			if not sw then
-				return
-			end
-			local d = p - sw.last
-			if math.abs(d.Y) >= SWIPE_STEP and math.abs(d.Y) >= math.abs(d.X) then
-				Controls.tap(if d.Y < 0 then "UI_DOWN" else "UI_UP")
-				sw.last = p
-				sw.moved += 1
-			elseif math.abs(d.X) >= SWIPE_STEP then
-				Controls.tap(if d.X < 0 then "UI_RIGHT" else "UI_LEFT")
-				sw.last = p
-				sw.moved += 1
-			end
-		end
+		touchMoved(input, Vector2.new(input.Position.X, input.Position.Y))
 	end)
 	UserInputService.TouchEnded:Connect(function(input: InputObject)
-		if state.fingers[input] ~= nil then
-			setFinger(input, nil)
-			state.fingers[input] = nil
-		end
-		local sw = state.swipes[input]
-		state.swipes[input] = nil
-		if sw and state.mode == "menu" and sw.moved == 0 then
-			local p = toGame(input) or sw.start
-			if (p - sw.start).Magnitude <= TAP_MOVE and os.clock() - sw.t <= TAP_TIME then
-				Controls.tap("ACCEPT")
-				Controls.tap("ENTER")
-			end
-		end
+		touchEnded(input, Vector2.new(input.Position.X, input.Position.Y))
 	end)
 end
 
--- "gameplay" (lanes and the pause button), "menu" (swipes, taps, back button) or "none"
+-- for tests: a finger touching ("start"), moving ("move") and lifting ("end") at game-screen points
+function MobileControls.simulate(phase: string, id: any, x: number, y: number)
+	if not state then
+		return
+	end
+	local ap, as = state.screen.AbsolutePosition, state.screen.AbsoluteSize
+	local inset = guiInset()
+	local pos = Vector2.new(x - inset.X, y - inset.Y)
+	if typeof(as) == "Vector2" and typeof(ap) == "Vector2" and as.X > 0 and as.Y > 0 then
+		pos = Vector2.new(ap.X + x / GAME_W * as.X - inset.X, ap.Y + y / GAME_H * as.Y - inset.Y)
+	end
+	if phase == "start" then
+		touchStarted(id, pos)
+	elseif phase == "move" then
+		touchMoved(id, pos)
+	else
+		touchEnded(id, pos)
+	end
+end
+
+-- "gameplay" (the lanes and the pause button), "menu" (taps, swipes and the back button) or "none"
 function MobileControls.setMode(mode: string)
 	if not state or state.mode == mode then
 		return
@@ -219,30 +352,63 @@ function MobileControls.setMode(mode: string)
 	end
 	state.fingers = {}
 	state.swipes = {}
-	for _, f in state.glows do
-		f.Visible = mode == "gameplay"
+	for _, g in state.glows do
+		g.frame.Visible = mode == "gameplay"
 	end
 	state.back.Visible = mode == "menu"
 	state.pauseButton.Visible = mode == "gameplay"
 end
 
--- the player's four arrows (game-screen boxes), each frame of a song: FunkinHint.follow
-function MobileControls.followStrums(strums: { any })
+function MobileControls.getMode(): string?
+	return state and state.mode
+end
+
+-- where a screen's items are this frame (game-screen boxes and what a tap on each does);
+-- nil: the screen has none, so a tap anywhere is "accept"
+function MobileControls.setTargets(targets: { Target }?)
+	if state then
+		state.targets = targets
+	end
+end
+
+-- a new screen starts with no items until it lists them
+function MobileControls.clearTargets()
+	if state then
+		state.targets = nil
+		state.swipes = {}
+	end
+end
+
+-- a target for a sprite-like thing with x, y, width and height on the game screen
+function MobileControls.targetFor(s: any, onTap: () -> (), pad: number?): Target?
+	if not s or not s.x or not s.width or s.width <= 0 then
+		return nil
+	end
+	local p = pad or 0
+	-- (a sprite is drawn at its x, y minus its offset, like FlxSprite)
+	local x, y = s.x - (s.offsetX or 0), s.y - (s.offsetY or 0)
+	return { x = x - p, y = y - p, w = s.width + 2 * p, h = (s.height or 0) + 2 * p, onTap = onTap }
+end
+
+-- each frame of a song: the pause button goes in the corner away from the arrows
+function MobileControls.followStrums(_strums: { any }?)
 	if not state or state.mode ~= "gameplay" then
 		return
 	end
-	for i = 1, 4 do
-		local s = strums[i]
-		if s then
-			local w, h = (s.width or 104) * 1.35, (s.height or 104) * 8
-			local x = s.x - (s.width or 104) * 0.175
-			local y = s.y - 220
-			state.zones[i] = { x = x, y = y, w = w, h = h }
-			local f = state.glows[i]
-			f.Position = UDim2.fromOffset(x, math.max(y, 0))
-			f.Size = UDim2.fromOffset(w, math.min(h, GAME_H - math.max(y, 0)))
-		end
+	local down = Preferences.downscroll == true
+	if state.down ~= down then
+		state.down = down
+		setGlowDirection(down)
+		local x = GAME_W - BUTTON_SIZE - 16
+		local y = if down then 16 else GAME_H - BUTTON_SIZE - 16
+		state.pauseButton.Position = UDim2.fromOffset(x, y)
+		state.pauseRect = { x = x, y = y, w = BUTTON_SIZE, h = BUTTON_SIZE }
 	end
+end
+
+-- for tests
+function MobileControls.debugState(): any
+	return state
 end
 
 return MobileControls

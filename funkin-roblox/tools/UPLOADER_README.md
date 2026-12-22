@@ -30,7 +30,7 @@ hidden.
 ### 3. Your Roblox user ID
 The uploader keeps uploading to the account it used last time (saved in
 `upload/upload_progress.json`), so you don't type it. On a first run it uses account
-**12227821697** (set as `DEFAULT_USER_ID` near the top of `upload_to_roblox.py`). To use another
+**12253444097** (set as `DEFAULT_USER_ID` near the top of `upload_to_roblox.py`). To use another
 account, run it with `--user` and that account's ID. If the account changes from the last run,
 it starts over: every file is uploaded again to the new account, and the old IDs are cleared
 from `AssetIds.luau`.
@@ -91,10 +91,11 @@ When it ends you get a short summary, and a new `AssetIds.luau` sits next to the
   IDs; they won't be uploaded twice.
 - **"Failed to load" in the game**: the loading screen names each file that failed, such as
   `picture characters_boy_1` or `sound freakyMenu`. Two things usually cause it:
-  - **Pictures still in Roblox's review.** Run `upload_to_roblox.bat --check`. It asks Roblox
-    about every file that was in review and lists which are approved, rejected or still
-    waiting. Rejected ones get their ID taken out of `AssetIds.luau`. Paste the new
-    `AssetIds.luau` into Studio afterwards.
+  - **Old or broken IDs.** Double-click `check_and_fix_assets.bat` (the same as
+    `upload_to_roblox.bat --check`). It asks Roblox about every picture and sound that has an ID.
+    Any ID that Roblox doesn't know, that was made on another account (an old or banned one), or
+    that moderation rejected is dropped and that file is uploaded again on your account. Files
+    still in review are listed. Paste the new `AssetIds.luau` into Studio afterwards.
   - **Sounds owned by another account.** Roblox only plays a sound in places owned by the
     account (or group) that uploaded it. Open the place in Studio while signed in to the
     uploading account and publish it from there, or give the place permission to use the

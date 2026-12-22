@@ -13,6 +13,7 @@ local Audio = require(Engine.Audio)
 local BitmapText = require(Engine.BitmapText)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
+local MobileControls = require(Engine.MobileControls)
 local Controls = require(Engine.Controls)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
@@ -176,7 +177,33 @@ function Pause:update(dt: number): (string?, any)
 		e.text:update(dt)
 	end
 	if not self.allowInput then
+		MobileControls.setTargets({})
 		return nil, nil
+	end
+	-- touch: tap an item to pick it, again to choose it (the official mobile pause menu)
+	local tapped: number? = nil
+	local targets = {}
+	for i, e in self.entries do
+		local t = e.text
+		table.insert(targets, {
+			x = t.x - 20,
+			y = t.y - 10,
+			w = math.max(t.width or 0, 300) + 40,
+			h = math.max(t.height or 0, 70) + 20,
+			onTap = function()
+				self.tapped = i
+			end,
+		})
+	end
+	MobileControls.setTargets(targets)
+	tapped, self.tapped = self.tapped, nil
+	local accept = Controls.justPressed("ACCEPT")
+	if tapped then
+		if tapped == self.currentEntry then
+			accept = true
+		else
+			self:changeSelection(tapped - self.currentEntry)
+		end
 	end
 	if Controls.justPressed("UI_UP") then
 		self:changeSelection(-1)
@@ -184,7 +211,7 @@ function Pause:update(dt: number): (string?, any)
 	if Controls.justPressed("UI_DOWN") then
 		self:changeSelection(1)
 	end
-	if Controls.justPressed("ACCEPT") then
+	if accept then
 		local e = self.entries[self.currentEntry]
 		if e.action == "mode:difficulty" then
 			self:setMode("difficulty")

@@ -31,6 +31,7 @@ local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Conductor = require(Engine.Conductor)
 local Controls = require(Engine.Controls)
+local MobileControls = require(Engine.MobileControls)
 local Preferences = require(Engine.Preferences)
 local Save = require(Engine.Save)
 local ScreenFx = require(Engine.ScreenFx)
@@ -639,10 +640,10 @@ function StoryMenu:create(layer: Frame)
 	self.rightDifficultyArrow = right
 
 	-- taps on the arrows (the original's mobile controls)
-	self:onTap(left.gui, function()
+	self:onTap(left, function()
 		self:changeDifficulty(-1)
 	end)
-	self:onTap(right.gui, function()
+	self:onTap(right, function()
 		self:changeDifficulty(1)
 	end)
 
@@ -651,15 +652,26 @@ function StoryMenu:create(layer: Frame)
 	self:changeLevel()
 end
 
-function StoryMenu:onTap(gui: GuiObject, fn: () -> ())
-	table.insert(
-		self.connections,
-		gui.InputBegan:Connect(function(input: InputObject)
-			if input.UserInputType == Enum.UserInputType.Touch then
-				table.insert(self.pendingTaps, fn)
+-- touch: a sprite that does something when tapped (MobileControls checks where the finger lands)
+function StoryMenu:onTap(sprite: any, fn: () -> (), group: string?)
+	self.tapSprites = self.tapSprites or {}
+	table.insert(self.tapSprites, { sprite = sprite, fn = fn, group = group })
+end
+
+function StoryMenu:listTapTargets()
+	local targets = {}
+	for _, t in self.tapSprites or {} do
+		local s = t.sprite
+		if s.visible ~= false and (s.alpha or 1) > 0 then
+			local target = MobileControls.targetFor(s, function()
+				table.insert(self.pendingTaps, t.fn)
+			end, 10)
+			if target then
+				table.insert(targets, target)
 			end
-		end)
-	)
+		end
+	end
+	MobileControls.setTargets(targets)
 end
 
 function StoryMenu:rememberSelection()
@@ -847,6 +859,14 @@ function StoryMenu:buildLevelTitles()
 		t:destroy()
 	end
 	table.clear(self.levelTitles)
+	-- (the old titles' taps go with them)
+	local kept = {}
+	for _, t in self.tapSprites or {} do
+		if t.group ~= "title" then
+			table.insert(kept, t)
+		end
+	end
+	self.tapSprites = kept
 	local bg = self.levelBackground
 	for index, levelId in self.levelList do
 		local level = fetchLevel(levelId)
@@ -855,7 +875,7 @@ function StoryMenu:buildLevelTitles()
 			item.targetY = (item.height + 20) * (index - 1)
 			item:screenCenterX()
 			table.insert(self.levelTitles, item)
-			self:onTap(item.title.gui, function()
+			self:onTap(item.title, function()
 				if self.selectedLevel then
 					return
 				end
@@ -866,7 +886,7 @@ function StoryMenu:buildLevelTitles()
 				else
 					self:changeLevel(i - current)
 				end
-			end)
+			end, "title")
 		end
 	end
 end
@@ -918,6 +938,7 @@ function StoryMenu:update(dt: number)
 end
 
 function StoryMenu:handleKeyPresses()
+	self:listTapTargets()
 	local taps = self.pendingTaps
 	self.pendingTaps = {}
 

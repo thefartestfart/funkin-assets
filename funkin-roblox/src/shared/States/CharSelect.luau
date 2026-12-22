@@ -30,6 +30,7 @@ local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Conductor = require(Engine.Conductor)
 local Controls = require(Engine.Controls)
+local MobileControls = require(Engine.MobileControls)
 local Save = require(Engine.Save)
 local ScreenFx = require(Engine.ScreenFx)
 local Sprite = require(Engine.Sprite)
@@ -558,6 +559,44 @@ end
 -- the cursor
 ------------------------------------------------------------------------
 
+function CharSelect:listTapTargets()
+	if not self.allowInput then
+		MobileControls.setTargets({})
+		return
+	end
+	local cam = self.camera
+	local targets = {}
+	for i = 0, 8 do
+		local x, y = self:iconSpot(i)
+		local member = self.grpIcons[i + 1]
+		local sf = if member and member.scrollX then member.scrollX else 1
+		local sx = x - (if cam then cam.scrollX * sf else 0)
+		local sy = y - (if cam then cam.scrollY * sf else 0)
+		table.insert(targets, {
+			x = sx - 6,
+			y = sy - 6,
+			w = X_SPREAD,
+			h = Y_SPREAD,
+			onTap = function()
+				if not self.allowInput then
+					return
+				end
+				if i == self:getCurrentSelected() then
+					if not self.pressedSelect then
+						Controls.tap("ACCEPT")
+					end
+				elseif not self.pressedSelect then
+					self.cursorY = math.floor(i / 3) - 1
+					self.cursorX = (i % 3) - 1
+					Audio.playOnce("CS_select", 0.7)
+					self:resetDeny()
+				end
+			end,
+		})
+	end
+	MobileControls.setTargets(targets)
+end
+
 function CharSelect:buildCursors()
 	local root = self.root
 	local function cursor(color: Color3): any
@@ -873,6 +912,9 @@ function CharSelect:update(dt: number)
 		local _, b = Conductor.instance:update(Audio.musicTime())
 		beatHit = b
 	end
+
+	-- touch: tap a character to move to it, tap it again to pick it
+	self:listTapTargets()
 
 	if self.allowInput and not self.pressedSelect then
 		local stepped = Conductor.instance.currentStep ~= self.lastStep

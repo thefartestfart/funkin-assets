@@ -24,6 +24,7 @@ local BitmapText = require(Engine.BitmapText)
 local Camera = require(Engine.Camera)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
+local MobileControls = require(Engine.MobileControls)
 local Controls = require(Engine.Controls)
 local Preferences = require(Engine.Preferences)
 local Sprite = require(Engine.Sprite)
@@ -222,17 +223,6 @@ function MainMenu:createMenuItem(name: string, label: string?)
 	self:changeAnim(item, "idle")
 	table.insert(self.items, item)
 
-	-- touch support (the original's mobile tap: tap once to pick, tap again to accept)
-	local gui = sprite.gui
-	table.insert(
-		self.connections,
-		gui.InputBegan:Connect(function(input: InputObject)
-			if input.UserInputType == Enum.UserInputType.Touch then
-				table.insert(self.pendingTaps, table.find(self.items, item) or 0)
-			end
-		end)
-	)
-	gui.Active = false
 	return item
 end
 
@@ -512,6 +502,18 @@ function MainMenu:update(dt: number)
 		end
 		return
 	end
+
+	-- touch: tap an item once to pick it, again to accept (the original's mobile menu)
+	local targets = {}
+	for i, item in self.items do
+		local t = MobileControls.targetFor(item.sprite, function()
+			table.insert(self.pendingTaps, i)
+		end, 8)
+		if t then
+			table.insert(targets, t)
+		end
+	end
+	MobileControls.setTargets(targets)
 
 	-- menuItems.update(): input first, then the button animations
 	if not self.listBusy then

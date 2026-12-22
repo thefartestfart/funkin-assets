@@ -825,6 +825,52 @@ function Versus:update(dt: number)
 		self.searchTitle:update(dt)
 	end
 	self:render()
+	self:listTapTargets()
+end
+
+-- touch: tap a row to pick it, again to choose it; tap the arrows beside a row's choice to change it.
+-- While searching there's nothing to tap (the back button cancels).
+function Versus:listTapTargets()
+	if self.mode ~= "menu" then
+		MobileControls.setTargets({})
+		return
+	end
+	local targets = {}
+	for i, c in self.capsules do
+		local cap = c.capsule
+		if c.visible and cap and cap.x and cap.y > -150 and cap.y < 720 then
+			local t = MobileControls.targetFor(cap, function()
+				if self.mode ~= "menu" then
+					return
+				end
+				local index = i - 1
+				if index ~= self.curSelected then
+					self:changeSelection(index - self.curSelected)
+				elseif c.row.list then
+					self:change(1) -- a row with choices: each tap shows the next one
+				else
+					self:pick()
+				end
+			end)
+			if t then
+				table.insert(targets, t)
+			end
+		end
+	end
+	-- the arrows go last, so they win over the row under them
+	for _, pair in { { self.selLeft, -1 }, { self.selRight, 1 } } do
+		if pair[1].visible then
+			local t = MobileControls.targetFor(pair[1], function()
+				if self.mode == "menu" then
+					self:change(pair[2])
+				end
+			end, 26)
+			if t then
+				table.insert(targets, t)
+			end
+		end
+	end
+	MobileControls.setTargets(targets)
 end
 
 function Versus:render()

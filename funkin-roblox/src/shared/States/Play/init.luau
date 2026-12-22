@@ -12,6 +12,7 @@ local States = script.Parent
 local Funkin = States.Parent
 local Engine = Funkin.Engine
 local Assets = require(Engine.Assets)
+local Sprite = require(Engine.Sprite)
 local Audio = require(Engine.Audio)
 local Camera = require(Engine.Camera)
 local Canvas = require(Engine.Canvas)
@@ -1340,8 +1341,20 @@ function Play:openGameOver()
 		g.style = nil
 	end
 	local suffixes = if real and not fallbackFrom then DEATH_SUFFIXES[boy.charId] else nil
+	-- a song script's own game over for this death (2hot: the can blew up on Pico)
+	local over = self.deathOverride
+	if over and real and not fallbackFrom then
+		suffixes = { over.musicSuffix, over.blueBallSuffix }
+		g.animSuffix = over.animationSuffix or ""
+		g.override = over
+	end
+	g.animSuffix = g.animSuffix or ""
 	g.musicKey = deathSound("gameOver", if suffixes then suffixes[1] else "")
 	g.endKey = deathSound("gameOverEnd", if suffixes then suffixes[1] else "")
+	-- GameOverSubState.isStarting: a "gameOverStart" piece plays once before the loop, if there is one
+	if suffixes and Assets.getSound("gameOverStart" .. suffixes[1]) then
+		g.startKey = "gameOverStart" .. suffixes[1]
+	end
 	g.lossKey = if suffixes and Assets.getSound("fnf_loss_sfx" .. suffixes[2])
 		then "fnf_loss_sfx" .. suffixes[2]
 		else "fnf_loss_sfx"
@@ -1364,6 +1377,9 @@ function Play:openGameOver()
 		local stageCam = boy.stageCameraOffsets or { 0, 0 }
 		local death = data.death or {}
 		local deathOff = death.cameraOffsets or { 0, 0 }
+		if g.override then
+			deathOff = { deathOff[1] + (g.override.cameraX or 0), deathOff[2] + (g.override.cameraY or 0) }
+		end
 		if self.cameraTween then
 			self.cameraTween:cancel()
 			self.cameraTween = nil
@@ -1375,6 +1391,10 @@ function Play:openGameOver()
 		)
 		self.camGame.zoom = self.stageZoom
 		g.targetZoom = self.stageZoom * (death.cameraZoom or 1)
+		local hasSuffixed = g.animSuffix ~= "" and boy:hasAnimation("firstDeath" .. g.animSuffix)
+		if not hasSuffixed then
+			g.animSuffix = ""
+		end
 		if not hasDeath then
 			Audio.playOnce("fnf_loss_sfx")
 			g.musicTimer = self.clock:wait(2.4, function()
@@ -1385,8 +1405,12 @@ function Play:openGameOver()
 		elseif boy:hasAnimation("fakeoutDeath") and math.random() < 1 / 4096 then
 			boy:playAnimation("fakeoutDeath", true)
 		else
-			boy:playAnimation("firstDeath", true)
+			boy:playAnimation("firstDeath" .. g.animSuffix, true)
 			Audio.playOnce(if g.style then g.style.lossSound else g.lossKey)
+			-- pico-playable.hxc: Nene throws her knife while Pico falls (not in the explosion death)
+			if boy.charId == "pico-playable" and g.animSuffix == "" then
+				self:neneKnifeToss(g, boy)
+			end
 			if g.style then
 				g.style.start(boy)
 			end
@@ -1426,9 +1450,44 @@ function Play:openGameOver()
 	end)
 end
 
+-- pico-playable.hxc createDeathSprites: Nene's knife toss, where she stood (120 to the right),
+-- just behind Pico, gone when it ends
+local KNIFE_TOSS = "shared/characters/NeneKnifeToss"
+function Play:neneKnifeToss(g: any, boy: any)
+	local girl = self.stage:getCharacter("girl")
+	if not girl or not Assets.hasData("Atlases", KNIFE_TOSS) then
+		return
+	end
+	local k = Sprite.atlas(self.gameLayer, KNIFE_TOSS, "")
+	k:addByPrefix("throw", "knife toss0", 24, false)
+	k:play("throw", true)
+	k.x = (girl.originalX or girl.x) + 120
+	k.y = girl.originalY or girl.y
+	k.zIndex = (boy.zIndex or 0) - 5
+	k.onFinish = function()
+		k.visible = false
+	end
+	g.knife = k
+end
+
 function Play:startDeathMusic()
 	local g = self.gameOver
 	if g and not g.music then
+		if g.startKey and not g.style then
+			-- the start piece once, then the loop
+			local start = Audio.loadLoop(g.startKey, 1)
+			start.sound.Looped = false
+			g.music = start
+			start.sound.Ended:Once(function()
+				if self.gameOver == g and g.music == start and not g.confirmed then
+					start:destroy()
+					g.music = Audio.loadLoop(g.musicKey or "gameOver", 1)
+					g.music:play(true)
+				end
+			end)
+			start:play(true)
+			return
+		end
 		g.music = Audio.loadLoop(if g.style then g.style.music else (g.musicKey or "gameOver"), 1)
 		g.music:play(true)
 	end
@@ -1446,6 +1505,10 @@ function Play:closeGameOver()
 		g.music:destroy()
 	end
 	g.root:Destroy()
+	if g.knife then
+		g.knife:destroy()
+		g.knife = nil
+	end
 	if g.style then
 		g.style.stop()
 	end
@@ -1477,10 +1540,26 @@ function Play:updateGameOver(dt: number)
 			and boy:isAnimationFinished()
 		then
 			self:startDeathMusic()
-			boy:playAnimation("deathLoop")
+			boy:playAnimation("deathLoop" .. (g.animSuffix or ""))
 			if g.style then
 				g.style.loop()
 			end
+		end
+		-- pico-playable.hxc onAnimationFrame: the music and the loop start on frame 35 of his fall
+		if
+			not g.confirmed
+			and not g.music
+			and boy.charId == "pico-playable"
+			and boy:getCurrentAnimation() == "firstDeath"
+			and boy.curPart
+			and boy.curPart.getCurFrame
+			and boy.curPart:getCurFrame() >= 35
+		then
+			self:startDeathMusic()
+			boy:playAnimation("deathLoop")
+		end
+		if g.knife then
+			g.knife:update(dt)
 		end
 		if g.style then
 			g.style.update(dt)
@@ -1500,8 +1579,9 @@ function Play:updateGameOver(dt: number)
 			g.style.confirm()
 		end
 		if boy then
-			if boy:hasAnimation("deathConfirm") then
-				boy:playAnimation("deathConfirm", true)
+			local confirm = "deathConfirm" .. (g.animSuffix or "")
+			if boy:hasAnimation(confirm) then
+				boy:playAnimation(confirm, true)
 			end
 		elseif g.label then
 			g.label.TextColor3 = Color3.new(1, 1, 1)
@@ -1542,6 +1622,10 @@ function Play:update(dt: number)
 
 	if self.pause or self.gameOver then
 		MobileControls.setMode("menu")
+		if self.gameOver then
+			-- a tap anywhere is "retry"
+			MobileControls.setTargets(nil)
+		end
 	else
 		MobileControls.setMode("gameplay")
 		MobileControls.followStrums(self.playerStrumline.strums)
@@ -1683,6 +1767,9 @@ function Play:render()
 	self.stage:render(cam)
 	if not self.stage.deathMode then
 		self.scripts:render(cam)
+	end
+	if self.gameOver and self.gameOver.knife then
+		self.gameOver.knife:render(cam)
 	end
 	-- a song script can fade the whole HUD (camHUD.alpha), notes and all
 	local hudAlpha = self.hudAlpha or 1

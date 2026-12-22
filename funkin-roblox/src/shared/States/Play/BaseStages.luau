@@ -956,7 +956,7 @@ function BaseStages:noteKindMiss(n: any)
 	if kind == "weekend-1-cockgun" then
 		-- no health lost for this one
 		play.health += 0.04 * 2
-	elseif kind == "weekend-1-firegun" then
+	elseif kind == "weekend-1-firegun" or kind == "weekend-1-firegun-hip" or kind == "weekend-1-firegun-far" then
 		play.health += 0.04 * 2
 		self.gunCocked = false
 		local can = self:nextCan(CAN_ARCING)
@@ -966,6 +966,17 @@ function BaseStages:noteKindMiss(n: any)
 		Audio.playOnce("w1_Pico_Bonk", 1)
 		play.health -= CAN_HEALTH_LOSS
 		self.waitShootMiss = true
+		-- 2hot.hxc takeCanDamage: dying to the can is the explosion game over
+		-- (its music, sounds and animations, and pico-playable.hxc moves the camera 10 left, 40 up)
+		if play.health <= 0 then
+			play.deathOverride = {
+				musicSuffix = "-pico-explode",
+				blueBallSuffix = "-pico-explode",
+				animationSuffix = "-explosion",
+				cameraX = -10,
+				cameraY = -40,
+			}
+		end
 	end
 end
 
@@ -1215,6 +1226,13 @@ function BaseStages:setVisible(on: boolean)
 	if self.sky then
 		self.sky.clip.Visible = on
 	end
+	-- the cans and their bursts (an explosion mid-air when the game over starts)
+	for _, c in self.cans or {} do
+		c.sprite.gui.Visible = on
+	end
+	for _, e in self.effects or {} do
+		e.sprite.gui.Visible = on and e.sprite.visible ~= false
+	end
 	for _, m in self.streetMist or {} do
 		for _, spr in m.copies do
 			spr.gui.Visible = on
@@ -1240,6 +1258,8 @@ function BaseStages:reset()
 		self:resetCar(true, true)
 		self:resetStreetLights()
 		self:clearCans()
+		-- pico-playable.hxc onSongRetry: back to the usual game over
+		self.play.deathOverride = nil
 	end
 end
 

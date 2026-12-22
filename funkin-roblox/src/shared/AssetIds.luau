@@ -3,6 +3,9 @@
 -- "rbxassetid://0" means "not uploaded yet" (the game shows a stand-in).
 return {
 	Images = {
+		["shared_characters_NeneKnifeToss_1"] = "rbxassetid://0",
+		["shared_characters_NeneKnifeToss_2"] = "rbxassetid://0",
+		["shared_characters_NeneKnifeToss_3"] = "rbxassetid://0",
 		["weekend1_phillyStreets_harder_phillySkybox_1"] = "rbxassetid://0",
 		["weekend1_phillyStreets_harder_phillySkybox_2"] = "rbxassetid://0",
 		["weekend1_phillyStreets_harder_phillySkybox_3"] = "rbxassetid://0",
@@ -12429,6 +12432,8 @@ return {
 		["cshq_twisss_393"] = "rbxassetid://103960371343701",
 	},
 	Sounds = {
+		["fnf_loss_sfx-pico-explode"] = "rbxassetid://0",
+		["gameOverStart-pico-explode"] = "rbxassetid://0",
 		["fnf_loss_sfx-pico-gutpunch"] = "rbxassetid://0",
 		["fnf_loss_sfx-pico-and-nene"] = "rbxassetid://0",
 		["w1_Lightning1"] = "rbxassetid://0",

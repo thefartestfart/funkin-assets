@@ -32,6 +32,7 @@ local Audio = require(Engine.Audio)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Controls = require(Engine.Controls)
+local MobileControls = require(Engine.MobileControls)
 local Preferences = require(Engine.Preferences)
 local Save = require(Engine.Save)
 local ScreenFx = require(Engine.ScreenFx)
@@ -1713,7 +1714,9 @@ function Freeplay:update(dt: number)
 	self.hintTime += dt
 	self.charSelectHint.alpha = 0.3 + 0.6 * (math.sin(self.hintTime * 2) + 1) / 2
 	-- names the button of whatever the player is using (TAB, or SQUARE / X on a controller)
-	local hintText = "Press [ " .. Controls.buttonName("FREEPLAY_CHAR_SELECT") .. " ] to change characters"
+	local hintText = if MobileControls.getMode() ~= nil
+		then "Tap here to change characters"
+		else "Press [ " .. Controls.buttonName("FREEPLAY_CHAR_SELECT") .. " ] to change characters"
 	if self.charSelectHint.label.Text ~= hintText then
 		self.charSelectHint.label.Text = hintText
 	end
@@ -1747,6 +1750,66 @@ function Freeplay:update(dt: number)
 	self.fx:update(dt)
 
 	self:render()
+	self:listTapTargets()
+end
+
+-- touch (the original's mobile Freeplay): tap a song to pick it and again to play it, tap the
+-- arrows by the difficulty to change it, tap the hint to change characters
+function Freeplay:listTapTargets()
+	if not self:canInteract() then
+		MobileControls.setTargets({})
+		return
+	end
+	local targets = {}
+	local function add(t)
+		if t then
+			table.insert(targets, t)
+		end
+	end
+	for i, c in self.capsules do
+		local cap = c.capsule
+		if c.visible and cap and cap.x and cap.y > -150 and cap.y < 720 then
+			add(MobileControls.targetFor(cap, function()
+				if not self:canInteract() then
+					return
+				end
+				local index = i - 1
+				if index == self.curSelected then
+					if c.onConfirm then
+						c.onConfirm()
+					end
+				else
+					self.dj:onPlayerAction()
+					self:changeSelection(index - self.curSelected)
+				end
+			end))
+		end
+	end
+	for _, pair in { { self.diffSelLeft, -1 }, { self.diffSelRight, 1 } } do
+		add(MobileControls.targetFor(pair[1], function()
+			if self:canInteract() then
+				self.dj:onPlayerAction()
+				self:changeDiff(pair[2])
+				self:generateSongList(self.currentFilter, true, false)
+			end
+		end, 24))
+	end
+	local hint = self.charSelectHint
+	if hint and hint.x then
+		-- (the hint is centred along the top of the screen)
+		add({
+			x = GAME_W / 2 - 320,
+			y = hint.y - 10,
+			w = 640,
+			h = 56,
+			onTap = function()
+				if self:canInteract() then
+					self:tryOpenCharSelect()
+				end
+			end,
+		})
+	end
+	MobileControls.setTargets(targets)
 end
 
 -- DifficultySelector.update: the arrow squashes for two frames when pressed

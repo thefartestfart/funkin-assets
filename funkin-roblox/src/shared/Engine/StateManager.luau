@@ -14,6 +14,7 @@ local Audio = require(script.Parent.Audio)
 local Assets = require(script.Parent.Assets)
 local Controls = require(script.Parent.Controls)
 local Loading = require(script.Parent.Loading)
+local MobileControls = require(script.Parent.MobileControls)
 local Stickers = require(script.Parent.Stickers)
 local Transition = require(script.Parent.Transition)
 local Warm = require(script.Parent.Warm)
@@ -55,6 +56,8 @@ function StateManager:switch(
 	local function doSwitch()
 		-- MusicBeatState.startOutro stops sound effects (music keeps going)
 		Audio.stopAllSounds()
+		-- the new screen lists its own touch targets
+		MobileControls.clearTargets()
 		if self.current then
 			self.current:destroy()
 			self.current = nil

@@ -14,6 +14,7 @@ local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
 local AtlasText = require(Engine.AtlasText)
 local Audio = require(Engine.Audio)
+local MobileControls = require(Engine.MobileControls)
 local Controls = require(Engine.Controls)
 
 ------------------------------------------------------------------------
@@ -168,8 +169,35 @@ function MenuList:update(dt: number)
 		item:update(dt)
 	end
 	if self.enabled and not self.busy and not MenuList.pauseInput then
+		self:listTapTargets()
 		self:updateControls()
 	end
+end
+
+-- touch (the official mobile menus): tap an item to pick it, again to choose it
+function MenuList:listTapTargets()
+	local cam = self.lastCamera
+	local sx = if cam then cam.scrollX or 0 else 0
+	local sy = if cam then cam.scrollY or 0 else 0
+	local targets = {}
+	for i, item in self.items do
+		if item.visible ~= false and item.width then
+			local x = item.x - sx * (item.scrollX or 1)
+			local y = item.y - sy * (item.scrollY or 1)
+			if y > -200 and y < 920 then
+				table.insert(targets, {
+					x = x - 16,
+					y = y - 8,
+					w = math.max(item.width, 120) + 32,
+					h = math.max(item.height or 0, 50) + 16,
+					onTap = function()
+						self.tapped = i
+					end,
+				})
+			end
+		end
+	end
+	MobileControls.setTargets(targets)
 end
 
 function MenuList:updateControls()
@@ -199,6 +227,17 @@ function MenuList:updateControls()
 	if newIndex + 1 ~= self.selectedIndex then
 		Audio.playOnce("scrollMenu", 0.4)
 		self:selectItem(newIndex + 1)
+	end
+	local tapped = self.tapped
+	self.tapped = nil
+	if tapped and self.items[tapped] then
+		if tapped == self.selectedIndex then
+			self:accept()
+		else
+			Audio.playOnce("scrollMenu", 0.4)
+			self:selectItem(tapped)
+		end
+		return
 	end
 	if Controls.justPressed("ACCEPT") then
 		self:accept()
@@ -241,6 +280,7 @@ function MenuList:selectItem(index: number)
 end
 
 function MenuList:render(camera)
+	self.lastCamera = camera
 	for _, item in self.items do
 		item:render(camera)
 	end
