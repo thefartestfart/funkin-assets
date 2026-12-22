@@ -40,12 +40,13 @@ local CAMERA = { scrollX = 0, scrollY = 0, zoom = 1 }
 -- where the dancing character stands on the card (feet), and the room it has
 local PREVIEW_X, PREVIEW_FEET = 215, 700
 local PREVIEW_MAX_H, PREVIEW_MAX_W = 430, 400
+local PREVIEW_MIN_H = 360 -- Boy is drawn about 394 tall
 -- where the note skin's receptors go (left end), on the backdrop
 local STRUM_X, STRUM_Y = 790, 500
 -- the background preview fills the right side, where Freeplay's backdrop goes: its left edge slants
 -- like the backdrop's (x 388 at the top to 514 at the bottom), and it fades in over that edge
 local BG_LEFT, BG_SLANT = 388, 126
-local BG_ZOOM = 0.7 -- of the stage's own zoom, so a little more of it shows than in a song
+local BG_ZOOM = 1 -- the stage's own zoom, as in a song (less showed the stage's edges on some)
 local STAGE_TINT = Color3.fromRGB(215, 215, 215) -- a touch darker, so the arrows and words on it read well
 
 -- the picks stay picked while the game is open
@@ -390,6 +391,14 @@ function Versus:currentCapsule(): any
 	return self.capsules[self.curSelected + 1]
 end
 
+-- a character's Freeplay pixel icon, or its health icon when it has none
+local function pickIcon(item: any, char: string)
+	item:setPixelIcon(char)
+	if not item.iconValid then
+		item:setHealthIcon(char)
+	end
+end
+
 function Versus:refreshValues()
 	-- the difficulty row offers what the picked song has
 	self.loadout.difficulty = VersusConfig.pickDifficulty(self.loadout.song, self.loadout.difficulty)
@@ -406,11 +415,14 @@ function Versus:refreshValues()
 		end
 		item:setText(text)
 		item:checkClip()
+		if row.list then
+			item:fitText()
+		end
 		if row.id == "character" then
-			item:setPixelIcon(self.loadout.character)
+			pickIcon(item, self.loadout.character)
 		elseif row.id == "cpuCharacter" then
 			if self.loadout.cpuCharacter ~= "random" then
-				item:setPixelIcon(self.loadout.cpuCharacter)
+				pickIcon(item, self.loadout.cpuCharacter)
 			else
 				item.iconValid = false
 				item.pixelIcon.visible = false
@@ -599,9 +611,12 @@ function Versus:buildPreview()
 		-- sized and stood by what is drawn, not by the frame box, which can be mostly empty
 		local l, t, r, b = c:visualBox()
 		if l then
+			-- every pick about as tall as Boy on the card: big ones shrink, small ones (Senpai,
+			-- the pixel Last Chance cast) grow, and a wide one is fitted to the card's width
 			local w, h = r - l, b - t
-			local k = math.min(1, PREVIEW_MAX_H / math.max(h, 1), PREVIEW_MAX_W / math.max(w, 1))
-			if k < 1 then
+			local want = math.clamp(h, PREVIEW_MIN_H, PREVIEW_MAX_H)
+			local k = math.min(want / math.max(h, 1), PREVIEW_MAX_W / math.max(w, 1))
+			if math.abs(k - 1) > 0.01 then
 				c:setScale(c.scale * k)
 				l, t, r, b = c:visualBox()
 			end

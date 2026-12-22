@@ -21,6 +21,10 @@
         "FunkinClient": {
           "$path": "src/client"
         }
+      },
+      "$properties": {
+        "DevComputerMovementMode": "Scriptable",
+        "DevTouchMovementMode": "Scriptable"
       }
     },
     "ServerScriptService": {

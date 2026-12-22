@@ -91,6 +91,8 @@ local MIST = {
 	{ "week4/limo/harder/mistBack", -650, -380, 0.6, 98, 0x9c77c7, 1, 700, 1.5, -180, 0.4, 300 },
 	{ "week4/limo/harder/mistMid", -650, -400, 0.2, 15, 0xE7A480, 1, 100, 1.5, -450, 0.2, 150 },
 }
+local LIMO_TINT = Color3.fromRGB(175, 206, 196)
+local STREETS_TINT = Color3.fromRGB(177, 197, 170)
 -- the mist is drawn added onto the picture in the original; drawn plainly, it is kept fainter
 local MIST_ADD_FADE = 0.55
 
@@ -113,6 +115,16 @@ local function quad(p: { { number } }, t: number): (number, number)
 	local u = 1 - t
 	return u * u * p[1][1] + 2 * u * t * p[2][1] + t * t * p[3][1],
 		u * u * p[1][2] + 2 * u * t * p[2][2] + t * t * p[3][2]
+end
+
+-- a mist picture's glow (made by tools/build_assets.py at a fifth of the size: white where the
+-- picture adds light): its path, how much bigger to draw it, and how strong. Without one, the
+-- picture itself, faded (the old way)
+local function glowOf(path: string): (string, number, number)
+	if Assets.getImage(path .. "Glow") then
+		return path .. "Glow", 5, 1
+	end
+	return path, 1, MIST_ADD_FADE
 end
 
 local function hex(n: number): Color3
@@ -199,6 +211,24 @@ function BaseStages.new(play: any): any
 		self.fastCar = findProp(stage, "fastCar")
 		self:resetFastCar()
 		if self.harder then
+			-- limoRideErect.hxc: AdjustColorShader (hue -30, saturation -20, brightness -30) on every
+			-- character, the dancers and the car; Roblox can only tint, so this is the colour the
+			-- shader comes closest to as a tint (fitted on their pictures)
+			for _, slot in { "boy", "dad", "girl" } do
+				local c = stage:getCharacter(slot)
+				if c then
+					c.shaderTint = LIMO_TINT
+				end
+			end
+			for i = 1, 5 do
+				local d = findProp(stage, "limoDancer" .. i)
+				if d then
+					d.color = LIMO_TINT
+				end
+			end
+			if self.fastCar then
+				self.fastCar.color = LIMO_TINT
+			end
 			self.star = findProp(stage, "shootingStar")
 			self.starBeat, self.starOffset = 0, 2
 			if self.star then
@@ -208,13 +238,16 @@ function BaseStages.new(play: any): any
 			for _, m in MIST do
 				if Assets.hasData("Images", m[1]) then
 					local copies = {}
+					-- the mist is a dark grey picture added onto the scene; drawn plainly it covered
+					-- everything in grey, so it's drawn from its glow (white where it adds light)
+					local path, k, fade = glowOf(m[1])
 					for i = 1, 3 do
-						local s = Sprite.image(self.parent, m[1], Color3.new(0, 0, 0))
-						s.scaleX, s.scaleY = m[9], m[9]
+						local s = Sprite.image(self.parent, path, Color3.new(0, 0, 0))
+						s.scaleX, s.scaleY = m[9] * k, m[9] * k
 						s.scrollX, s.scrollY = m[4], m[4]
 						s.zIndex = m[5]
 						s.color = hex(m[6])
-						s.alpha = m[7] * MIST_ADD_FADE
+						s.alpha = m[7] * fade
 						s.originX, s.originY = 0, 0
 						copies[i] = s
 					end
@@ -389,6 +422,16 @@ function BaseStages:streetsInit()
 		end
 	end
 	self.carTweens = {}
+	-- phillyStreetsErect.hxc: AdjustColorShader (hue -5, saturation -40, contrast -25, brightness -20)
+	-- on every character, as the closest tint (fitted on their pictures)
+	if self.harder then
+		for _, slot in { "boy", "dad", "girl" } do
+			local c = stage:getCharacter(slot)
+			if c then
+				c.shaderTint = STREETS_TINT
+			end
+		end
+	end
 	-- the sky: a 2922x718 strip of the skybox, tiled across and scrolling left, at 0.65 scale
 	local skyPath = if self.harder
 		then "weekend1/phillyStreets/harder/phillySkybox"
@@ -423,15 +466,17 @@ function BaseStages:streetsInit()
 		for _, m in STREET_MIST do
 			if Assets.hasData("Images", m[1]) then
 				local copies = {}
+				local path, k, glow = glowOf(m[1])
 				for i = 1, 3 do
-					local spr = Sprite.image(parent, m[1], Color3.new(0, 0, 0))
-					spr.scaleX, spr.scaleY = m[7], m[7]
+					local spr = Sprite.image(parent, path, Color3.new(0, 0, 0))
+					spr.scaleX, spr.scaleY = m[7] * k, m[7] * k
 					spr.scrollX, spr.scrollY = m[3], m[3]
 					spr.zIndex = m[4]
-					-- ADD blend can't be drawn here: white at (alpha * 0x5C/255) gives the same result
-					-- over black and over white, which is the closest a normal blend gets
-					spr.color = Color3.new(1, 1, 1)
-					spr.alpha = m[5] * STREET_MIST_ADD
+					-- ADD blend can't be drawn here: from the glow picture, tinted the mist's grey
+					spr.color = if glow == 1
+						then Color3.new(STREET_MIST_ADD, STREET_MIST_ADD, STREET_MIST_ADD)
+						else Color3.new(1, 1, 1)
+					spr.alpha = m[5] * (if glow == 1 then 1 else STREET_MIST_ADD)
 					spr.originX, spr.originY = 0, 0
 					copies[i] = spr
 				end
@@ -654,7 +699,7 @@ function BaseStages:streetsUpdate(dt: number)
 		for _, m in self.streetMist do
 			local def = m.def
 			local first = m.copies[1]
-			local w = (first.frameWidth or 2048) * def[7]
+			local w = (first.frameWidth or 2048) * first.scaleX
 			local x = def[2] + def[6] * self.t
 			local y = def[8] + math.sin(self.t * def[9]) * def[10]
 			local viewLeft = (cam and cam.scrollX or 0) * def[3]
@@ -1098,7 +1143,7 @@ function BaseStages:update(dt: number, _songPos: number)
 			for _, m in self.mist do
 				local def = m.def
 				local first = m.copies[1]
-				local w = (first.frameWidth or 2048) * def[9]
+				local w = (first.frameWidth or 2048) * first.scaleX
 				local x = def[2] + def[8] * self.t
 				local y = def[10] + math.sin(self.t * def[11]) * def[12]
 				-- FlxBackdrop: repeated across, starting left of what the camera sees

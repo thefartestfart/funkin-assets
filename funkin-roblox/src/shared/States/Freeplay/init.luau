@@ -559,6 +559,8 @@ function Freeplay:buildDifficultySprite(diffId: string): any
 		assetId = table.concat(parts, "-")
 	end
 	local path = "freeplay/freeplay" .. assetId
+	-- a mod difficulty with no picture of its own (Maniac) shows its name instead, as intended
+	Assets.expectMissing(path)
 	local s
 	if Assets.hasData("Atlases", path) then
 		s = Sprite.atlas(self.root, path, string.upper(diffId), Vector2.new(203, 60))

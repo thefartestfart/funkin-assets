@@ -103,11 +103,40 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 	end
 
 	local main = getPart(mainKind, mainPath)
+	-- does a spritesheet (sparrow) part have frames starting with this prefix?
+	local function sheetHas(part: any, prefix: string): boolean
+		if not part or not part.data or not part.data.frames then
+			return false
+		end
+		for _, f in part.data.frames do
+			if string.sub(f.name, 1, #prefix) == prefix then
+				return true
+			end
+		end
+		return false
+	end
+	local lastSheet: { kind: string, path: string }? = nil
 	for _, a in data.animations or {} do
 		local kind, path = mainKind, mainPath
 		if a.assetPath then
 			path = a.assetPath
 			kind = if a.renderType == "sparrow" then "sparrow" else "animate"
+			if kind == "sparrow" then
+				lastSheet = { kind = kind, path = path }
+			end
+		elseif
+			a.prefix
+			and lastSheet
+			and main
+			and mainKind == "animate"
+			and main.data
+			and not main:_findLabel(a.prefix, a.animType == "symbol")
+			and sheetHas(getPart(lastSheet.kind, lastSheet.path), a.prefix)
+		then
+			-- MultiSparrow puts every sheet's frames together, so an animation that names no file
+			-- finds its frames in whichever file has them (Kapi's Boy: his death and meow are on
+			-- the death sheet, listed without it)
+			kind, path = lastSheet.kind, lastSheet.path
 		end
 		local part = if kind == mainKind and path == mainPath then main else getPart(kind, path)
 		if part and a.prefix then

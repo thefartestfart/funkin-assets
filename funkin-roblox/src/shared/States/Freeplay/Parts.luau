@@ -1384,6 +1384,9 @@ function AlbumRoll:buildAlbumTitle(assetKey: string, offsets: { number }?)
 		self.albumTitle:destroy()
 	end
 	local o = offsets or { 0, 0 }
+	if assetKey == "freeplay/albumRoll/no-title" then
+		Assets.expectMissing(assetKey)
+	end
 	local t = Sprite.atlas(self.fp.root, assetKey, "", Vector2.new(1, 1))
 	t.zIndex = self.titleZ
 	t.x, t.y = GAME_W - 355 + (o[1] or 0), 500 + (o[2] or 0)

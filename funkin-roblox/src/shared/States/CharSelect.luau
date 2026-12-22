@@ -169,7 +169,10 @@ function Slot:addChar(id: string, path: string, labels: { string })
 	local s = AnimateSprite.new(self.cs.root, path, id, Vector2.new(300, 400))
 	placeAnimate(s, 0, 0, true)
 	for _, name in labels do
-		s:addByFrameLabel(name, name, 24, false)
+		-- "unlock" is only drawn for characters that start locked (Boy never does)
+		if name ~= "unlock" or not s.data or s:_findLabel(name) then
+			s:addByFrameLabel(name, name, 24, false)
+		end
 	end
 	s.visible = false
 	s.onFinish = function(name: string)

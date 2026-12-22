@@ -20,8 +20,21 @@ local warned: { [string]: boolean } = {}
 local function warnOnce(key: string, message: string)
 	if not warned[key] then
 		warned[key] = true
-		warn("[Funkin] " .. message)
+		-- a file with no ID yet (still uploading, or turned down by Roblox) is expected and
+		-- harmless, so it goes to the output as a plain line, not a warning
+		if string.find(message, "no asset ID", 1, true) then
+			print("[Funkin] " .. message)
+		else
+			warn("[Funkin] " .. message)
+		end
 	end
+end
+
+-- a picture the game asks for on purpose knowing it may not exist (an album with no title
+-- picture, a difficulty with no picture): no warning when it's missing
+function Assets.expectMissing(path: string)
+	warned["atlas:" .. path] = true
+	warned["image:" .. path] = true
 end
 
 local function isRealId(id: any): boolean

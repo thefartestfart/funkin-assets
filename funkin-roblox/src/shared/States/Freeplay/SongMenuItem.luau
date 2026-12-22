@@ -263,6 +263,24 @@ function SongMenuItem:setText(value: string)
 	self:checkClipWidth()
 end
 
+-- the multiplayer lobby: a long name is drawn smaller until it fits, rather than scrolling
+function SongMenuItem:fitText()
+	local t = self.songText
+	local full = math.floor(40 * REAL_SCALED)
+	local size = full
+	local w = Parts.measureText(t.text, size, Parts.PIXEL_FONT) + 4
+	while w > t.clipWidth and size > 16 do
+		size -= 1
+		w = Parts.measureText(t.text, size, Parts.PIXEL_FONT) + 4
+	end
+	if t.label.TextSize ~= size then
+		t.label.TextSize = size
+	end
+	t.width = w
+	self:resetText()
+	self:checkClipWidth()
+end
+
 function SongMenuItem:checkClipWidth()
 	local t = self.songText
 	t.tooLong = t.width > t.clipWidth
@@ -418,6 +436,51 @@ function SongMenuItem:setPixelIcon(char: string)
 		icon:play("idle")
 	end
 	icon.rx, icon.ry = old.rx, old.ry
+	icon.zIndex = old.zIndex
+	icon.alpha = old.alpha
+	icon.visible = not self.hiddenGrp
+	local i = table.find(self.parts, old)
+	if i then
+		self.parts[i] = icon
+	end
+	old:destroy()
+	self.pixelIcon = icon
+end
+
+-- the character's health icon (its normal face) in the pixel icon's place, for a character that has
+-- no Freeplay pixel icon of its own (the multiplayer lobby's character rows)
+function SongMenuItem:setHealthIcon(char: string)
+	if self.iconChar == char then
+		return
+	end
+	local chars = Assets.getData("Characters") or {}
+	local info = chars[char]
+	local id = if info and info.id then info.id else char
+	local path: string? = nil
+	while id and id ~= "" do
+		if Assets.hasData("Atlases", "icons/icon-" .. id) then
+			path = "icons/icon-" .. id
+			break
+		end
+		id = string.match(id, "^(.*)%-[^%-]*$")
+	end
+	if not path or path == "icons/icon-face" then
+		self.iconValid = false
+		self.pixelIcon.visible = false
+		return
+	end
+	self.iconChar = char
+	self.iconValid = true
+	local old = self.pixelIcon
+	local icon = Sprite.atlas(self.gui, path, "", Vector2.new(64, 64))
+	icon:addByIndices("idle", "", { 0 }, "", 24, false)
+	icon:play("idle", true)
+	icon.pixelated = info ~= nil and info.isPixel == true
+	-- a health icon is 150 px; about the size of a pixel icon drawn at 2x
+	icon.scaleX, icon.scaleY = 0.5, 0.5
+	icon.originX = 75
+	icon.flipX = info ~= nil and info.flipX == true
+	icon.rx, icon.ry = old.rx - 10, old.ry - 6
 	icon.zIndex = old.zIndex
 	icon.alpha = old.alpha
 	icon.visible = not self.hiddenGrp

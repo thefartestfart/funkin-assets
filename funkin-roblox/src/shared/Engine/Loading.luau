@@ -38,7 +38,7 @@ local function drawFunkay(parent: Frame)
 		img.Name = "Funkay"
 		img.BackgroundTransparency = 1
 		img.BorderSizePixel = 0
-		img.Image = Assets.imageId(tile.key) or ""
+		img.Image = Assets.imageIdCold(tile.key) or ""
 		img.Position = UDim2.fromScale((left + tile.x * k) / GAME_W, (tile.y * k) / GAME_H)
 		img.Size = UDim2.fromScale(tile.w * k / GAME_W, tile.h * k / GAME_H)
 		img.ZIndex = 2
@@ -72,7 +72,7 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 	if first then
 		local ids = {}
 		for _, tile in first.tiles do
-			local id = Assets.imageId(tile.key)
+			local id = Assets.imageIdCold(tile.key)
 			if id then
 				table.insert(ids, id)
 			end
