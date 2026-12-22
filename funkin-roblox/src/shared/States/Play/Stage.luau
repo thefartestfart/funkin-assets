@@ -96,6 +96,17 @@ local function makeProp(parent: Instance, lib: string, prop: any)
 				local o = a.offsets or { 0, 0 }
 				s.animOffsets[a.name] = { o[1] or 0, o[2] or 0 }
 			end
+		elseif (prop.blend == "overlay" or prop.blend == "multiply") and #anims == 0 then
+			-- Roblox can't blend these; tools/build_assets.py made a black/white shade at a fifth of the size that
+			-- darkens (and lightens) the way the blend does
+			if Assets.getImage(path .. "Shade") then
+				s = Sprite.image(parent, path .. "Shade", Color3.fromRGB(40, 40, 50), Vector2.new(1280, 720), prop.name)
+				scale = { scale[1] * 5, scale[2] * 5 }
+			else
+				-- not uploaded yet: draw nothing rather than a grey stand-in over the whole stage
+				s = Sprite.solid(parent, Color3.new(0, 0, 0), 1, 1, prop.name)
+				scale = { 0, 0 }
+			end
 		else
 			s = Sprite.image(parent, path, Color3.fromRGB(40, 40, 50), Vector2.new(1280, 720), prop.name)
 		end

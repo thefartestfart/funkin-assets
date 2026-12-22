@@ -901,6 +901,32 @@ def list_in_build(build, rel_dir):
     return out
 
 
+SHADE_BLENDS = ("overlay", "multiply")
+SHADE_DOWN = 5  # the shade is smooth, so it's kept at a fifth of the size; Play/Stage scales it back up
+
+
+def make_shade(png, blend):
+    """A picture drawn with "overlay" or "multiply", turned into what normal drawing can do:
+    black where it darkens (multiply by 2*l, or by l), white where overlay lightens, at that strength."""
+    img = Image.open(png).convert("RGBA")
+    w, h = max(1, round(img.width / SHADE_DOWN)), max(1, round(img.height / SHADE_DOWN))
+    img = img.resize((w, h), Image.LANCZOS)
+    out = Image.new("RGBA", (w, h))
+    src = img.load()
+    dst = out.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = src[x, y]
+            lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+            if blend == "multiply":
+                dst[x, y] = (0, 0, 0, round(a * (1 - lum)))
+            elif lum < 0.5:
+                dst[x, y] = (0, 0, 0, round(a * (1 - 2 * lum)))
+            else:
+                dst[x, y] = (255, 255, 255, round(a * (2 * lum - 1)))
+    return out
+
+
 def build_picture(build, rel, ids_needed, done):
     """A level picture: a spritesheet if it has an .xml next to it, otherwise a plain image."""
     if rel in done:
@@ -1906,6 +1932,10 @@ def build_gameplay(build, ids_needed, song_audio=True):
                 continue
             if xml and prop.get("animations"):
                 done[rel] = build_atlas_from(png, xml, rel, ids_needed)
+            elif prop.get("blend") in SHADE_BLENDS and not prop.get("animations"):
+                # Roblox can't blend "overlay" or "multiply": Play/Stage draws a black (and white) shade instead
+                done[rel] = build_image(build, rel + "Shade", ids_needed, img=make_shade(png, prop["blend"]),
+                                        source=os.path.relpath(png, build))
             else:
                 img = Image.open(png).convert("RGBA")
                 done[rel] = build_image(build, rel, ids_needed, img=img, source=os.path.relpath(png, build))

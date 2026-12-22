@@ -2380,6 +2380,7 @@ return {
 		["shared_whitty_harder_carNyooom_1"] = "rbxassetid://124312189029438",
 		["shared_whitty_harder_carNyooom_2"] = "rbxassetid://131397518486869",
 		["shared_whitty_harder_lampLight_1"] = "rbxassetid://121665382044563",
+		["shared_whitty_harder_overlayHarderShade_1"] = "rbxassetid://0",
 		["shared_whitty_harder_overlayHarder_1"] = "rbxassetid://89694449629163",
 		["shared_whitty_harder_overlayHarder_2"] = "rbxassetid://101044407468254",
 		["shared_whitty_harder_overlayHarder_3"] = "rbxassetid://138673872869263",

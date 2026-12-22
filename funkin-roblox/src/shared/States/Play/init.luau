@@ -377,17 +377,26 @@ function Play:startCountdownFresh()
 	self.countdownStep = -1
 
 	-- camera: PlayState.initCharacters starts it on the opponent ("Camera starts at dad"), snapped
+	-- (a retry keeps the follow point where the last try left it: PlayState's needsReset only calls
+	-- resetCamera, which snaps to cameraFollowPoint without moving it)
 	local first = self.stage:getCharacter("dad") or self.stage:getCharacter("girl")
-	if first and first.focusPoint then
+	if self.cameraFollowTarget then
+		self.camGame:follow(self.cameraFollowTarget[1], self.cameraFollowTarget[2], CAMERA_FOLLOW_RATE)
+	elseif first and first.focusPoint then
 		local x, y = first:focusPoint()
 		self.camGame:follow(x, y, CAMERA_FOLLOW_RATE)
 	else
 		self.camGame:follow(GAME_W / 2, GAME_H / 2, CAMERA_FOLLOW_RATE)
 	end
+	if self.cameraTween then
+		self.cameraTween:cancel()
+		self.cameraTween = nil
+	end
 	self.camGame:snapToTarget()
 	self.currentCameraZoom = self.stageZoom
 	self.cameraBopMultiplier = 1
 	self.camHUD.zoom = 1
+	self:resetCameraPanel()
 
 	self.playerStrumline:fadeInArrows(self.clock)
 	self.opponentStrumline:fadeInArrows(self.clock)
@@ -485,6 +494,7 @@ end
 
 function Play:tweenCameraTo(x: number, y: number, duration: number, ease: ((number) -> number)?)
 	local cam = self.camGame
+	self.cameraFollowTarget = { x, y }
 	if self.cameraTween then
 		self.cameraTween:cancel()
 		self.cameraTween = nil
@@ -547,6 +557,7 @@ function Play:handleEvent(e: any)
 				self.cameraTween = nil
 			end
 			self.camGame:follow(x, y, CAMERA_FOLLOW_RATE)
+			self.cameraFollowTarget = { x, y }
 		elseif ease == "INSTANT" then
 			self:tweenCameraTo(x, y, 0)
 		else
@@ -590,6 +601,34 @@ function Play:handleEvent(e: any)
 		self.cameraBopIntensity = (DEFAULT_BOP_INTENSITY - 1) * intensity + 1
 		self.hudCameraZoomIntensity = (DEFAULT_BOP_INTENSITY - 1) * intensity * 2
 		self.cameraZoomRate = rate
+	elseif kind == "SetTargetBopSpeed" then
+		-- SetTargetBopSpeedEvent: how many beats a character (or a named stage prop) waits between bops
+		if type(v) ~= "table" then
+			return
+		end
+		local target = string.lower(tostring(v.target or "boyfriend"))
+		local rate = tonumber(v.rate) or 1
+		local slot = if target == "boyfriend"
+				or target == "bf"
+				or target == "player"
+			then "boy"
+			elseif target == "dad" or target == "opponent" then "dad"
+			elseif target == "girlfriend" or target == "gf" then "girl"
+			else nil
+		if slot then
+			local c = self.stage:getCharacter(slot)
+			if c then
+				c.danceEvery = rate
+			end
+		else
+			for _, prop in self.stage.props do
+				if prop.propName == v.target then
+					prop.danceEvery = rate
+				end
+			end
+		end
+	elseif kind == "CameraPanel" then
+		self:cameraPanelEvent(v)
 	elseif kind == "PlayAnimation" then
 		-- PlayAnimationSongEvent: target is a character slot (or "boy"/"dad"/"girl")
 		if type(v) ~= "table" or v.anim == nil then
@@ -1771,6 +1810,7 @@ function Play:render()
 	if self.gameOver and self.gameOver.knife then
 		self.gameOver.knife:render(cam)
 	end
+	self:renderCameraPanel()
 	-- a song script can fade the whole HUD (camHUD.alpha), notes and all
 	local hudAlpha = self.hudAlpha or 1
 	-- (and a song script can fade one side's arrows on their own)
@@ -1792,6 +1832,211 @@ function Play:render()
 	end
 	if self.vs then
 		self.vs:render()
+	end
+end
+
+------------------------------------------------------------------------
+-- CameraPanelEvent (V.S. Whitty X-PANSION's scripts/events/CameraPanelEvent.hxc): a second game
+-- camera, half the screen wide, that slides in from the left showing a character close up.
+-- Roblox draws a picture only once, so the panel holds a copy of the game layer, kept in step with
+-- it every frame and placed so it shows what the panel camera would.
+------------------------------------------------------------------------
+
+local PANEL_W = GAME_W / 2
+
+function Play:resetCameraPanel()
+	local p = self.panel
+	if not p then
+		return
+	end
+	if p.slideTween then
+		p.slideTween:cancel()
+		p.slideTween = nil
+	end
+	p.x = -PANEL_W
+	if p.clip then
+		p.clip.Visible = false
+	end
+end
+
+function Play:cameraPanelEvent(v: any)
+	if type(v) ~= "table" then
+		return
+	end
+	local p = self.panel
+	if not p then
+		p = { x = -PANEL_W, zoom = 1, targetX = 0, targetY = 0 }
+		self.panel = p
+	end
+	local open = v.type ~= false
+	local char = tonumber(v.char) or 1
+	local ox, oy = tonumber(v.x) or 0, tonumber(v.y) or 0
+	local offset = tonumber(v.offset) or 0
+	local zoom = tonumber(v.zoom) or 1
+	local duration = tonumber(v.duration) or 4
+	local ease = tostring(v.ease or "expo")
+	local seconds = Conductor.instance:stepLengthMs() * duration / 1000
+	local easeFn = if ease == "INSTANT" then nil else songEventEase(ease, v.easeDir)
+	if ease ~= "INSTANT" and not easeFn then
+		return
+	end
+	if char == 3 then
+		-- "Zoom": the panel camera's own zoom (not times the stage's)
+		if p.zoomTween then
+			p.zoomTween:cancel()
+		end
+		p.zoomTween = self.clock:tween(seconds, p.zoom, zoom, easeFn, function(z)
+			p.zoom = z
+		end)
+		return
+	end
+	if open then
+		local slot = if char == 0 then "boy" elseif char == 1 then "dad" elseif char == 2 then "girl" else nil
+		local x, y = ox, oy
+		if slot then
+			local c = self.stage:getCharacter(slot)
+			if not c then
+				return
+			end
+			local fx, fy = c:focusPoint()
+			x += fx
+			y += fy
+		end
+		p.targetX, p.targetY = x, y
+	end
+	local to = (if open then 0 else -PANEL_W) + offset
+	if p.slideTween then
+		p.slideTween:cancel()
+		p.slideTween = nil
+	end
+	if ease == "INSTANT" or seconds <= 0 then
+		p.x = to
+	else
+		p.slideTween = self.clock:tween(seconds, p.x, to, easeFn, function(x)
+			p.x = x
+		end)
+	end
+end
+
+local PANEL_GUI_PROPS = {
+	"Position",
+	"Size",
+	"Visible",
+	"ZIndex",
+	"Rotation",
+	"AnchorPoint",
+	"BackgroundTransparency",
+	"BackgroundColor3",
+	"ClipsDescendants",
+}
+local PANEL_IMAGE_PROPS =
+	{ "Image", "ImageRectOffset", "ImageRectSize", "ImageTransparency", "ImageColor3", "ResampleMode", "ScaleType" }
+
+local function panelSources(layer: Instance, skip: Instance): { Instance }
+	local list = {}
+	for _, child in layer:GetChildren() do
+		if child ~= skip then
+			table.insert(list, child)
+			for _, d in child:GetDescendants() do
+				table.insert(list, d)
+			end
+		end
+	end
+	return list
+end
+
+function Play:renderCameraPanel()
+	local p = self.panel
+	if not p then
+		return
+	end
+	local shown = p.x > -PANEL_W + 0.5 and not (self.stage and self.stage.deathMode)
+	if not shown then
+		if p.clip then
+			p.clip.Visible = false
+		end
+		return
+	end
+	if not p.clip then
+		local clip = Instance.new("Frame")
+		clip.Name = "CameraPanel"
+		clip.BackgroundColor3 = Color3.new(0, 0, 0)
+		clip.BorderSizePixel = 0
+		clip.ClipsDescendants = true
+		clip.ZIndex = 100000
+		clip.Parent = self.gameLayer
+		local inner = Instance.new("Frame")
+		inner.Name = "View"
+		inner.BackgroundTransparency = 1
+		inner.ZIndex = 100000
+		inner.Parent = clip
+		p.clip, p.inner = clip, inner
+	end
+	local clip, inner = p.clip, p.inner
+	clip.Visible = true
+	clip.Position = UDim2.fromScale(p.x / GAME_W, 0)
+	clip.Size = UDim2.fromScale(PANEL_W / GAME_W, 1)
+	-- main camera: s = c + (w - scroll - c) * z; panel: s' = panelCentre + (w - target) * zp
+	local cam = self.camGame
+	local z = math.max(cam.zoom or 1, 0.001)
+	local zp = p.zoom * (self.cameraBopMultiplier or 1)
+	local k = zp / z
+	local bx = (cam.scrollX + GAME_W / 2 - GAME_W / 2 / z - p.targetX) * zp + PANEL_W / 2
+	local by = (cam.scrollY + GAME_H / 2 - GAME_H / 2 / z - p.targetY) * zp + GAME_H / 2
+	inner.Position = UDim2.fromScale(bx / PANEL_W, by / GAME_H)
+	inner.Size = UDim2.fromScale(k * GAME_W / PANEL_W, k)
+	-- keep the copy in step with the game layer: same pieces, so copy what changed; else copy anew
+	local src = panelSources(self.gameLayer, clip)
+	local same = p.src ~= nil and #src == #p.src
+	if same then
+		for i, inst in src do
+			if p.src[i] ~= inst then
+				same = false
+				break
+			end
+		end
+	end
+	if not same then
+		inner:ClearAllChildren()
+		local dst = {}
+		for _, child in self.gameLayer:GetChildren() do
+			if child ~= clip then
+				local copy = child:Clone()
+				copy.Name = "Panel:" .. copy.Name
+				copy.Parent = inner
+				table.insert(dst, copy)
+				for _, d in copy:GetDescendants() do
+					d.Name = "Panel:" .. d.Name
+					table.insert(dst, d)
+				end
+			end
+		end
+		p.src, p.dst = src, dst
+		if #dst ~= #src then
+			-- a piece that can't be copied (Archivable off): draw nothing rather than the wrong pieces
+			p.src = nil
+			inner:ClearAllChildren()
+			return
+		end
+	end
+	for i, inst in src do
+		local copy = p.dst[i]
+		if inst:IsA("GuiObject") then
+			for _, prop in PANEL_GUI_PROPS do
+				local val = (inst :: any)[prop]
+				if (copy :: any)[prop] ~= val then
+					(copy :: any)[prop] = val
+				end
+			end
+			if inst:IsA("ImageLabel") then
+				for _, prop in PANEL_IMAGE_PROPS do
+					local val = (inst :: any)[prop]
+					if (copy :: any)[prop] ~= val then
+						(copy :: any)[prop] = val
+					end
+				end
+			end
+		end
 	end
 end
 

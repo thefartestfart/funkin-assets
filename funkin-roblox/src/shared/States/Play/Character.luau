@@ -619,7 +619,15 @@ function Character:render(camera: any)
 	part.scrollX, part.scrollY = self.scrollX, self.scrollY
 	part.flipX = self.flipX
 	part.alpha = self.alpha
-	part.color = self.color or WHITE
+	-- shaderTint: a stage's colour shader (AdjustColorShader) worked out as a tint; FlxSprite.color
+	-- multiplies on top of it
+	local tint = self.shaderTint
+	if tint then
+		local c = self.color or WHITE
+		part.color = Color3.new(c.R * tint.R, c.G * tint.G, c.B * tint.B)
+	else
+		part.color = self.color or WHITE
+	end
 	part.angle = self.angle or 0
 	part.visible = self.visible
 	part.zIndex = self.zIndex

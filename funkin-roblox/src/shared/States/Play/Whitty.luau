@@ -105,6 +105,23 @@ function Whitty.new(play: any): any
 		self.funny = funny
 	end
 
+	-- whittyAlleyErect.hxc's character shaders (on by default in the mod's options), as tints worked
+	-- out from AdjustColorShader over each character's own pictures:
+	-- boy brightness -12 hue -15 contrast -12 saturation -25, girl -9 -15 -9 -22, dad -6 -10 -6 -20
+	if self.isAlleyHarder then
+		local tints = {
+			boy = Color3.fromRGB(205, 223, 221),
+			girl = Color3.fromRGB(215, 230, 238),
+			dad = Color3.fromRGB(227, 237, 236),
+		}
+		for slot, tint in tints do
+			local c = play.stage:getCharacter(slot)
+			if c then
+				c.shaderTint = tint
+			end
+		end
+	end
+
 	-- the alley's lights, city windows and car
 	if self.isAlleyHarder then
 		self.lampLight = findProp(play.stage, "lampLight")

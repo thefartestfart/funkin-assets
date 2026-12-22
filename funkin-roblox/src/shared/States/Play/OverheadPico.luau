@@ -101,6 +101,8 @@ function OverheadPico.new(play: any, funny: any?): any
 				self:fourthWallDone()
 			end
 		end
+		-- picoShader: the same colour shader as the boy (a tint here, as in Whitty.luau)
+		fw.color = Color3.fromRGB(205, 223, 221)
 		self.fourthWall = fw
 	end
 
@@ -125,6 +127,7 @@ function OverheadPico.new(play: any, funny: any?): any
 				g:play("picoGunfightIdle", true)
 			end
 		end
+		g.color = Color3.fromRGB(205, 223, 221)
 		self.gunfight = g
 	end
 
@@ -181,6 +184,7 @@ function OverheadPico:makeRageMeter()
 		pic.BackgroundTransparency = 1
 		pic.BorderSizePixel = 0
 		pic.Image = Assets.imageId(img.tiles[1].key) :: string
+		pic.ImageTransparency = 0
 		pic.AnchorPoint = Vector2.new(0, 1)
 		pic.Position = UDim2.fromScale(0, 1)
 		pic.ZIndex = 5
