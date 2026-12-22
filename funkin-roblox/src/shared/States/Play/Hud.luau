@@ -151,11 +151,14 @@ local function commas(n: number): string
 	end
 	return (if neg then "-" else "") .. out
 end
-Hud.commas = commas
+Hud.commas = commas -- (unused by the score line now; kept for other callers)
 
+-- PlayState's score line. V-Slice 0.8.7 formats it with commas (formatMoney), but the original game's
+-- gameplay videos show it without them ("Score: 36535"), so it's written that way here
 function Hud:setScore(score: number)
 	self.score = score
-	self.scoreText.Text = "Score: " .. commas(score)
+	local n = math.floor(math.abs(score))
+	self.scoreText.Text = "Score: " .. (if score < 0 then "-" else "") .. tostring(n)
 end
 
 -- PlayState's "Change Character" (scripts swap the opponent): a new icon in the old one's place

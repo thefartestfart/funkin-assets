@@ -1451,6 +1451,7 @@ return {
 		["weekend1_phillyBlazin_lightning_2"] = "rbxassetid://119004286918749",
 		["weekend1_phillyBlazin_streetBlur_1"] = "rbxassetid://122550884023426",
 		["weekend1_phillyBlazin_streetBlur_2"] = "rbxassetid://127039060728511",
+		["weekend1_phillyBlazin_rain_1"] = "rbxassetid://0",
 		["weekend1_phillyStreets_phillySkyline_1"] = "rbxassetid://73234392048372",
 		["weekend1_phillyStreets_phillySkyline_2"] = "rbxassetid://102929609242666",
 		["weekend1_phillyStreets_phillySkyline_3"] = "rbxassetid://89325663215800",

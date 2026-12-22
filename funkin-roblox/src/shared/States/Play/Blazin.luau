@@ -7,8 +7,11 @@
 --   characters/pico-blazin.hxc,      every note is a move in the fight: punches, blocks, dodges, hits,
 --   characters/darnell-blazin.hxc    uppercuts and taunts, chosen by the note's kind for both of them,
 --                                    whoever hits it, and the one throwing the punch comes to the front
--- Left out: the rain (a shader), the ending cutscene (story mode only), and the exact added and
--- multiplied blending of the lightning flash (drawn with plain see-through layers instead).
+--                                    the rain: rain.frag's four layers of falling streaks, drawn as tiled
+--                                    pale streaks (the shader's bending of what's behind each drop can't be
+--                                    done here), slowing down and speeding up on each hit as in the original
+-- Left out: the ending cutscene (story mode only), and the exact added and multiplied blending of the
+-- lightning flash (drawn with plain see-through layers instead).
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -18,6 +21,14 @@ local Strumline = require(script.Parent.Strumline)
 
 local GAME_W, GAME_H = 1280, 720
 local SKY = "weekend1/phillyBlazin/skyBlur"
+-- the rain (shaders/rain.frag through RuntimeRainShader): one tile of its streaks, made from the
+-- shader's own drop shape at its first layer's size (1 px = 3 stage px; see tools/make_blazin_rain.py)
+local RAIN = "weekend1/phillyBlazin/rain"
+local RAIN_TILE_W, RAIN_TILE_H = 1152, 2400 -- stage px at layer scale 1
+local RAIN_LAYERS = { 1.0, 1.8, 2.6, 4.8 } -- rain.frag's four layer scales
+local RAIN_STRENGTH = 0.28 -- how light the nearest layer's streaks are drawn (the shader adds a little light
+-- along each drop and bends what's behind it; here a pale streak stands in for both)
+local RAIN_COLOR = Color3.fromRGB(0xCC, 0xD6, 0xF2) -- white leaning to the shader's 0x6680cc
 
 local LIGHT = Color3.fromRGB(0xDE, 0xDE, 0xDE)
 local GIRL_LIGHT = Color3.fromRGB(0x88, 0x88, 0x88)
@@ -79,6 +90,7 @@ function Blazin.new(play: any, nene: any?): any
 		end
 		self.skyScroll = 0
 	end
+	self:makeRain()
 	-- the fight itself: only in Blazin, with its own two characters
 	local boy, dad = stage:getCharacter("boy"), stage:getCharacter("dad")
 	self.fight = not play.versus
@@ -120,6 +132,85 @@ function Blazin.new(play: any, nene: any?): any
 		end
 	end
 	return self
+end
+
+-- PhillyBlazinStage's rain: four layers of streaks over everything the stage camera draws (not the
+-- HUD), each tiled and sliding down. rain.frag moves its layer i by time * 18000 / scale^2 stage px a
+-- second; its clock runs at rainTimeScale, which eases towards 0.02 and gets 0.7 more on every hit
+function Blazin:makeRain()
+	if not Assets.hasData("Images", RAIN) then
+		return
+	end
+	local data = Assets.getImage(RAIN)
+	local tile = data and data.tiles and data.tiles[1]
+	local id = tile and Assets.imageId(tile.key)
+	if not id then
+		Assets.expectMissing(RAIN)
+		return
+	end
+	local frame = Instance.new("Frame")
+	frame.Name = "BlazinRain"
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.Size = UDim2.fromScale(1, 1)
+	frame.ClipsDescendants = true
+	frame.ZIndex = 99999
+	frame.Parent = self.parent
+	self.rainFrame = frame
+	self.rain = {}
+	for i, scale in RAIN_LAYERS do
+		local label = Instance.new("ImageLabel")
+		label.Name = "Layer" .. i
+		label.BackgroundTransparency = 1
+		label.BorderSizePixel = 0
+		label.Image = id
+		label.ImageColor3 = RAIN_COLOR
+		label.ImageTransparency = 1 - math.min(1, RAIN_STRENGTH / scale)
+		label.ScaleType = Enum.ScaleType.Tile
+		label.ZIndex = 99999 + i
+		label.Parent = frame
+		-- each layer starts somewhere else in the pattern (the shader adds 500 per layer)
+		table.insert(self.rain, { label = label, scale = scale, y = (i - 1) * 977, x = (i - 1) * 613, w = 0, h = 0 })
+	end
+	self.rainTime = 0
+	self.rainTimeScale = 1
+end
+
+function Blazin:updateRain(dt: number)
+	if not self.rain then
+		return
+	end
+	-- MathUtil.smoothLerpPrecision(rainTimeScale, 0.02, elapsed, 1.535)
+	self.rainTimeScale = 0.02 + (self.rainTimeScale - 0.02) * math.pow(0.01, dt / 1.535)
+	local t = dt * self.rainTimeScale
+	for _, l in self.rain do
+		l.y += t * 18000 / (l.scale * l.scale)
+	end
+end
+
+function Blazin:renderRain(camera: any)
+	if not self.rain then
+		return
+	end
+	local zoom = camera and camera.zoom or 1
+	local sx, sy = 0, 0
+	if camera then
+		sx, sy = camera.scrollX or 0, camera.scrollY or 0
+	end
+	for _, l in self.rain do
+		-- the streaks belong to the stage: the tile on screen is the stage-size tile times the zoom
+		local tw = RAIN_TILE_W / l.scale * zoom
+		local th = RAIN_TILE_H / l.scale * zoom
+		-- where the pattern sits on screen: it falls (l.y) and stays put in the stage as the camera moves
+		local dx = ((l.x - sx) * zoom) % tw
+		local dy = ((l.y - sy) * zoom) % th
+		if tw ~= l.w or th ~= l.h then
+			l.w, l.h = tw, th
+			Sprite.put(l.label, "Size", UDim2.fromScale((GAME_W + tw) / GAME_W, (GAME_H + th) / GAME_H))
+			Sprite.put(l.label, "TileSize", UDim2.fromScale(tw / (GAME_W + tw), th / (GAME_H + th)))
+		end
+		Sprite.put(l.label, "Position", UDim2.fromScale((dx - tw) / GAME_W, (dy - th) / GAME_H))
+	end
 end
 
 function Blazin:prefetch()
@@ -459,14 +550,16 @@ end
 
 -- a note hit by either side (onNoteHit reaches every character script)
 function Blazin:noteHit(n: any)
+	-- PhillyBlazinStage.onNoteHit: rainTimeScale += 0.7
+	if self.rain then
+		self.rainTimeScale += 0.7
+	end
 	local kind = n.noteData and n.noteData.kind or ""
 	if self.fight and startsWith(kind, "weekend-1-") then
 		self:darnellHit(n, kind)
 		self:picoHit(n, kind)
 	end
 end
-
--- PhillyBlazinStage.onNoteHit speeds the rain up; there's no rain here
 
 -- darnell-blazin.hxc and pico-blazin.hxc onNoteMiss (the miss is already taken off the health)
 function Blazin:noteMiss(n: any)
@@ -623,6 +716,7 @@ end
 ------------------------------------------------------------------------ every frame
 
 function Blazin:update(dt: number)
+	self:updateRain(dt)
 	if not self.cameraInitialized then
 		self.cameraInitialized = true
 		self:initializeCamera()
@@ -651,6 +745,7 @@ function Blazin:update(dt: number)
 end
 
 function Blazin:render(camera: any)
+	self:renderRain(camera)
 	local sky = self.sky
 	if sky then
 		local tw = sky[1].frameWidth
@@ -669,6 +764,9 @@ function Blazin:render(camera: any)
 end
 
 function Blazin:setVisible(on: boolean)
+	if self.rainFrame then
+		self.rainFrame.Visible = on
+	end
 	for _, t in self.sky or {} do
 		t.gui.Visible = on
 	end
@@ -683,6 +781,11 @@ function Blazin:songEnded()
 end
 
 function Blazin:destroy()
+	if self.rainFrame then
+		self.rainFrame:Destroy()
+		self.rainFrame = nil
+		self.rain = nil
+	end
 	for _, t in self.sky or {} do
 		t:destroy()
 	end
