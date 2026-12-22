@@ -128666,7 +128666,10 @@ function Blazin:reset()
 	if self.fight then
 		self.picoUppercutBlocked = false
 		self.darnellUppercutBlocked = false
-		self.picoAlternate, self.darnellAlternate = false, false
+		-- Darnell's punches swap hands from the other side than the script's starting value gives:
+		-- the original game's video of this song has his first punch on "2" (and every one after
+		-- it the other way round from a fresh count), so his count starts one ahead here
+		self.picoAlternate, self.darnellAlternate = false, true
 		self.depthOrder = { self.pico, self.darnell }
 		self.pico.logicalZ, self.darnell.logicalZ = 2000, 3000
 		self:applyDepth()
