@@ -46,7 +46,8 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 		elseif render == "packer" then "packer"
 		else "sparrow"
 	local mainPath = data.assetPath or ""
-	if not Assets.isReady(folderOf(mainKind), mainPath) then
+	-- a sheet with a page Roblox didn't take still stands, with that page's parts blank
+	if not Assets.isUsable(folderOf(mainKind), mainPath) then
 		return nil
 	end
 
@@ -86,7 +87,7 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 		if self.parts[key] ~= nil then
 			return self.parts[key] or nil
 		end
-		if not Assets.isReady(folderOf(kind), path) then
+		if not Assets.isUsable(folderOf(kind), path) then
 			self.parts[key] = false
 			return nil
 		end

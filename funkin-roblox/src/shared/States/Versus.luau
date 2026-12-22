@@ -183,6 +183,11 @@ function Versus:create(layer: Frame)
 	local bgPath = style.bgAsset or "freeplay/freeplayBGweek1-boy"
 	self.backingImage = Sprite.image(root, bgPath, Color3.fromRGB(0x2A, 0x2A, 0x4A), Vector2.new(821, 720))
 	card:create()
+	-- the words stop where the background preview's slanted edge fades in, row by row
+	for _, row in card.scrollers do
+		local mid = row.y + row.frameHeight / 2
+		row:clipRight(350 + mid * BG_SLANT / GAME_H)
+	end
 
 	-- your character, where Freeplay's DJ stands
 	self.charLayer = layerFrame(root, "CharacterPreview", self:nextZ())
@@ -254,7 +259,8 @@ function Versus:create(layer: Frame)
 	self.title = title
 	local textW = Parts.measureText("MULTIPLAYER", 48, Parts.VCR_FONT)
 	self.titleBg.width = math.floor(textW + 16 + 0.5)
-	self.titleBg.height = math.floor(48 * 1.2 + 16 + 0.5)
+	-- only as tall as the top strip (it ends at y = 64), so it doesn't hang over the card below
+	self.titleBg.height = 64
 	local corner = textObject(root, "CornerText", "1V1", 48, Parts.VCR_FONT, self:nextZ())
 	corner.x, corner.y = 8, 8
 	corner.rightAlignWidth = GAME_W - 16
@@ -392,11 +398,48 @@ function Versus:currentCapsule(): any
 end
 
 -- a character's Freeplay pixel icon, or its health icon when it has none
+-- every row's icon stands in the same spot left of its words, as big as ICON_SIZE across its
+-- longest side, by the part of the picture that has paint in it (Data/IconBoxes), so pictures
+-- with a lot of empty space around them don't sit off to one side or look smaller
+local ICON_SIZE = 58
+local iconBoxes: any = nil
+local function fitIcon(item: any)
+	local icon = item.pixelIcon
+	if not item.iconValid or not icon then
+		return
+	end
+	iconBoxes = iconBoxes or Assets.getData("IconBoxes") or {}
+	local data = icon.data
+	local box = data and iconBoxes[data.source]
+	local x0, y0, x1, y1
+	if box then
+		x0, y0, x1, y1 = box[1], box[2], box[3], box[4]
+		if icon.flipX then
+			x0, x1 = box[5] - box[3], box[5] - box[1]
+		end
+	else
+		local f = icon.curFrame
+		local fw = if f then f.fw else (icon.frameWidth or 32)
+		local fh = if f then f.fh else (icon.frameHeight or 32)
+		x0, y0, x1, y1 = 0, 0, fw, fh
+	end
+	local k = ICON_SIZE / math.max(x1 - x0, y1 - y0, 1)
+	local t = item.songText
+	local cx = t.rx - 40 - ICON_SIZE / 2
+	local cy = t.ry + t.height / 2
+	icon.originX, icon.originY = 0, 0
+	icon.scaleX, icon.scaleY = k, k
+	icon.offsetX, icon.offsetY = 0, 0
+	icon.rx = cx - (x0 + x1) / 2 * k
+	icon.ry = cy - (y0 + y1) / 2 * k
+end
+
 local function pickIcon(item: any, char: string)
 	item:setPixelIcon(char)
 	if not item.iconValid then
-		item:setHealthIcon(char)
+		item:setHealthIcon(char, true)
 	end
+	fitIcon(item)
 end
 
 function Versus:refreshValues()
@@ -432,6 +475,7 @@ function Versus:refreshValues()
 			local icon = songIcon(if entry then entry.songId else self.loadout.song)
 			if icon ~= "" then
 				item:setPixelIcon(icon)
+				fitIcon(item)
 			else
 				item.iconValid = false
 				item.pixelIcon.visible = false

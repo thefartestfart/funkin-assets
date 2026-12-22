@@ -125,9 +125,34 @@ function ScrollingText.new(fp, x: number, y: number, text: string, widthMeh: num
 	holder.ZIndex = fp:nextZ()
 	holder.Parent = fp.root
 	self.gui = holder
+	self.inner = holder
 	self.labels = {} :: { any }
 	self:updateText(text)
 	return self
+end
+
+-- cuts the row off at x = right (game pixels), so it stops at a panel's edge. The row's frame
+-- becomes a clipping strip as tall as the text, holding a full-screen frame the labels sit in.
+function ScrollingText:clipRight(right: number)
+	local holder = self.gui
+	local top, h = self.y - 4, self.frameHeight + 12
+	holder.Position = UDim2.fromScale(0, top / GAME_H)
+	holder.Size = UDim2.fromScale(right / GAME_W, h / GAME_H)
+	holder.ClipsDescendants = true
+	local inner = self.inner
+	if inner == holder then
+		inner = Instance.new("Frame")
+		inner.Name = "Row"
+		inner.BackgroundTransparency = 1
+		inner.BorderSizePixel = 0
+		inner.Parent = holder
+		for _, l in self.labels do
+			l.Parent = inner
+		end
+		self.inner = inner
+	end
+	inner.Position = UDim2.fromScale(0, -top / h)
+	inner.Size = UDim2.fromScale(GAME_W / right, GAME_H / h)
 end
 
 function ScrollingText:updateText(newText: string)
@@ -149,7 +174,7 @@ function ScrollingText:updateText(newText: string)
 	end
 	self.labels = {}
 	for i = 1, needed do
-		local l = Parts.makeLabel(self.gui, font, self.size, self.color, i)
+		local l = Parts.makeLabel(self.inner, font, self.size, self.color, i)
 		l.Text = newText
 		l.TextXAlignment = Enum.TextXAlignment.Left
 		table.insert(self.labels, l)

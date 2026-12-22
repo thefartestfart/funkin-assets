@@ -34,7 +34,9 @@ local MIN_HEIGHT, MAX_HEIGHT = 380, 780
 local WIDE_ROOM = 80
 -- a very wide pick (two characters in one, a big coat) is shrunk to this width, or to the width of
 -- the background's own character when that is wider
-local MAX_WIDTH = 520
+local MAX_WIDTH = 640
+-- how far apart the background's own two may stand and still share one ground line
+local GROUND_SNAP = 80
 
 local Versus = {}
 Versus.__index = Versus
@@ -94,9 +96,11 @@ function Versus.new(play: any): any
 	-- same ground line, centred on the same spot, sized like a Boyfriend-sized character is there
 	-- (Versus/Placement.luau has the drawn boxes, measured from the pictures)
 	self.tagRel = {} :: { [string]: { number } }
+	self.drawn = {} :: { [string]: { number } }
 	for _, slot in { "boy", "dad" } do
 		self:placeCharacter(slot)
 	end
+	self:fitCamera()
 
 	-- their note splashes, and mine, can come from another note style than the notes
 	play.playerStrumline:setSplashStyle(v.me.splash)
@@ -278,7 +282,7 @@ function Versus:processOpponent(dt: number, songPos: number)
 				play:theirVoices(1)
 				local dad = play.stage:getCharacter("dad")
 				if dad and dad.noteHit then
-					dad:noteHit(n.direction, n.noteData and n.noteData.kind)
+					dad:noteHit(n.direction, nil)
 				end
 				play.health -= play:healthFor(ev.rating)
 			else
@@ -289,7 +293,7 @@ function Versus:processOpponent(dt: number, songPos: number)
 				end
 				local dad = play.stage:getCharacter("dad")
 				if dad then
-					dad:noteMiss(n.direction, n.noteData and n.noteData.kind)
+					dad:noteMiss(n.direction, nil)
 				end
 				play:theirVoices(0)
 				play.health -= play:healthFor("miss")
@@ -494,12 +498,20 @@ function Versus:placeCharacter(slot: string)
 	else
 		myCx -= math.max(0, (myCx + half) - (ref.r + WIDE_ROOM)) / 2
 	end
+	-- both players stand on one ground line when the background's own two stand close to it (a small
+	-- character a step further back would otherwise leave a bigger pick looking like it floats);
+	-- backgrounds where they stand on different things (the limo and the car) keep their own lines
+	local other = stageRef[if slot == "boy" then "dad" else "boy"]
+	local ground = ref.b
+	if other and math.abs(other.b - ref.b) <= GROUND_SNAP then
+		ground = math.max(ref.b, other.b)
+	end
 	c.x = myCx - s * (box.l + box.r) / 2
-	c.y = ref.b - s * box.b
+	c.y = ground - s * box.b
 	c.originalX, c.originalY = c.x, c.y
 	-- the camera looks at this pick as it looked at the background's own one, moved by the
 	-- difference between the two middles
-	local myCy = ref.b - s * bh / 2
+	local myCy = ground - s * bh / 2
 	local refCy = (ref.t + ref.b) / 2
 	c.cameraFocusX = ref.fx + (myCx - refCx)
 	c.cameraFocusY = ref.fy + (myCy - refCy)
@@ -507,7 +519,80 @@ function Versus:placeCharacter(slot: string)
 		c:focusSet()
 	end
 	-- the name tag goes over the middle of what is drawn
-	self.tagRel[slot] = { myCx - c.x, (ref.b - s * bh) - c.y }
+	self.tagRel[slot] = { myCx - c.x, (ground - s * bh) - c.y }
+	self.drawn[slot] = { myCx - half, ground - s * bh, myCx + half, ground }
+end
+
+-- room kept around the two players on screen (sing poses reach a little past the idle pose)
+local FIT_SIDE, FIT_TOP, FIT_BOTTOM = 70, 50, 30
+-- the camera never zooms out past this, so a background still fills the screen
+local MIN_FIT_ZOOM = 0.6
+
+-- one camera for the whole match: it looks at the middle of both players, zoomed out just enough
+-- (never in past the background's own zoom) that both are seen whole from start to end
+function Versus:fitCamera()
+	local play = self.play
+	local l, t, r, b = math.huge, math.huge, -math.huge, -math.huge
+	for _, slot in { "boy", "dad" } do
+		local box = self.drawn[slot]
+		local c = play.stage:getCharacter(slot)
+		if not box and c and c.visualBox then
+			local cl, ct, cr, cb = c:visualBox()
+			if cl then
+				box = { cl, ct, cr, cb }
+			end
+		end
+		if box then
+			l, t = math.min(l, box[1]), math.min(t, box[2])
+			r, b = math.max(r, box[3]), math.max(b, box[4])
+		end
+	end
+	if l == math.huge then
+		return
+	end
+	local w, h = r - l, b - t
+	local zoom = play.stage.cameraZoom or 1
+	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
+	zoom = math.max(zoom, MIN_FIT_ZOOM)
+	-- the middle of the two, a little low so the bottom room is what's left at the top
+	local cx = (l + r) / 2
+	local function middleY(z: number): number
+		return (t + b) / 2 - (FIT_TOP - FIT_BOTTOM) / 2 / z
+	end
+	-- a far-off back picture (a slow-scrolling sky) can be too small to fill the screen this far out:
+	-- it's made bigger around its middle until it does, so both players stay whole with no black edges
+	local back = nil
+	for _, p in play.stage.props or {} do
+		if p.visible ~= false and (p.alpha or 1) > 0 and (p.width or 0) > 0 and (p.height or 0) > 0 then
+			if back == nil or (p.zIndex or 0) < (back.zIndex or 0) then
+				back = p
+			end
+		end
+	end
+	local function covers(z: number): boolean
+		local fx, fy = back.scrollX or 1, back.scrollY or 1
+		local sx = (back.x - (cx - GAME_W / 2) * fx - GAME_W / 2) * z + GAME_W / 2
+		local sy = (back.y - (middleY(z) - GAME_H / 2) * fy - GAME_H / 2) * z + GAME_H / 2
+		return sx <= 0 and sy <= 0 and sx + back.width * z >= GAME_W and sy + back.height * z >= GAME_H
+	end
+	if back and back.updateHitbox and not covers(zoom) then
+		local mx, my = back.x + back.width / 2, back.y + back.height / 2
+		local sx0, sy0 = back.scaleX or 1, back.scaleY or 1
+		local k = 1
+		while k < 4 and not covers(zoom) do
+			k += 0.05
+			back.scaleX, back.scaleY = sx0 * k, sy0 * k
+			back:updateHitbox()
+			back.x, back.y = mx - back.width / 2, my - back.height / 2
+		end
+	end
+	local cy = middleY(zoom)
+	play.stageZoom = zoom
+	play.currentCameraZoom = zoom
+	play.camGame.zoom = zoom
+	play.cameraFollowTarget = { cx, cy }
+	play.camGame:follow(cx, cy)
+	play.camGame:snapToTarget()
 end
 
 function Versus:render()

@@ -228,14 +228,15 @@ function Play:create(layer: Frame)
 		self.characters = {
 			boy = vs.me.character,
 			dad = vs.them.character,
-			girl = VersusConfig.girlFor(vs.stage),
+			-- nobody in the middle in a match: just the two players
+			girl = "",
 		}
 	end
 
 	-- the stage and characters (camGame)
 	self.stage = Stage.new(self.gameLayer, stageId, self.characters)
 	-- stages and characters the chart's events switch to (ChangeStage / ChangeCharacter events), made up front
-	for _, e in chart.events or {} do
+	for _, e in (if vs then {} else chart.events or {}) do
 		local v = e.value
 		if type(v) == "table" then
 			if e.kind == "ChangeStage" and type(v.stageid) == "string" then
@@ -340,6 +341,10 @@ function Play:startCountdownFresh()
 		if dad then
 			self.hud:setOpponentIcon(dad.charId)
 		end
+	end
+	if self.vs then
+		-- a match keeps one camera on both players (put back after the background's reset)
+		self.vs:fitCamera()
 	end
 	if self.scripts then
 		self.scripts:reset()
@@ -516,8 +521,22 @@ function Play:tweenCameraTo(x: number, y: number, duration: number, ease: ((numb
 	end)
 end
 
+-- the events a match keeps: the beat's camera bump and the notes' speed. Everything else (camera
+-- moves and zooms, swapped characters or backgrounds, special animations) is the song's own show,
+-- and in a match both picks stay as they are and always in view.
+local VERSUS_EVENTS = {
+	SetCameraBop = true,
+	AddCameraZoom = true,
+	CameraBop = true,
+	SetTargetBopSpeed = true,
+	ScrollSpeed = true,
+}
+
 function Play:handleEvent(e: any)
 	local kind = e.kind
+	if self.versus and not VERSUS_EVENTS[kind] then
+		return
+	end
 	self.scripts:songEvent(e)
 	local v = e.value
 	local conductor = Conductor.instance
@@ -797,7 +816,11 @@ function Play:applyScore(score: number, rating: string, healthChange: number, is
 end
 
 -- my voice track and theirs: in Versus the second player sings the opponent's part
+-- in a match a miss doesn't mute anyone's voice: the song keeps playing whole for both players
 function Play:myVoices(v: number)
+	if self.versus and v == 0 then
+		return
+	end
 	if self.versus and self.versus.side == "opponent" then
 		self.songAudio:setOpponentVolume(v)
 	else
@@ -806,6 +829,9 @@ function Play:myVoices(v: number)
 end
 
 function Play:theirVoices(v: number)
+	if self.versus and v == 0 then
+		return
+	end
 	if self.versus and self.versus.side == "opponent" then
 		self.songAudio:setPlayerVolume(v)
 	else
@@ -872,7 +898,8 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	n.judgement = rating
 	local boy = self.stage:getCharacter("boy")
 	if not self:girlSings(n) and boy and boy.noteHit then
-		boy:noteHit(n.direction, n.noteData and n.noteData.kind)
+		-- a match plays only the plain sing poses, never a note kind's special animation
+		boy:noteHit(n.direction, if self.versus then nil else n.noteData and n.noteData.kind)
 	end
 	self.scripts:playerNoteHit(n)
 	if n.scoreable then
@@ -899,6 +926,9 @@ local GIRL_ONLY_KINDS =
 local GIRL_TOO_KINDS = { duet = true, duetplay = true }
 
 function Play:girlSings(n: any): boolean
+	if self.versus then
+		return false -- no girl in a match: the player whose note it is sings it
+	end
 	local kind = n.noteData and n.noteData.kind
 	if not (kind and (GIRL_ONLY_KINDS[kind] or GIRL_TOO_KINDS[kind])) then
 		return false
@@ -969,7 +999,7 @@ function Play:onNoteMiss(n: any)
 		self.vs:localMiss(n)
 	end
 	local boy = self.stage:getCharacter("boy")
-	local kind = n.noteData and n.noteData.kind
+	local kind = if self.versus then nil else n.noteData and n.noteData.kind
 	if boy then
 		boy:noteMiss(n.direction, kind)
 	end

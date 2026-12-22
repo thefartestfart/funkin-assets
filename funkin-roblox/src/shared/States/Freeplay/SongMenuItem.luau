@@ -181,6 +181,9 @@ function SongMenuItem.new(fp, zIndex: number)
 	local icon = Sprite.atlas(frame, "freeplay/icons/boypixel", "", Vector2.new(32, 32))
 	icon.visible = false
 	self.pixelIcon = add(icon, 160, 35)
+	-- where every icon goes (a health icon a little up and left): from here, not from the icon
+	-- before it, so swapping between the two kinds doesn't walk it across the capsule
+	self.iconBaseX, self.iconBaseY = 160, 35
 	self.iconChar = ""
 
 	-- FreeplayRank: the rank badge (the fake one is the old rank during the rank slam), then the
@@ -435,7 +438,7 @@ function SongMenuItem:setPixelIcon(char: string)
 		end
 		icon:play("idle")
 	end
-	icon.rx, icon.ry = old.rx, old.ry
+	icon.rx, icon.ry = self.iconBaseX, self.iconBaseY
 	icon.zIndex = old.zIndex
 	icon.alpha = old.alpha
 	icon.visible = not self.hiddenGrp
@@ -449,7 +452,9 @@ end
 
 -- the character's health icon (its normal face) in the pixel icon's place, for a character that has
 -- no Freeplay pixel icon of its own (the multiplayer lobby's character rows)
-function SongMenuItem:setHealthIcon(char: string)
+-- allowFace: when the character has no icon of its own, show the plain face icon (what the
+-- song's health bar shows for it) instead of none
+function SongMenuItem:setHealthIcon(char: string, allowFace: boolean?)
 	if self.iconChar == char then
 		return
 	end
@@ -464,7 +469,9 @@ function SongMenuItem:setHealthIcon(char: string)
 		end
 		id = string.match(id, "^(.*)%-[^%-]*$")
 	end
-	if not path or path == "icons/icon-face" then
+	if (not path or path == "icons/icon-face") and allowFace and Assets.hasData("Atlases", "icons/icon-face") then
+		path = "icons/icon-face"
+	elseif not path or path == "icons/icon-face" then
 		self.iconValid = false
 		self.pixelIcon.visible = false
 		return
@@ -480,7 +487,7 @@ function SongMenuItem:setHealthIcon(char: string)
 	icon.scaleX, icon.scaleY = 0.5, 0.5
 	icon.originX = 75
 	icon.flipX = info ~= nil and info.flipX == true
-	icon.rx, icon.ry = old.rx - 10, old.ry - 6
+	icon.rx, icon.ry = self.iconBaseX - 10, self.iconBaseY - 6
 	icon.zIndex = old.zIndex
 	icon.alpha = old.alpha
 	icon.visible = not self.hiddenGrp

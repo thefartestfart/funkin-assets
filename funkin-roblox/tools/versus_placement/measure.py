@@ -10,7 +10,7 @@ for l in open(d+'/log'):
         rows[n]=(p[1],p[2],p[3],kv)
 for i in sorted(rows):
     im=Image.open(f'{d}/cb{i}.png')
-    bb=im.split()[3].point(lambda v:255 if v>40 else 0).getbbox()
+    from PIL import ImageChops; bb=ImageChops.difference(im.convert("RGB"),Image.new("RGB",im.size,(40,40,40))).convert("L").point(lambda v:255 if v>14 else 0).getbbox()
     tag,id_,slot,kv=rows[i]
     sx,sy,z=map(float,kv['cam'].split(','))
     if not bb: print(tag,id_,slot,'EMPTY'); continue

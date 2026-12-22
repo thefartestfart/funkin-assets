@@ -21,10 +21,18 @@ out=['--!strict','-- Where each multiplayer pick stands on each background (made
 '-- camera point (fx, fy); unit: how big a Boyfriend-sized character is there (pixel school: 0.85).',
 '-- BOX[character][slot]: the drawn box at scale 1, relative to the character\'s corner (x, y).',
 '','local Placement = {}','','Placement.REF = {']
-for st in sorted(ref):
+for st in sorted(s for s in ref if 'boy' in ref[s] and 'dad' in ref[s]):
     b=ref[st]['boy']; d=ref[st]['dad']
     bh=b[1][3]-b[1][1]
-    unit = bh/BF_H if b[0] in PIXEL else 1.0
+    # pixel stages: pixel Boyfriend sets the size; pixel Pico (Harder school) is drawn taller, so those
+    # stages take pixel Boyfriend's unit from the plain school
+    if b[0] in PIXEL:
+        unit = bh/BF_H
+    elif b[0] == 'pico-pixel' and 'school' in ref and ref['school']['boy'][0] in PIXEL:
+        sb = ref['school']['boy'][1]
+        unit = (sb[3]-sb[1])/BF_H
+    else:
+        unit = 1.0
     out.append('\t%s = {'%st)
     out.append('\t\tunit = %.3f,'%unit)
     for slot,(cid,w,fx,fy) in (('boy',b),('dad',d)):

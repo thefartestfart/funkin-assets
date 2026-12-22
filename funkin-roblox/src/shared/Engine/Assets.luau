@@ -293,6 +293,26 @@ function Assets.isReady(kind: string, path: string): boolean
 	return true
 end
 
+-- True if the tool made data for this path and at least one of its pictures has an asset ID (no
+-- warning either way). A sheet with some pages missing (Roblox rejected one, or it isn't uploaded
+-- yet) still draws: getAtlas and getAnimate leave the missing pages' parts blank.
+function Assets.isUsable(kind: string, path: string): boolean
+	local data = findModule(Funkin:FindFirstChild(kind), path)
+	if not data then
+		return false
+	end
+	local pages = data.pages or data.tiles or {}
+	if #pages == 0 then
+		return true
+	end
+	for _, page in pages do
+		if Assets.imageId(page.key) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Story mode level data (data/levels/<id>.json, converted by the tool), or nil
 function Assets.getLevel(id: string): any
 	return findModule(Funkin:FindFirstChild("Data"), "Levels/" .. id)

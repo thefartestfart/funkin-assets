@@ -121,6 +121,14 @@ local function makeProp(parent: Instance, lib: string, prop: any)
 	s:updateHitbox()
 	local pos = prop.position or { 0, 0 }
 	s.x, s.y = pos[1], pos[2]
+	-- atlasSettings.applyStageMatrix: the atlas is drawn where its stage instance sits in the FLA, so its
+	-- placement on the Animate stage moves it (the Harder mall's crowd is 308 px lower than its position)
+	local settings = prop.atlasSettings
+	local stageMx = s.data and s.data.stage
+	if prop.animType == "animateatlas" and settings and settings.applyStageMatrix and stageMx then
+		s.x += (stageMx.x or 0) * (s.scaleX or 1)
+		s.y += (stageMx.y or 0) * (s.scaleY or 1)
+	end
 	local scroll = prop.scroll or { 1, 1 }
 	s.scrollX, s.scrollY = scroll[1], scroll[2]
 	s.alpha = prop.alpha or 1
