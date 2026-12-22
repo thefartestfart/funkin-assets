@@ -2244,6 +2244,21 @@ function Rerun:startIntroVideo()
 	play.hudLayer.Visible = false
 end
 
+-- the opening scene's sound waits while the game is paused (its pictures wait by themselves)
+function Rerun:setPaused(on: boolean)
+	local v = self.introVideo
+	local snd = v and v.sound
+	if snd and typeof(snd) == "Instance" then
+		pcall(function()
+			if on then
+				(snd :: any):Pause()
+			else
+				(snd :: any):Resume()
+			end
+		end)
+	end
+end
+
 function Rerun:holdsStart(dt: number): boolean
 	local v = self.introVideo
 	if not v then

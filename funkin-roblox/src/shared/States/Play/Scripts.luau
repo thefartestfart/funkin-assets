@@ -582,6 +582,13 @@ function Scripts:renderHud(camera: any)
 	end
 end
 
+-- the pause menu opened (true) or closed: a script's own sounds (a cutscene's) stop with the song
+function Scripts:setPaused(on: boolean)
+	if self.rerun and self.rerun.setPaused then
+		self.rerun:setPaused(on)
+	end
+end
+
 function Scripts:setVisible(on: boolean)
 	if self.base then
 		self.base:setVisible(on)

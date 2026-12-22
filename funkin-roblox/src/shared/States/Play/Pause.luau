@@ -56,7 +56,7 @@ function Pause.new(parent: Instance, clock: any, info: any)
 	root.Name = "Pause"
 	root.BackgroundTransparency = 1
 	root.Size = UDim2.fromScale(1, 1)
-	root.ZIndex = 5000
+	root.ZIndex = 3000000 -- above any cutscene or video (those sit at 1500000)
 	root.Parent = parent
 	self.root = root
 

@@ -1150,6 +1150,7 @@ function Play:openPause()
 	for d = 0, 3 do
 		self.playerStrumline:playStatic(d)
 	end
+	self.scripts:setPaused(true)
 	self.pause = Pause.new(self.overlayLayer, self.clock, {
 		songName = self.songName,
 		artist = self.meta and self.meta.artist,
@@ -1167,6 +1168,7 @@ function Play:closePause()
 	end
 	self.pause:destroy()
 	self.pause = nil
+	self.scripts:setPaused(false)
 	Controls.clearNoteEvents()
 	if not self.startingSong then
 		self.songAudio:resume()
@@ -1544,6 +1546,11 @@ function Play:closeGameOver()
 		g.music:destroy()
 	end
 	g.root:Destroy()
+	for child, wasShown in g.hidden or {} do
+		if wasShown and child.Parent then
+			child.Visible = true
+		end
+	end
 	if g.knife then
 		g.knife:destroy()
 		g.knife = nil
@@ -1563,6 +1570,45 @@ function Play:closeGameOver()
 	end
 	self.gameOver = nil
 	self.isPlayerDying = false
+end
+
+-- GameOverSubState: everything but the dead character goes, including what a song script drew
+-- itself on the game layer (a mod's own background, its rain); each frame, so nothing a script
+-- shows again stays up. What it hides comes back on a retry.
+function Play:hideAllButTheDead()
+	local g = self.gameOver
+	if not g or not g.boy or g.style then
+		return
+	end
+	local keep = g.keep
+	if not keep then
+		keep = { [g.root] = true }
+		for _, part in g.boy.parts or {} do
+			if part and part.gui then
+				keep[part.gui] = true
+			end
+		end
+		if g.boy.box then
+			keep[g.boy.box] = true
+		end
+		g.keep = keep
+		g.hidden = {}
+	end
+	if g.knife and g.knife.gui then
+		keep[g.knife.gui] = true
+	end
+	for _, child in self.gameLayer:GetChildren() do
+		if not keep[child] and not g.hidden[child] and child:IsA("GuiObject") then
+			g.hidden[child] = true
+			if child.Visible then
+				child.Visible = false
+			else
+				g.hidden[child] = false -- was hidden already: stays hidden after
+			end
+		elseif g.hidden[child] == true and child:IsA("GuiObject") and child.Visible then
+			child.Visible = false
+		end
+	end
 end
 
 function Play:updateGameOver(dt: number)
@@ -1806,6 +1852,8 @@ function Play:render()
 	self.stage:render(cam)
 	if not self.stage.deathMode then
 		self.scripts:render(cam)
+	else
+		self:hideAllButTheDead()
 	end
 	if self.gameOver and self.gameOver.knife then
 		self.gameOver.knife:render(cam)
