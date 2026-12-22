@@ -496,7 +496,8 @@ local NOTE_KIND_ANIMS: { [string]: { [string]: KindAnim } } = {
 }
 
 -- note kinds that play no animation at all (NoAnimNoteKind)
-local NO_ANIM_KINDS = { noanim = true }
+-- (VS Sonic.exe 2.5's RingNote.hxc: ring notes too)
+local NO_ANIM_KINDS = { noanim = true, ringnote = true }
 
 -- What the character does when one of its notes is hit (BaseCharacter.onNoteHit with the script's override)
 function Character:noteHit(direction: number, kind: string?, isHold: boolean?)

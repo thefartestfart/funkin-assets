@@ -239,6 +239,12 @@ function Play:create(layer: Frame)
 	for _, e in (if vs then {} else chart.events or {}) do
 		local v = e.value
 		if type(v) == "table" then
+			if e.kind == "Change Character" and type(v.char) == "string" then
+				local slot = EVENT_SLOTS[Names.clean(tostring(v.target or ""))]
+				if slot then
+					self.stage:preloadCharacter(slot, Names.clean(v.char))
+				end
+			end
 			if e.kind == "ChangeStage" and type(v.stageid) == "string" then
 				self.stage:preloadStage(Names.clean(v.stageid))
 			elseif
@@ -375,6 +381,10 @@ function Play:startCountdownFresh()
 	self.playerStrumline:setScrollSpeed(self.chart.scrollSpeed)
 	self.opponentStrumline:setScrollSpeed(self.chart.scrollSpeed)
 	conductor.instrumentalOffset = 0
+	-- a song script can slow the countdown down (VS Sonic.exe's Sunshine: 70 BPM until the song starts)
+	if self.countdownBpm then
+		conductor:forceBpm(self.countdownBpm)
+	end
 	-- Countdown.performCountdown: start five beats before the song
 	self.startTimestamp = 0
 	conductor:update(self.startTimestamp - conductor:beatLengthMs() * 5, false)
@@ -406,6 +416,9 @@ function Play:startCountdownFresh()
 	self.playerStrumline:fadeInArrows(self.clock)
 	self.opponentStrumline:fadeInArrows(self.clock)
 	self:applyMiddlescroll()
+	if self.scripts and self.scripts.countdownStart then
+		self.scripts:countdownStart()
+	end
 	Controls.clearNoteEvents()
 
 	-- a stage script can cancel the countdown (Vs Hijinx): the song starts right away,
@@ -436,7 +449,7 @@ function Play:prefetch()
 	end
 	if not ns.countdown.hidden then
 		for _, name in { "ready", "set", "go" } do
-			Assets.prefetch("Images", ns.countdown.path .. name)
+			Assets.prefetch("Images", (ns.countdown.pics and ns.countdown.pics[name]) or (ns.countdown.path .. name))
 		end
 	end
 	for _, sound in ns.countdown.sounds do
@@ -470,7 +483,7 @@ function Play:updateCountdown()
 		self.scripts:countdownStep(self.countdownStep)
 		local info = COUNTDOWN_STEPS[self.countdownStep + 1]
 		if info then
-			Audio.playOnce(self.noteStyle.countdown.sounds[info.sound], COUNTDOWN_VOLUME)
+			Audio.playOnce(self.noteStyle.countdown.sounds[info.sound], self.countdownVolume or COUNTDOWN_VOLUME)
 			if info.sprite then
 				self.hud:countdownSprite(info.sprite, beatLen)
 			end
@@ -483,6 +496,9 @@ end
 
 function Play:startSong()
 	self.startingSong = false
+	if self.countdownBpm then
+		Conductor.instance:forceBpm(nil)
+	end
 	-- in a match that started late here the song is already past its start: the music joins at the
 	-- shared time, so it stays with the notes instead of starting over behind them
 	local from = self.startTimestamp
@@ -719,6 +735,19 @@ function Play:handleEvent(e: any)
 			self.stageZoom = self.stage.cameraZoom
 			self.currentCameraZoom = self.stageZoom
 		end
+	elseif kind == "Change Character" then
+		-- VS Sonic.exe 2.5's ChangeCharacterHandler: { target = bf / gf / dad, char = id }
+		if type(v) == "table" and type(v.char) == "string" then
+			local slot = EVENT_SLOTS[Names.clean(tostring(v.target or ""))]
+			local c = if slot then self.stage:changeCharacter(slot, Names.clean(v.char)) else nil
+			if c and self.hud then
+				if slot == "boy" then
+					self.hud:setPlayerIcon(c.charId)
+				elseif slot == "dad" then
+					self.hud:setOpponentIcon(c.charId)
+				end
+			end
+		end
 	elseif kind == "ChangeCharacter" or kind == "ChangeCharacterCL" or kind == "ChangeCharacters" then
 		-- ChangeCharacterEvent(CL): a new character in the old one's place, with its health icon
 		if type(v) == "table" and type(v.newchar) == "string" then
@@ -877,6 +906,10 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	local noteDiff = math.floor(conductor.songPosition - n.strumTime - latencyMs)
 	local score = scoreNote(noteDiff)
 	local rating = judgeNote(noteDiff)
+	-- a note kind that cancels some hits once judged (VS Sonic.exe's phantom notes)
+	if self.scripts and self.scripts:cancelsHit(n, rating) then
+		return
+	end
 	local healthChange, isComboBreak = 0, false
 	if rating == "sick" then
 		healthChange = HEALTH_SICK_BONUS
@@ -929,9 +962,21 @@ local GIRL_ONLY_KINDS =
 	{ ["gf-sing"] = true, ["girl-sing"] = true, GF = true, GIRL = true, ["GF Sing"] = true, ["GIRL Sing"] = true }
 local GIRL_TOO_KINDS = { duet = true, duetplay = true }
 
-function Play:girlSings(n: any): boolean
+-- NoteSwapEvent: the rating and combo pop-ups take another note style's pictures
+function Play:setPopupStyle(styleId: string)
+	local style = NoteStyles.get(styleId)
+	if style and self.hud then
+		self.hud.noteStyle = style
+	end
+end
+
+function Play:girlSings(n: any, opponent: boolean?): boolean
 	if self.versus then
 		return false -- no girl in a match: the player whose note it is sings it
+	end
+	-- VS Sonic.exe 2.5 has no girl note kinds; its Slaybells stage has the girl take the opponent's notes
+	if self.scripts and self.scripts.exe then
+		return self.scripts.exe:girlSings(n, opponent == true)
 	end
 	local kind = n.noteData and n.noteData.kind
 	if not (kind and (GIRL_ONLY_KINDS[kind] or GIRL_TOO_KINDS[kind])) then
@@ -1093,6 +1138,11 @@ function Play:processNotes(dt: number)
 			n.handledMiss = true
 			continue
 		end
+		if botplayHit and self.scripts:letsOpponentNoteGo(n) then
+			n.hasBeenHit = true
+			n.handledMiss = true
+			continue
+		end
 		if botplayHit and self.scripts:takesOpponentNote(n) then
 			n.hasBeenHit = true
 			n.handledMiss = true
@@ -1106,7 +1156,7 @@ function Play:processNotes(dt: number)
 			end
 			self:theirVoices(1)
 			local dad = self.stage:getCharacter("dad")
-			if not self:girlSings(n) and dad and dad.noteHit then
+			if not self:girlSings(n, true) and dad and dad.noteHit then
 				dad:noteHit(n.direction, n.noteData and n.noteData.kind)
 			end
 			self.scripts:opponentNoteHit(n)
@@ -1374,6 +1424,10 @@ local DEATH_SUFFIXES = {
 	-- Vs Tricky (bftricky.hxc, bfhell.hxc)
 	["bftricky"] = { "Trickster", "-sign" },
 	["bfhell"] = { "Trickster", "-sign" },
+	-- VS Sonic.exe 2.5 (sonicprey.hxc, starvedtails.hxc)
+	["sonicprey"] = { "Prey", "-prey" },
+	["sonic-peelout"] = { "Prey", "-prey" },
+	["starvedtails"] = { "Starved", "-starved" },
 }
 
 -- GameOverSubState.resolveMusicPath: the sound with the suffix, or with its last parts dropped

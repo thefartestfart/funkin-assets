@@ -6,4 +6,12 @@ return {
 		{ key = "songs_last-chance_Inst", start = 0, switch = 0 },
 		{ key = "songs_last-chance_Inst_part2", start = 398, switch = 399 },
 	},
+	["songs_triple-trouble_Inst"] = {
+		{ key = "songs_triple-trouble_Inst", start = 0, switch = 0 },
+		{ key = "songs_triple-trouble_Inst_part2", start = 398, switch = 399 },
+	},
+	["songs_triple-trouble_Voices-tails"] = {
+		{ key = "songs_triple-trouble_Voices-tails", start = 0, switch = 0 },
+		{ key = "songs_triple-trouble_Voices-tails_part2", start = 398, switch = 399 },
+	},
 }

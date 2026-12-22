@@ -27,6 +27,7 @@ local Nene = require(script.Parent.Nene)
 local Blazin = require(script.Parent.Blazin)
 local Garcello = require(script.Parent.Garcello)
 local Tricky = require(script.Parent.Tricky)
+local SonicExe = require(script.Parent.SonicExe)
 local BaseStages = require(script.Parent.BaseStages)
 
 local GAME_W = 1280
@@ -210,6 +211,14 @@ function Scripts.attach(play: any): any
 		self.tricky = Tricky.new(play)
 		table.insert(self.extra, self.tricky)
 	end
+	-- VS Sonic.exe 2.5 (Soulless and Final Escape start with no countdown)
+	if SonicExe.wants(play) then
+		self.exe = SonicExe.new(play)
+		table.insert(self.extra, self.exe)
+		if play.songId == "soulless" or play.songId == "final-escape" then
+			self.skipCountdown = true
+		end
+	end
 
 	-- pico-speaker.hxc
 	local girl = play.stage:getCharacter("girl")
@@ -362,6 +371,32 @@ function Scripts:ghostMiss(direction: number)
 	if self.blazin then
 		self.blazin:ghostMiss()
 	end
+	if self.exe then
+		self.exe:ghostMiss()
+	end
+end
+
+-- the countdown begins (onCountdownStart), after the arrows are in place
+function Scripts:countdownStart()
+	if self.exe then
+		self.exe:countdownStart()
+	end
+end
+
+-- true when a script cancels this player's hit once it is judged (Sonic.exe's phantom notes)
+function Scripts:cancelsHit(n: any, rating: string): boolean
+	if self.exe then
+		return self.exe:cancelsHit(n, rating)
+	end
+	return false
+end
+
+-- true when the opponent lets this note go by unhit (Sonic.exe's phantom notes)
+function Scripts:letsOpponentNoteGo(n: any): boolean
+	if self.exe then
+		return self.exe:letsOpponentNoteGo(n)
+	end
+	return false
 end
 
 -- the countdown moved on a step (onCountdownStep): 0 to 3 are three, two, one, go; 4 is its end
@@ -401,6 +436,9 @@ function Scripts:holdsStart(dt: number): boolean
 	if self.tricky and self.tricky:holdsStart(dt) then
 		return true
 	end
+	if self.exe and self.exe:holdsStart(dt) then
+		return true
+	end
 	if self.rerun and self.rerun.holdsStart then
 		return self.rerun:holdsStart(dt)
 	end
@@ -420,6 +458,9 @@ end
 function Scripts:cancelsMiss(n: any): boolean
 	if self.tricky then
 		return self.tricky:cancelsMiss(n)
+	end
+	if self.exe then
+		return self.exe:cancelsMiss(n)
 	end
 	return false
 end

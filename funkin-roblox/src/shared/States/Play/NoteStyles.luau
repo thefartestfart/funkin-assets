@@ -49,7 +49,8 @@ export type Style = {
 		finish: (color: string) -> string,
 	},
 	-- hidden: no countdown pictures (a song script draws its own), just the sounds
-	countdown: { path: string, scale: number, sounds: { string }, hidden: boolean? },
+	-- pics: each count's picture by name (ready/set/go), when a style names them its own way
+	countdown: { path: string, scale: number, sounds: { string }, hidden: boolean?, pics: { [string]: string }? },
 	judgement: { path: string, scale: number },
 	combo: { path: string, scale: number },
 }
@@ -285,6 +286,7 @@ local function fromData(d: any): Style
 			scale = cd.scale or base.countdown.scale,
 			sounds = sounds,
 			hidden = cd.hidden == true,
+			pics = cd.pics,
 		}
 	end
 	if d.judgement then

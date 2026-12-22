@@ -362,7 +362,12 @@ function Hud:countdownSprite(name: string, beatLengthMs: number)
 	if style.countdown.hidden then
 		return
 	end
-	local s = popupSprite(self.parent, style.countdown.path .. name, string.upper(name), style.pixel)
+	local s = popupSprite(
+		self.parent,
+		(style.countdown.pics and style.countdown.pics[name]) or (style.countdown.path .. name),
+		string.upper(name),
+		style.pixel
+	)
 	s.scaleX, s.scaleY = style.countdown.scale, style.countdown.scale
 	s:updateHitbox()
 	s.zIndex = 1000

@@ -320,6 +320,91 @@ function Strumline.new(
 	return self
 end
 
+-- NoteSwapEvent (VS Sonic.exe 2.5): the receptors, and the notes already on the way, take another note style
+function Strumline:setNoteStyle(styleId: string)
+	local style = NoteStyles.get(styleId)
+	if not style or style == self.style then
+		return
+	end
+	self.style = style
+	-- new receptors where the old ones were
+	for i, old in self.strums do
+		local st = style.strum
+		local s = Sprite.atlas(self.parent, st.atlas, DIR_NAMES[i], Vector2.new(157, 154))
+		s:addByPrefix("static", st.static(i - 1), 24, false)
+		s:addByPrefix("press", st.press(i - 1), 24, false)
+		s:addByPrefix("confirm", st.confirm(i - 1), 24, false)
+		s:addByPrefix("confirm-hold", st.confirm(i - 1), 24, true)
+		s.scaleX, s.scaleY = st.scale, st.scale
+		s.pixelated = style.pixel
+		s:play("static", true)
+		s:updateHitbox()
+		s.scrollX, s.scrollY = 0, 0
+		s.zIndex = Z_STRUMS
+		s.direction = i - 1
+		s.relX = (i - 1) * NOTE_SPACING + INITIAL_OFFSET + st.offsets[1]
+		s.relY = st.offsets[2]
+		s.x, s.y = self.x + s.relX, self.y + s.relY
+		s.confirmHoldTimer = -1
+		local isPlayer = self.isPlayer
+		s.onFinish = function(animName: string)
+			if isPlayer and animName == "confirm" then
+				s.confirmHoldTimer = 0
+			end
+		end
+		old:destroy()
+		self.strums[i] = s
+	end
+	-- the pools were made with the old style
+	for _, list in { self._notePool, self._splashPool } do
+		for _, sp in list do
+			sp:destroy()
+		end
+	end
+	self._notePool, self._splashPool = {}, {}
+	for _, t in self._trailPool do
+		t:destroy()
+	end
+	self._trailPool = {}
+	for _, c in self._coverPool do
+		c.sprite:destroy()
+	end
+	self._coverPool = {}
+	-- the notes on the way get the new look
+	for i, n in self.notes do
+		if n.alive and not n.kindStyle then
+			local s = self:_newNoteSprite()
+			for _, k in
+				{
+					"noteData",
+					"strumTime",
+					"direction",
+					"hasBeenHit",
+					"hasMissed",
+					"handledMiss",
+					"mayHit",
+					"tooEarly",
+					"lowPriority",
+					"scoreable",
+					"holdNoteSprite",
+					"alive",
+					"judgement",
+				}
+			do
+				s[k] = n[k]
+			end
+			s:play(DIR_NAMES[n.direction + 1], true)
+			s.paused = style.note.animated ~= true
+			s.visible = n.visible
+			s.alpha = n.alpha
+			s.x = self.x + n.direction * NOTE_SPACING - (s.width - STRUMLINE_SIZE) / 2 - NUDGE
+			s.y = n.y
+			n:destroy()
+			self.notes[i] = s
+		end
+	end
+end
+
 -- The ScrollSpeed song event changes this mid-song; hold trails already on screen follow it
 -- (in V-Slice they read their strumline's speed every frame).
 function Strumline:setScrollSpeed(scrollSpeed: number)
@@ -526,6 +611,7 @@ function Strumline:buildNote(note: any)
 	s.y = -9999
 	if ks then
 		s.lowPriority = ks.lowPriority == true
+		s.scoreable = ks.scoreable ~= false
 		s.offsetX, s.offsetY = ks.offsetX or s.offsetX, ks.offsetY or s.offsetY
 		s.flipY = ks.flipY == true
 	end

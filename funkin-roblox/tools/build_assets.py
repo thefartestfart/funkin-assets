@@ -377,6 +377,17 @@ def build_image(build, rel, ids_needed, img=None, source=None):
     return True
 
 
+def _popup_image(build, rel, is_pixel, ids_needed):
+    """A note style's rating or combo picture. A pixel style's file has "-pixel" at the end of its name
+    (NoteStyle.buildJudgementSprite adds it), so that one is used when the plain one isn't there."""
+    if is_pixel and not find_in_build(build, rel, ".png"):
+        png = find_in_build(build, rel + "-pixel", ".png")
+        if png:
+            return build_image(build, rel, ids_needed, img=Image.open(png).convert("RGBA"),
+                               source=os.path.relpath(png, build))
+    return build_image(build, rel, ids_needed)
+
+
 # ---------------------------------------------------------------- grid spritesheets
 
 def build_grid(build, rel, frame_w, frame_h, ids_needed, png=None):
@@ -1436,6 +1447,14 @@ def build_script_sprite(build, entry, ids_needed, done, where):
             return False
         done[rel] = build_animate(build, rel, ids_needed, anim_path=anim_path)
         return done[rel]
+    if kind == "grid":
+        png = find_lib(build, plib, "images/" + asset, ".png")
+        if not png:
+            print(f"!! MISSING script picture images/{asset}.png ({where})")
+            done[rel] = False
+            return False
+        done[rel] = build_grid(build, rel, entry[3], entry[4], ids_needed, png=png)
+        return done[rel]
     png = find_lib(build, plib, "images/" + asset, ".png")
     if kind == "image":
         if not png:
@@ -1518,6 +1537,49 @@ STAGE_SCRIPT_SPRITES["auditorHell"] = STAGE_SCRIPT_SPRITES["auditorHell"] + [
 STAGE_SCRIPT_SOUNDS["auditorHell"] = STAGE_SCRIPT_SOUNDS["auditorHell"] + [
     ("tricky_Trickyspawn", "sounds/expurgation/Trickyspawn"), ("tricky_TrickyGlitch", "sounds/expurgation/TrickyGlitch"),
     ("tricky_GremlinWoosh", "sounds/expurgation/GremlinWoosh")]
+
+# Vs Sonic.exe 2.5 (mods/sonicexe/scripts), drawn by Play/SonicExe.luau: the Genesis HUD, the song title cards,
+# the static, glitch and jumpscares (EXEScripts), the static notes' flash, and each stage's own pieces
+EXE_STAGES = ("hill", "hillAct2", "hillAct3", "hillX", "hillXMAS", "zone", "zoneAct2", "eggLab", "emeraldChamber",
+              "majinForest", "dancefloor", "dancefloorOG", "marbleZone", "spotlight", "spotlightX", "darkness",
+              "stardustSpeedway", "launchbase", "finalZoneErect")
+EXE_SONGS = ("too-slow", "you-cant-run", "triple-trouble", "endless", "endless-og", "cycles", "execution", "faker",
+             "black-sun", "relax", "round-a-bout", "spike-trap", "prey", "fight-or-flight", "slaybells", "substantial")
+EXE_COMMON = [("shared", "events/daSTAT"), ("shared", "events/P3_Stat"), ("shared", "events/jumpscares/sonicJUMPSCARE"),
+              ("shared", "notekinds/staticnote/hitStatic"), ("shared", "sonicHUD/healthbar-light", "image")] + [
+    ("shared", "events/jumpscares/" + _n, "image") for _n in ("Sonic", "Tails", "Knuckles", "Eggman",
+                                                               "SHADOWTHEFREAKINGHEDGEHOG")] + [
+    ("shared", "sonicHUD/sonic1/" + _n, "image") for _n in ("misses", "time", "score", "colon", "health")] + [
+    ("shared", "sonicHUD/sonic1/numbers", "grid", 7, 11), ("shared", "songIntros/encore", "image")]
+EXE_SOUNDS = [("exe_" + _n, "sounds/" + _n) for _n in (
+    "staticBUZZ", "sppok", "datOneSound", "jumpscare25", "TailsScreamLOL", "KnucklesScreamLOL", "EggmanScreamLOL",
+    "vboom", "flatBONK", "hitStatic1", "Ring")]
+EXE_EXTRA = {
+    "hillAct2": [("shared", "RedVG", "image")],
+    "majinForest": [("shared", "BlueVG", "image")] + [("shared", "events/majin-count/" + _n, "image")
+                                                       for _n in ("three", "two", "one", "gofun")],
+    "dancefloor": [("shared", "events/sunky/sunker")] + [("shared", "events/sunky/" + _n, "image")
+                                                          for _n in ("cereal", "sunkyMunch", "sunkage")],
+    "dancefloorOG": [("shared", "events/sunky/SpingeBinge", "image")],
+    "emeraldChamber": [("shared", "events/spacebar_icon")],
+    "stardustSpeedway": [("shared", "characters/running_sonic_sheet"), ("shared", "characters/Furnace_sheet"),
+                         ("shared", "stages/stardustSpeedway/extra/furnace_gotcha", "image")],
+    "launchbase": [("shared", "statix"), ("shared", "events/fatalpopups/error_popups"),
+                   ("shared", "sonicHUD/sonic3/healthbar", "image"), ("shared", "sonicHUD/sonic3/numbers", "grid", 7, 11)] + [
+        ("shared", "sonicHUD/sonic3/" + _n, "image") for _n in ("misses", "time", "score", "colon")],
+    "eggLab": [("shared", "events/fearbar/fearbar", "image"), ("shared", "events/fearbar/fearbarBG", "image")],
+    "finalZoneErect": [("shared", "events/xenoAnims/getaway"), ("shared", "characters/hisleg"),
+                       ("shared", "characters/hisleg3"), ("shared", "RedderVG", "image"),
+                       ("shared", "songIntros/circle-default", "image"), ("shared", "songIntros/text-default", "image")],
+}
+EXE_EXTRA_SOUNDS = {
+    "emeraldChamber": [("exe_" + _n, "sounds/" + _n) for _n in ("robot", "sonic", "PowerUp", "beam")],
+}
+for _sid in EXE_STAGES:
+    STAGE_SCRIPT_SPRITES[_sid] = EXE_COMMON + EXE_EXTRA.get(_sid, []) + [
+        ("shared", f"songIntros/{_song}/{_part}", "image") for _song in EXE_SONGS for _part in ("circle", "text")] + [
+        ("shared", "songIntros/milk/circle", "image"), ("shared", "songIntros/milk-og/circle", "image")]
+    STAGE_SCRIPT_SOUNDS[_sid] = EXE_SOUNDS + EXE_EXTRA_SOUNDS.get(_sid, [])
 
 W1_SOUNDS = [("w1_Gun_Prep", "weekend1/sounds/Gun_Prep"), ("w1_Pico_Bonk", "weekend1/sounds/Pico_Bonk")] + [
     (f"w1_shot{i}", f"weekend1/sounds/shot{i}") for i in range(1, 5)]
@@ -1673,12 +1735,21 @@ def build_mod_notestyles(build, ids_needed):
             else:
                 sounds.append("")
             if pic and e.get("assetPath") and (e.get("scale") or 1) >= 0.01:
-                pics[pic] = _style_path(e["assetPath"])
+                cpath = _style_path(e["assetPath"])
+                cpng = find_in_build(build, "images/" + cpath, ".png")
+                # a fully see-through picture (Sonic.exe's invisibleReady) hides that count
+                # (and a missing one shows nothing in the game either)
+                if cpng and Image.open(cpng).convert("RGBA").getextrema()[3][1] > 0:
+                    pics[pic] = cpath
         out["countdown"] = {"sounds": sounds, "hidden": not pics}
         if pics:
             first = next(iter(pics.values()))
             out["countdown"]["path"] = first[: first.rfind("/") + 1]
             out["countdown"]["scale"] = (a.get("countdownGo") or {}).get("scale", 1)
+            # each picture by its own name (Sonic.exe's saturn: tails_2, tails_1, tails_go)
+            out["countdown"]["pics"] = pics
+            for cpath in sorted(set(pics.values())):
+                ok &= build_image(build, "images/" + cpath, ids_needed)
 
         def popup_dir(keys, suffix):
             paths = [_style_path((a.get(k) or {}).get("assetPath")) for k in keys]
@@ -1694,12 +1765,12 @@ def build_mod_notestyles(build, ids_needed):
         if jd:
             out["judgement"] = {"path": jd, "scale": (a.get("judgementSick") or {}).get("scale", 1)}
             for r in ("sick", "good", "bad", "shit"):
-                ok &= build_image(build, "images/" + jd + r, ids_needed)
+                ok &= _popup_image(build, "images/" + jd + r, js.get("isPixel"), ids_needed)
         cd_ = popup_dir([f"comboNumber{i}" for i in range(10)], "")
         if cd_:
             out["combo"] = {"path": cd_ + "num", "scale": (a.get("comboNumber0") or {}).get("scale", 1)}
             for i in range(10):
-                ok &= build_image(build, f"images/{cd_}num{i}", ids_needed)
+                ok &= _popup_image(build, f"images/{cd_}num{i}", (a.get("comboNumber0") or {}).get("isPixel"), ids_needed)
         styles[clean(sid)] = out
     write_module(os.path.join("Data", "NoteStyles.luau"),
                  "-- Generated by tools/build_assets.py from mods' data/notestyles. Don't edit by hand.\n"
@@ -1928,6 +1999,8 @@ def build_gameplay(build, ids_needed, song_audio=True):
             data["directory"] = "shared"
         if stage_id not in stages_used:
             continue  # no song uses it, so its pictures aren't built either
+        # a prop with no picture at all can't be built in the game either (it skips it)
+        data["props"] = [p for p in data.get("props", []) if p.get("assetPath")]
         # blends a stage's script sets on its props (not in the .json); Play/Stage draws them as shades
         for prop in data.get("props", []):
             blend = SCRIPT_BLENDS.get(stage_id, {}).get(prop.get("name"))
@@ -1959,6 +2032,16 @@ def build_gameplay(build, ids_needed, song_audio=True):
                     ok = False
                     continue
                 done[rel] = build_animate(build, rel, ids_needed, anim_path=anim_path)
+                ok &= done[rel]
+                continue
+            if kind == "grid":
+                png = find_lib(build, plib, "images/" + asset, ".png")
+                if not png:
+                    print(f"!! MISSING script picture images/{asset}.png ({stage_id})")
+                    done[rel] = False
+                    ok = False
+                    continue
+                done[rel] = build_grid(build, rel, entry[3], entry[4], ids_needed, png=png)
                 ok &= done[rel]
                 continue
             if kind == "packer":
@@ -2001,6 +2084,16 @@ def build_gameplay(build, ids_needed, song_audio=True):
                     ok = False
                     continue
                 done[rel] = build_animate(build, rel, ids_needed, anim_path=anim_path)
+                ok &= done[rel]
+                continue
+            if kind == "grid":
+                png = find_lib(build, plib, "images/" + asset, ".png")
+                if not png:
+                    print(f"!! MISSING script picture images/{asset}.png ({stage_id})")
+                    done[rel] = False
+                    ok = False
+                    continue
+                done[rel] = build_grid(build, rel, entry[3], entry[4], ids_needed, png=png)
                 ok &= done[rel]
                 continue
             if kind == "image":
