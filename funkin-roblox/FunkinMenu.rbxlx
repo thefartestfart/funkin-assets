@@ -140481,7 +140481,11 @@ function SongAudio:update(dt: number)
 		if self.silentTime >= self.fallbackLength then
 			self.playing = false
 			self.finished = true
+			return
 		end
+		-- no instrumental (no asset ID yet, or Roblox turned it down): the vocals follow the
+		-- silent clock so they stay with the notes
+		self:_syncVoices(self.silentTime / 1000)
 		return
 	end
 	-- a parted song: switch to the next part inside the bit both parts hold
@@ -140492,8 +140496,11 @@ function SongAudio:update(dt: number)
 			return
 		end
 	end
-	-- PlayState.resyncVocals, made gentle (see the top of this file)
-	local t = self.inst.TimePosition + self.partOffset
+	self:_syncVoices(self.inst.TimePosition + self.partOffset)
+end
+
+-- PlayState.resyncVocals, made gentle (see the top of this file). t: where the song is, in seconds.
+function SongAudio:_syncVoices(t: number)
 	local now = os.clock()
 	self.drift = self.drift or {}
 	self.lastSeek = self.lastSeek or {}

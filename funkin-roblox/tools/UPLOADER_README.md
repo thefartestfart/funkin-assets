@@ -93,14 +93,18 @@ When it ends you get a short summary, and a new `AssetIds.luau` sits next to the
   `picture characters_boy_1` or `sound freakyMenu`. Two things usually cause it:
   - **Old or broken IDs.** Double-click `check_and_fix_assets.bat` (the same as
     `upload_to_roblox.bat --check`). It asks Roblox about every picture and sound that has an ID.
-    Any ID that Roblox doesn't know, that was made on another account (an old or banned one), or
-    that moderation rejected is dropped and that file is uploaded again on your account. Files
-    still in review are listed. Paste the new `AssetIds.luau` into Studio afterwards.
+    Any ID that Roblox doesn't know, or that was made on another account (an old or banned one),
+    is dropped and that file is uploaded again on your account. Files still in review are listed.
+    Files that moderation rejected are kept on a rejected list and are not sent again. Paste the new `AssetIds.luau` into Studio afterwards.
   - **Sounds owned by another account.** Roblox only plays a sound in places owned by the
     account (or group) that uploaded it. Open the place in Studio while signed in to the
     uploading account and publish it from there, or give the place permission to use the
     sounds on each sound's page in the Creator Hub.
-- To send again files that Roblox's moderation rejected (after you change them), run
+- Files that Roblox's moderation rejected are never sent again by themselves, because sending
+  rejected files over and over can get the account in trouble. They are listed in
+  `upload/rejected_assets.txt`. In the game a rejected sound plays silent (the song still runs in
+  time with the notes) and a rejected picture shows blank. A rejected file whose content changes
+  counts as a new file and is sent once. To send the same rejected files again anyway, run
   `upload_to_roblox.bat --retry-failed`.
 
 ## Extras

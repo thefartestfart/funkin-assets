@@ -45,6 +45,7 @@ MAX_FILE_BYTES = 20 * 1024 * 1024  # Roblox's per-upload limit
 MAX_TRIES = 6                      # per request, for rate limits and server errors
 POLL_TIMEOUT = 180                 # seconds to wait for Roblox to finish one asset
 PROGRESS_NAME = "upload_progress.json"
+REJECTED_NAME = "rejected_assets.txt"
 # the Roblox account everything is uploaded to, unless --user or --group says otherwise, or the
 # last run's account saved in upload_progress.json
 DEFAULT_USER_ID = "12253444097"
@@ -317,8 +318,10 @@ def owner_of(asset: dict) -> dict:
 def check_all(args, files, jobs, luau_path, creator) -> dict:
     """--check: asks Roblox about every picture and sound that has an ID (in upload_progress.json
     or in AssetIds.luau). An ID that Roblox doesn't know, that belongs to another account (an old
-    or banned one), or that moderation rejected, is dropped, so this run uploads that file again.
-    Returns {"ok": [...], "review": [...], "broken": [(key, why)], "unknown": [(key, why)]}."""
+    or banned one), is dropped, so this run uploads that file again. A file that moderation
+    rejected is kept as rejected and NOT sent again (sending it again and again can get the account
+    in trouble), unless --retry-failed is given.
+    Returns {"ok": [...], "review": [...], "broken": [(key, why)], "rejected": [...], "unknown": [(key, why)]}."""
     luau_ids = read_luau_ids(luau_path)
     todo = []
     for job in jobs:
@@ -327,7 +330,7 @@ def check_all(args, files, jobs, luau_path, creator) -> dict:
         aid = aid or luau_ids[job.section].get(job.name)
         if aid:
             todo.append((job, str(aid)))
-    report = {"ok": [], "review": [], "broken": [], "unknown": []}
+    report = {"ok": [], "review": [], "broken": [], "rejected": [], "unknown": []}
     if not todo:
         print("No file has an ID yet, so there's nothing to check.")
         return report
@@ -374,8 +377,13 @@ def check_all(args, files, jobs, luau_path, creator) -> dict:
             state = str((resp.get("moderationResult") or {}).get("moderationState", "")).lower()
             if who and creator and who != creator:
                 why = f"made by another account ({list(who.values())[0]})"
+            elif state == "rejected" and not args.retry_failed:
+                # keep it on the rejected list: never sent again by itself
+                report["rejected"].append(job.key)
+                files[job.key] = {"sha1": job.sha1, "status": "rejected", "assetId": aid}
+                continue
             elif state == "rejected":
-                why = "rejected by Roblox moderation"
+                why = "rejected by Roblox moderation (sent again because of --retry-failed)"
             elif state and state != "approved":
                 report["review"].append(job.key)
                 if rec.get("assetId") == aid:
@@ -408,6 +416,9 @@ def print_check(report: dict):
             print(f"  {k}: {why}")
         if len(report["broken"]) > 60:
             print(f"  ...and {len(report['broken']) - 60} more")
+    if report["rejected"]:
+        print(f"{len(report['rejected'])} were rejected by Roblox moderation. They are NOT sent again "
+              "(see the summary below).")
     if report["unknown"]:
         print(f"{len(report['unknown'])} couldn't be checked (run --check again later):")
         for k, why in sorted(report["unknown"])[:10]:
@@ -647,11 +658,13 @@ def main(argv=None) -> int:
                         "which are only sent when asked for)")
     p.add_argument("--batch", type=int, default=BATCH_SIZE, help="files at once (default 50)")
     p.add_argument("--retry-failed", action="store_true",
-                   help="also send again files Roblox's moderation rejected last time")
+                   help="also send again files Roblox's moderation rejected (off by default: "
+                        "sending rejected files again can get the account in trouble)")
     p.add_argument("--dry-run", action="store_true", help="list what would be sent, send nothing")
     p.add_argument("--check", action="store_true",
                    help="ask Roblox about every picture and sound that has an ID, and upload again any "
-                        "that are missing, belong to another account, or were rejected")
+                        "that are missing or belong to another account (rejected ones stay on "
+                        "the rejected list)")
     p.add_argument("--api-base", default=os.environ.get("ROBLOX_ASSETS_API", DEFAULT_API_BASE),
                    help=argparse.SUPPRESS)
     args = p.parse_args(argv)
@@ -698,6 +711,10 @@ def main(argv=None) -> int:
     for job in jobs:
         job.sha1 = sha1_of(job.path)
         tag = FORCE_ONCE.get(job.key)
+        if tag and tag not in forced_done and files.get(job.key, {}).get("status") == "rejected" \
+                and not args.retry_failed:
+            # the one-time re-send already happened and moderation rejected it: don't send it again
+            forced_done.append(tag)
         if tag and tag not in forced_done:
             # a fresh upload, not the old one picked up again
             files[job.key] = {}
@@ -717,8 +734,14 @@ def main(argv=None) -> int:
     for job in jobs:
         all_names[job.section].append(job.name)
 
-    done_before = len(jobs) - len(todo)
-    print(f"{len(jobs)} files: {done_before} already have an ID, {len(todo)} to upload.")
+    todo_keys = {job.key for job in todo}
+    skipped_rejected = sum(1 for job in jobs if job.key not in todo_keys
+                           and files.get(job.key, {}).get("status") == "rejected")
+    done_before = len(jobs) - len(todo) - skipped_rejected
+    print(f"{len(jobs)} files: {done_before} already have an ID, {len(todo)} to upload."
+          + (f" {skipped_rejected} rejected by moderation are left alone." if skipped_rejected else ""))
+    if not args.dry_run:
+        save_progress(progress_path, progress)  # keeps a one-time re-send marked as done
     audio_todo = sum(1 for j in todo if j.folder == "audio")
     if audio_todo:
         print(f"Heads up: {audio_todo} of them are sounds. Roblox lets ID-verified accounts upload "
@@ -783,7 +806,7 @@ def main(argv=None) -> int:
 
     # the one-time re-sends that worked aren't sent again next time
     for key, tag in forced_now:
-        if files.get(key, {}).get("status") in ("done", "pending") and tag not in forced_done:
+        if files.get(key, {}).get("status") in ("done", "pending", "rejected") and tag not in forced_done:
             forced_done.append(tag)
     if forced_now:
         save_progress(progress_path, progress)
@@ -802,7 +825,15 @@ def main(argv=None) -> int:
 
     # Summary
     got = sum(1 for v in ids.values() for aid in v.values() if aid != "0")
-    failed = [(k, r) for k, r in files.items() if r.get("status") in ("failed", "rejected")]
+    failed = [(k, r) for k, r in files.items() if r.get("status") == "failed"]
+    rejected = sorted(k for k, r in files.items() if r.get("status") == "rejected")
+    rejected_path = os.path.join(folder, REJECTED_NAME)
+    with open(rejected_path, "w", encoding="utf-8") as f:
+        f.write("Files Roblox moderation rejected. The uploader does not send these again by itself.\n"
+                "In the game they play silent (sounds) or show blank (pictures).\n"
+                "To send them again anyway: run the uploader with --retry-failed\n\n")
+        for k in rejected:
+            f.write(k + "\n")
     pending = [k for k, r in files.items() if r.get("status") == "pending"]
     review = [k for k, r in files.items() if r.get("status") == "done"
               and str(r.get("state", "")).lower() == "reviewing"]
@@ -816,10 +847,17 @@ def main(argv=None) -> int:
               "(they won't be sent twice).")
     for line in too_big:
         print("Skipped " + line)
+    if rejected:
+        print(f"{len(rejected)} were rejected by Roblox moderation and will NOT be sent again by "
+              "themselves (sending rejected files again can get the account in trouble):")
+        for k in rejected[:40]:
+            print(f"  {k}")
+        print(f"  (list saved in {rejected_path}; in the game they play silent or show blank. "
+              "Only --retry-failed sends them again.)")
     if failed:
-        print(f"{len(failed)} failed:")
+        print(f"{len(failed)} failed (network or limit problems, not moderation):")
         for k, r in sorted(failed)[:40]:
-            why = r.get("error") or "rejected by Roblox moderation"
+            why = r.get("error") or "unknown error"
             print(f"  {k}: {why}")
         if len(failed) > 40:
             print(f"  ...and {len(failed) - 40} more (see {PROGRESS_NAME})")
@@ -829,7 +867,7 @@ def main(argv=None) -> int:
             print(f"{quota} sounds hit Roblox's sound upload limit (2,000 every 30 days when ID-verified). "
                   "Run the uploader again later to send them.")
         print("Run the uploader again to try the failed ones once more.")
-    if not failed and not pending and not too_big and got == len(jobs):
+    if not failed and not rejected and not pending and not too_big and got == len(jobs):
         print("Everything is uploaded.")
     return 0 if not failed else 1
 
