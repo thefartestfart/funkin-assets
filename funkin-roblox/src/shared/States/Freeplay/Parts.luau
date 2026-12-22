@@ -827,6 +827,45 @@ function DJ:onFinishAnim(name: string)
 	end
 end
 
+-- BaseFreeplayDJ.fistPumpIntro / fistPump / fistPumpLossIntro / fistPumpLoss: the rank slam's
+-- cheer (or the sulk for a loss), each part starting on the frame the player's data gives
+function DJ:fistPumpIntro()
+	self.state = "FistPumpIntro"
+	local p = self:prefix("fistPump")
+	if p then
+		self:playFlashAnimation(p, true, false, self:fistFrame("introStartFrame"))
+	end
+end
+
+function DJ:fistPump()
+	self.state = "FistPump"
+	local p = self:prefix("fistPump")
+	if p then
+		self:playFlashAnimation(p, true, false, self:fistFrame("loopStartFrame"))
+	end
+end
+
+function DJ:fistPumpLossIntro()
+	self.state = "FistPumpIntro"
+	local p = self:prefix("loss")
+	if p then
+		self:playFlashAnimation(p, true, false, self:fistFrame("introBadStartFrame"))
+	end
+end
+
+function DJ:fistPumpLoss()
+	self.state = "FistPump"
+	local p = self:prefix("loss")
+	if p then
+		self:playFlashAnimation(p, true, false, self:fistFrame("loopBadStartFrame"))
+	end
+end
+
+function DJ:fistFrame(key: string): number
+	local f = self.data.fistPump
+	return f and f[key] or 0
+end
+
 function DJ:onPlayerAction()
 	self.timeIdling = 0
 	self.seenIdleEasterEgg = false
@@ -878,6 +917,32 @@ function DJ:update(dt: number)
 			self.seenIdleEasterEgg = true
 		end
 		self.timeIdling = 0
+	elseif state == "FistPumpIntro" or state == "FistPump" then
+		-- AnimateAtlasFreeplayDJ: hold on a stretch of the cheer until the slam (endFrame -1: no hold)
+		local good, bad = self:prefix("fistPump"), self:prefix("loss")
+		local intro = state == "FistPumpIntro"
+		local idx = (self.sprite.animIndex or 1) - 1
+		if cur ~= nil and cur == good then
+			local endFrame = self:fistFrame(if intro then "introEndFrame" else "loopEndFrame")
+			if endFrame > -1 and idx >= endFrame then
+				self:playFlashAnimation(
+					good,
+					true,
+					false,
+					self:fistFrame(if intro then "introStartFrame" else "loopStartFrame")
+				)
+			end
+		elseif cur ~= nil and cur == bad then
+			local endFrame = self:fistFrame(if intro then "introBadEndFrame" else "loopBadEndFrame")
+			if endFrame > -1 and idx >= endFrame then
+				self:playFlashAnimation(
+					bad,
+					true,
+					false,
+					self:fistFrame(if intro then "introBadStartFrame" else "loopBadStartFrame")
+				)
+			end
+		end
 	elseif state == "Cartoon" then
 		local p = self:prefix("cartoon")
 		if p == nil then

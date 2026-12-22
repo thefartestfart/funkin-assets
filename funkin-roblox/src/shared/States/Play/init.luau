@@ -1208,6 +1208,7 @@ function Play:endSong()
 			tallies = table.clone(t),
 			isNewHighscore = isNewHighscore,
 			isPracticeMode = self.isPracticeMode,
+			prevScoreData = prev,
 		})
 		return
 	end

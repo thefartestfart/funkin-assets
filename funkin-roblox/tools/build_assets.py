@@ -1106,6 +1106,22 @@ def build_freeplay(build, ids_needed):
     for name, rel in (("freeplayRandom", "music/freeplayRandom/freeplayRandom"), ("fav", "sounds/fav"),
                       ("unfav", "sounds/unfav")):
         ok &= copy_audio(build, rel, name, ids_needed)
+    ok &= build_freeplay_ranks(build, ids_needed, done)
+    return ok
+
+
+RANK_SOUNDS = ("rankinbad", "rankinnormal", "rankinperfect", "loss", "good", "great", "excellent", "perfect")
+
+
+def build_freeplay_ranks(build, ids_needed, done):
+    """The rank badges on the capsules (SongMenuItem.FreeplayRank), the gold sparkle, and what the
+    rank slam after a new best uses (FreeplayState.rankAnimStart): sparks, the vignette, the sounds."""
+    ok = True
+    for rel in ("freeplay/rankbadges", "freeplay/sparkle", "freeplay/sparks", "freeplay/sparksadd"):
+        ok &= build_atlas(build, "images/" + rel, ids_needed)
+    ok &= build_picture(build, "freeplay/rankVignette", ids_needed, done)
+    for name in RANK_SOUNDS:
+        ok &= copy_audio(build, "sounds/ranks/" + name, "ranks_" + name, ids_needed)
     return ok
 
 

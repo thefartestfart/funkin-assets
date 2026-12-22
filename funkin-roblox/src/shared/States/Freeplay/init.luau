@@ -127,6 +127,15 @@ function Freeplay.new(manager, args: any?)
 	rememberedCharacterId = charId
 	self.characterId = charId
 	self.fromCharSelect = self.args.fromCharSelect == true
+	-- back from the results screen with a better rank: the rank slam plays on that song's capsule
+	self.fromResultsParams = self.args.fromResults
+	self.prepForNewRank = self.fromResultsParams ~= nil and self.fromResultsParams.playRankAnim == true
+	if self.fromResultsParams then
+		rememberedSongId = self.fromResultsParams.songId
+		if self.fromResultsParams.difficultyId then
+			rememberedDifficulty = self.fromResultsParams.difficultyId
+		end
+	end
 	self.player = Assets.getData("Players/" .. charId) or {}
 	self.styleData = Assets.getData("FreeplayStyles/" .. (self.player.freeplayStyle or charId))
 		or Assets.getData("FreeplayStyles/boy")
@@ -219,8 +228,45 @@ function Freeplay:create(layer: Frame)
 	root.BackgroundTransparency = 1
 	root.Size = UDim2.fromScale(1, 1)
 	root.ZIndex = 4000
+	root.AnchorPoint = Vector2.new(0.5, 0.5)
+	root.Position = UDim2.fromScale(0.5, 0.5)
 	root.Parent = layer
 	self.root = root
+	-- funnyCam's zoom: the whole screen scales around its middle
+	local funnyScale = Instance.new("UIScale")
+	funnyScale.Parent = root
+	self.funnyCam = { zoom = 1, ui = funnyScale, shakeTime = 0, shakeAmount = 0 }
+
+	-- rankCamera: its own layer on top, with the dark backdrop, the capsule being ranked and the sparks
+	local rankLayer = Instance.new("Frame")
+	rankLayer.Name = "FreeplayRank"
+	rankLayer.BackgroundTransparency = 1
+	rankLayer.Size = UDim2.fromScale(1, 1)
+	rankLayer.AnchorPoint = Vector2.new(0.5, 0.5)
+	rankLayer.Position = UDim2.fromScale(0.5, 0.5)
+	rankLayer.ZIndex = 4001
+	rankLayer.Parent = layer
+	self.rankLayer = rankLayer
+	local rankScale = Instance.new("UIScale")
+	rankScale.Parent = rankLayer
+	self.rankCam = { zoom = 1, ui = rankScale }
+	local rankBg = Instance.new("Frame")
+	rankBg.Name = "RankBg"
+	rankBg.BorderSizePixel = 0
+	rankBg.BackgroundColor3 = BLACK
+	rankBg.Size = UDim2.fromScale(1, 1)
+	rankBg.ZIndex = 1
+	rankBg.Parent = rankLayer
+	self.rankBg = { gui = rankBg, alpha = 0 }
+	-- rankCamera.fade: a black cover over the rank camera that fades in or out
+	local rankFade = Instance.new("Frame")
+	rankFade.Name = "RankFade"
+	rankFade.BorderSizePixel = 0
+	rankFade.BackgroundColor3 = BLACK
+	rankFade.Size = UDim2.fromScale(1, 1)
+	rankFade.ZIndex = 100000
+	rankFade.Parent = rankLayer
+	self.rankFade = { gui = rankFade, alpha = if self.prepForNewRank then 1 else 0 }
 
 	-- songs.push(null) is the Random capsule; then every level's songs in level order
 	local levelIds = Assets.listLevelIds()
@@ -448,6 +494,29 @@ function Freeplay:create(layer: Frame)
 	grad.zIndex = 800000
 	self.transitionGradient = grad
 
+	-- rankVignette: the edges flash in the rank's colour at the slam (ADD in the original)
+	local vignette = Sprite.image(root, "freeplay/rankVignette", BLACK, Vector2.new(640, 360))
+	vignette.scaleX, vignette.scaleY = 2, 2
+	vignette:updateHitbox()
+	vignette.alpha = 0
+	vignette.zIndex = self:nextZ()
+	self.rankVignette = vignette
+	-- the sparks that burst off the old badge when it's replaced
+	local sparks = Sprite.atlas(self.rankLayer, "freeplay/sparks", "", Vector2.new(400, 400))
+	sparks:addByPrefix("sparks", "sparks", 24, false)
+	sparks.visible = false
+	sparks.zIndex = 50
+	sparks.scaleX, sparks.scaleY = 0.5, 0.5
+	sparks.x, sparks.y = 517, 134
+	self.sparks = sparks
+	local sparksADD = Sprite.atlas(self.rankLayer, "freeplay/sparksadd", "", Vector2.new(400, 400))
+	sparksADD:addByPrefix("sparks add", "sparks add", 24, false)
+	sparksADD.visible = false
+	sparksADD.zIndex = 51
+	sparksADD.scaleX, sparksADD.scaleY = 0.5, 0.5
+	sparksADD.x, sparksADD.y = 498, 116
+	self.sparksADD = sparksADD
+
 	-- the intro
 	if self.fromCharSelect then
 		self:enterFromCharSel()
@@ -580,9 +649,281 @@ function Freeplay:onDJIntroDone()
 	self.backingImage.visible = true
 	self.backingCard:introDone()
 
+	if self.prepForNewRank and self.fromResultsParams then
+		self:rankAnimStart(self.fromResultsParams, self:currentCapsule())
+		albumRoll:skipIntro()
+		albumRoll:showStars()
+	end
+
 	local index = table.find(self.allDifficulties, self.currentDifficulty) or 0
 	self:refreshDots(5, index - 1, index - 1)
 	self:fadeDots(true)
+end
+
+------------------------------------------------------------------------
+-- the rank slam (FreeplayState.rankAnimStart, rankDisplayNew, rankAnimSlam)
+------------------------------------------------------------------------
+
+-- IntervalShake.shake: every interval the object jumps to a random spot around where it was,
+-- by up to intensity times its width, the intensity easing from start to end
+local function intervalShake(
+	clock,
+	obj: any,
+	width: number,
+	duration: number,
+	interval: number,
+	startI: number,
+	endI: number,
+	ease: ((number) -> number)?,
+	onDone: (() -> ())?
+)
+	local baseX, baseY = obj.x, obj.y
+	local elapsed = 0
+	local loops = math.floor(duration / interval)
+	clock:timer(interval, loops, function(_, left)
+		elapsed += interval
+		local scale = elapsed / duration
+		if ease then
+			scale = 1 - ease(scale)
+		end
+		local cur = endI + (startI - endI) * scale
+		obj.x = baseX + (math.random() * 2 - 1) * cur * width
+		obj.y = baseY + (math.random() * 2 - 1) * cur * width
+		if left == 0 then
+			obj.x, obj.y = baseX, baseY
+			if onDone then
+				onDone()
+			end
+		end
+	end)
+end
+
+-- rankCamera.fade(black, duration, fadeIn): the black cover goes from shown to clear
+function Freeplay:rankFadeIn(duration: number)
+	self.clock:cancelTweensOf(self.rankFade)
+	self.rankFade.alpha = 1
+	self.clock:tweenProps(self.rankFade, { alpha = 0 }, duration)
+end
+
+function Freeplay:rankAnimStart(fromResults: any, capsuleToRank: any)
+	if not capsuleToRank then
+		return
+	end
+	local clock = self.clock
+	self.uiState = "Interacting"
+	capsuleToRank.sparkle.alpha = 0
+	rememberedSongId = fromResults.songId
+	rememberedDifficulty = fromResults.difficultyId or rememberedDifficulty
+	capsuleToRank.fakeRanking.visible = true
+	capsuleToRank.fakeRanking.alpha = 0
+
+	self:changeSelection()
+	self:changeDiff()
+
+	if fromResults.newRank == "SHIT" then
+		self.dj:fistPumpLossIntro()
+	else
+		self.dj:fistPumpIntro()
+	end
+
+	self:rankFadeIn(0.5)
+	Audio.fadeOut(0.01, 0)
+	self.rankBg.alpha = 1
+
+	if fromResults.oldRank ~= nil then
+		SongMenuItem.setRank(capsuleToRank.fakeRanking, fromResults.oldRank)
+		SongMenuItem.setRank(capsuleToRank.fakeBlurredRanking, fromResults.oldRank)
+		self.sparksADD.color = SongMenuItem.rankColor(fromResults.oldRank)
+		capsuleToRank.fakeRanking.alpha = 1
+	end
+
+	capsuleToRank.doLerp = false
+	self.originalPosX, self.originalPosY = 320.488, 235.6
+	capsuleToRank.ranking.visible = false
+	capsuleToRank.blurredRanking.visible = false
+
+	local rc, fc = self.rankCam, self.funnyCam
+	rc.zoom = 1.85
+	clock:tweenProps(rc, { zoom = 1.8 }, 0.6, Ease.sineIn)
+	fc.zoom = 1.15
+	clock:tweenProps(fc, { zoom = 1.1 }, 0.6, Ease.sineIn)
+
+	-- capsuleToRank.cameras = [rankCamera]
+	capsuleToRank.gui.Parent = self.rankLayer
+	capsuleToRank.gui.ZIndex = 10
+	self.rankingCapsule = capsuleToRank
+	local w = capsuleToRank.capsuleWidth * 0.8
+	local h = capsuleToRank.capsuleHeight * 0.8
+	capsuleToRank.x, capsuleToRank.y = (GAME_W / 2) - (w / 2), (GAME_H / 2) - (h / 2)
+
+	clock:wait(0.5, function()
+		self:rankDisplayNew(fromResults, capsuleToRank)
+	end)
+end
+
+function Freeplay:rankDisplayNew(fromResults: any, capsuleToRank: any)
+	local clock = self.clock
+	local ranking, blurred = capsuleToRank.ranking, capsuleToRank.blurredRanking
+	ranking.visible = true
+	blurred.visible = true
+	local icon = fromResults and fromResults.newRank and SongMenuItem.RANK_ICON[fromResults.newRank]
+	ranking.rank, blurred.rank = fromResults.newRank, fromResults.newRank
+	for _, r in { ranking, blurred } do
+		if icon then
+			r:play(icon, true)
+		end
+		r.scaleX, r.scaleY = 20, 20
+		clock:tweenProps(r, { scaleX = 0.9, scaleY = 0.9 }, 0.1)
+	end
+
+	clock:wait(0.1, function()
+		capsuleToRank.fakeRanking.visible = false
+		capsuleToRank.fakeBlurredRanking.visible = false
+		if fromResults.oldRank ~= nil then
+			local sparks, add = self.sparks, self.sparksADD
+			sparks.visible = true
+			add.visible = true
+			sparks:play("sparks", true)
+			add:play("sparks add", true)
+			sparks:centerOrigin()
+			add:centerOrigin()
+			sparks.onFinish = function()
+				sparks.visible = false
+				add.visible = false
+			end
+		end
+		local rank = fromResults.newRank
+		if rank == "SHIT" then
+			Audio.playOnce("ranks_rankinbad")
+		elseif rank == "PERFECT" or rank == "PERFECT_GOLD" then
+			Audio.playOnce("ranks_rankinperfect")
+		else
+			Audio.playOnce("ranks_rankinnormal")
+		end
+		local rc = self.rankCam
+		clock:cancelTweensOf(rc)
+		rc.zoom = 1.3
+		clock:tweenProps(rc, { zoom = 1.5 }, 0.3, Ease.backInOut)
+		capsuleToRank.x -= 10
+		capsuleToRank.y -= 20
+		clock:cancelTweensOf(self.funnyCam)
+		clock:tweenProps(self.funnyCam, { zoom = 1.05 }, 0.3, Ease.elasticOut)
+		capsuleToRank.angle = -3
+		clock:tweenProps(capsuleToRank, { angle = 0 }, 0.5, Ease.backOut)
+		intervalShake(clock, capsuleToRank, capsuleToRank.capsuleWidth * 0.8, 0.3, 1 / 30, 0.1, 0, Ease.quadOut)
+	end)
+
+	clock:wait(0.4, function()
+		clock:cancelTweensOf(self.funnyCam)
+		clock:tweenProps(self.funnyCam, { zoom = 1 }, 0.8, Ease.sineIn)
+		clock:tweenProps(self.rankCam, { zoom = 1.2 }, 0.8, Ease.backIn)
+		clock:tweenProps(
+			capsuleToRank,
+			{ x = self.originalPosX - 7, y = self.originalPosY - 80 },
+			0.8 + 0.5,
+			Ease.quartIn
+		)
+	end)
+
+	clock:wait(0.6, function()
+		self:rankAnimSlam(fromResults, capsuleToRank)
+	end)
+end
+
+function Freeplay:rankAnimSlam(fromResults: any, capsuleToRank: any)
+	local clock = self.clock
+	clock:tweenProps(self.rankBg, { alpha = 0 }, 0.5, Ease.expoIn)
+	local rank = fromResults and fromResults.newRank
+	local slamSound = ({
+		SHIT = "ranks_loss",
+		GOOD = "ranks_good",
+		GREAT = "ranks_great",
+		EXCELLENT = "ranks_excellent",
+		PERFECT = "ranks_perfect",
+		PERFECT_GOLD = "ranks_perfect",
+	})[rank or ""] or "ranks_loss"
+	Audio.playOnce(slamSound)
+
+	clock:tweenProps(capsuleToRank, { targetX = self.originalPosX, targetY = self.originalPosY }, 0.5, Ease.expoOut)
+	clock:wait(0.5, function()
+		self.funnyCam.shakeTime, self.funnyCam.shakeAmount = 0.35, 0.0045
+		if rank == "SHIT" then
+			self.dj:fistPumpLoss()
+		else
+			self.dj:fistPump()
+		end
+		local rc, fc = self.rankCam, self.funnyCam
+		clock:cancelTweensOf(rc)
+		clock:cancelTweensOf(fc)
+		rc.zoom = 0.8
+		fc.zoom = 0.8
+		clock:tweenProps(rc, { zoom = 1 }, 1, Ease.elasticOut)
+		clock:tweenProps(fc, { zoom = 1 }, 0.8, Ease.elasticOut)
+
+		for i, capsule in self.capsules do
+			local index = i - 1
+			local distFromSelected = math.abs(index - self.curSelected) - 1
+			if distFromSelected < 5 then
+				if index == self.curSelected then
+					clock:cancelTweensOf(capsule)
+					capsule:fadeAnim(rank)
+					local v = self.rankVignette
+					v.color = capsule:getTrailColor()
+					v.alpha = 1
+					clock:tweenProps(v, { alpha = 0 }, 0.6, Ease.expoOut)
+					capsule.doLerp = false
+					capsule.x, capsule.y = self.originalPosX, self.originalPosY
+					intervalShake(
+						clock,
+						capsule,
+						capsule.capsuleWidth * 0.8,
+						0.6,
+						1 / 24,
+						0.12,
+						0,
+						Ease.quadOut,
+						function()
+							capsule.doLerp = true
+							-- capsule.cameras = [funnyCam]
+							capsule.gui.Parent = self.root
+							capsule.gui.ZIndex = self.capsuleZ + i
+							if self.rankingCapsule == capsule then
+								self.rankingCapsule = nil
+							end
+							-- now the menu can be used
+							self.uiState = "Idle"
+							capsule.sparkle.alpha = 0.7
+							self:playCurSongPreview(capsule)
+						end
+					)
+					clock:tweenProps(capsule, { angle = 0 }, 0.5, Ease.backOut)
+				else
+					clock:wait(distFromSelected / 20, function()
+						capsule.doLerp = false
+						capsule.angle = (math.random() * 2 - 1) * (10 - distFromSelected * 2)
+						clock:tweenProps(capsule, { angle = 0 }, 0.5, Ease.backOut)
+						intervalShake(
+							clock,
+							capsule,
+							capsule.capsuleWidth * 0.8,
+							0.6,
+							1 / 24,
+							0.12 / (distFromSelected + 1),
+							0,
+							Ease.quadOut,
+							function()
+								capsule.doLerp = true
+							end
+						)
+					end)
+				end
+			end
+		end
+	end)
+
+	clock:wait(2, function()
+		self.prepForNewRank = false
+	end)
 end
 
 ------------------------------------------------------------------------
@@ -790,6 +1131,10 @@ end
 
 function Freeplay:changeSelection(change: number?)
 	local delta = change or 0
+	-- a change of song ends the rank slam's hold on the previews
+	if delta ~= 0 and self.prepForNewRank then
+		self.prepForNewRank = false
+	end
 	local prevSelected = self.curSelected
 	local count = #self.capsules
 	self.curSelected += delta
@@ -799,7 +1144,7 @@ function Freeplay:changeSelection(change: number?)
 	if self.curSelected >= count then
 		self.curSelected = 0
 	end
-	if self.curSelected ~= prevSelected then
+	if not self.prepForNewRank and self.curSelected ~= prevSelected then
 		Audio.playOnce("scrollMenu", 0.4)
 	end
 
@@ -818,7 +1163,7 @@ function Freeplay:changeSelection(change: number?)
 
 	self:changeDiff()
 	cur = self:currentCapsule()
-	cur:refreshDisplay()
+	cur:refreshDisplay(cur.freeplayData == nil)
 
 	for i, capsule in self.capsules do
 		capsule.forceHighlight = false
@@ -838,7 +1183,7 @@ function Freeplay:changeSelection(change: number?)
 		end
 	end
 
-	if #self.capsules > 0 and self:canInteract() then
+	if #self.capsules > 0 and not self.prepForNewRank and self:canInteract() then
 		if Audio.music then
 			Audio.music:Pause()
 		end
@@ -950,7 +1295,7 @@ function Freeplay:changeDiff(change: number?, force: boolean?)
 		-- the list may have been rebuilt, so look the capsule up again
 		local now = self:currentCapsule()
 		if delta ~= 0 and now then
-			now:refreshDisplay()
+			now:refreshDisplay(not self.prepForNewRank)
 		end
 	else
 		self.intendedScore = 0
@@ -1343,6 +1688,11 @@ function Freeplay:update(dt: number)
 	if self.destroyed then
 		return -- closed by a timer this frame
 	end
+	if self.funnyCam.shakeTime > 0 then
+		self.funnyCam.shakeTime -= dt
+	end
+	self.sparks:update(dt)
+	self.sparksADD:update(dt)
 
 	if self:canInteract() then
 		if Controls.justPressed("FREEPLAY_FAVORITE") then
@@ -1533,6 +1883,27 @@ function Freeplay:render()
 	self.ostName:render(cam)
 	self.charSelectHint:render(cam)
 	self.transitionGradient:render(cam)
+	self.rankVignette:render(cam)
+	self:renderRank()
+end
+
+-- funnyCam and rankCamera: their zoom (and the slam's shake) on the two layers
+function Freeplay:renderRank()
+	local fc, rc = self.funnyCam, self.rankCam
+	fc.ui.Scale = fc.zoom
+	local sx, sy = 0, 0
+	if fc.shakeTime > 0 then
+		sx = (math.random() * 2 - 1) * fc.shakeAmount * GAME_W
+		sy = (math.random() * 2 - 1) * fc.shakeAmount * GAME_H
+	end
+	self.root.Position = UDim2.fromScale(0.5 + sx / GAME_W, 0.5 + sy / GAME_H)
+	rc.ui.Scale = rc.zoom
+	self.rankBg.gui.BackgroundTransparency = 1 - 0.827 * self.rankBg.alpha
+	self.rankBg.gui.Visible = self.rankBg.alpha > 0
+	self.rankFade.gui.BackgroundTransparency = 1 - self.rankFade.alpha
+	self.rankFade.gui.Visible = self.rankFade.alpha > 0
+	self.sparks:render(nil)
+	self.sparksADD:render(nil)
 end
 
 function Freeplay:destroy()
@@ -1545,6 +1916,9 @@ function Freeplay:destroy()
 	table.clear(self.connections)
 	if self.root then
 		self.root:Destroy()
+	end
+	if self.rankLayer then
+		self.rankLayer:Destroy()
 	end
 end
 

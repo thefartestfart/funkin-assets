@@ -4,7 +4,8 @@
 --
 -- Like FlxSpriteGroup, every piece's position is relative to the capsule's x, y.
 -- Each capsule draws in its own frame, so a later capsule draws over an earlier one.
--- Not included: rank badges and sparkles (no scores to rank yet), the "new" badge,
+-- The rank badge glows through a blur shader and an ADD blend in the original; Roblox has neither,
+-- so its blurred copy is drawn see-through on top. Not included: the "new" badge,
 -- and the blur shader on the glow (an outline stands in for it). The original's grey shader on
 -- capsules that aren't picked is made but never put on anything, so those capsules aren't darkened.
 
@@ -181,6 +182,36 @@ function SongMenuItem.new(fp, zIndex: number)
 	icon.visible = false
 	self.pixelIcon = add(icon, 160, 35)
 	self.iconChar = ""
+
+	-- FreeplayRank: the rank badge (the fake one is the old rank during the rank slam), then the
+	-- sparkle that a Perfect (gold) badge gets every few seconds
+	local function newRank(): any
+		local r = Sprite.atlas(frame, "freeplay/rankbadges", "", Vector2.new(40, 50))
+		r:addByPrefix("PERFECT", "PERFECT rank0", 24, false)
+		r:addByPrefix("EXCELLENT", "EXCELLENT rank0", 24, false)
+		r:addByPrefix("GOOD", "GOOD rank0", 24, false)
+		r:addByPrefix("PERFECTSICK", "PERFECT rank GOLD", 24, false)
+		r:addByPrefix("GREAT", "GREAT rank0", 24, false)
+		r:addByPrefix("LOSS", "LOSS rank0", 24, false)
+		r.scaleX, r.scaleY = 0.9, 0.9
+		r:updateHitbox()
+		r.visible = false
+		r.rank = nil
+		return add(r, 420, 41)
+	end
+	self.fakeRanking = newRank()
+	self.fakeBlurredRanking = newRank()
+	self.ranking = newRank()
+	self.blurredRanking = newRank()
+	self.fakeBlurredRanking.blurred = true
+	self.blurredRanking.blurred = true
+	local sparkle = Sprite.atlas(frame, "freeplay/sparkle", "", Vector2.new(40, 40))
+	sparkle:addByPrefix("sparkle", "sparkle Export0", 24, false)
+	sparkle:play("sparkle", true)
+	sparkle.scaleX, sparkle.scaleY = 0.8, 0.8
+	sparkle.visible = false
+	sparkle.alpha = 0.7
+	self.sparkle = add(sparkle, 420, 41)
 
 	local fav = Sprite.atlas(frame, "freeplay/favHeart", "", Vector2.new(50, 50))
 	fav:addByPrefix("fav", "favorite heart", 24, false)
@@ -436,11 +467,79 @@ function SongMenuItem:checkWeek()
 	self.weekOffsetX, self.weekOffsetY = offsets[1] or 0, offsets[2] or 0
 end
 
+-- ScoringRank.getFreeplayRankIconAsset
+local RANK_ICON = {
+	PERFECT_GOLD = "PERFECTSICK",
+	PERFECT = "PERFECT",
+	EXCELLENT = "EXCELLENT",
+	GREAT = "GREAT",
+	GOOD = "GOOD",
+	SHIT = "LOSS",
+}
+SongMenuItem.RANK_ICON = RANK_ICON
+
+-- ScoringRank.getRankingFreeplayColor
+local RANK_COLOR = {
+	SHIT = Color3.fromRGB(0x60, 0x44, 0xFF),
+	GOOD = Color3.fromRGB(0xEF, 0x87, 0x64),
+	GREAT = Color3.fromRGB(0xEA, 0xF6, 0xFF),
+	EXCELLENT = Color3.fromRGB(0xFD, 0xCB, 0x42),
+	PERFECT = Color3.fromRGB(0xFF, 0x58, 0xB4),
+	PERFECT_GOLD = Color3.fromRGB(0xFF, 0xB6, 0x19),
+}
+function SongMenuItem.rankColor(rank: string?): Color3
+	return RANK_COLOR[rank or ""] or RANK_COLOR.SHIT
+end
+
+-- FreeplayRank.set_rank: shown and playing its badge, or hidden for no rank
+function SongMenuItem.setRank(r: any, rank: string?)
+	r.rank = rank
+	local icon = rank and RANK_ICON[rank]
+	if not icon then
+		r.visible = false
+		return
+	end
+	r.visible = true
+	r:play(icon, true)
+	r:updateHitbox()
+end
+
+-- SongMenuItem.updateScoringRank: the badge, and the sparkle for a Perfect (gold)
+function SongMenuItem:updateScoringRank(rank: string?)
+	if self.sparkleTimer then
+		self.sparkleTimer:cancel()
+		self.sparkleTimer = nil
+	end
+	self.sparkle.visible = false
+	SongMenuItem.setRank(self.ranking, rank)
+	SongMenuItem.setRank(self.blurredRanking, rank)
+	if rank == "PERFECT_GOLD" then
+		self.sparkleTimer = self.fp.clock:wait(1, function()
+			self:sparkleEffect()
+		end)
+		self.sparkle.visible = true
+	end
+end
+
+function SongMenuItem:sparkleEffect()
+	local s, r = self.sparkle, self.ranking
+	s.rx = r.rx + (math.random() * 23 - 20)
+	s.ry = r.ry + (math.random() * 33 - 29)
+	s:play("sparkle", true)
+	self.sparkleTimer = self.fp.clock:wait(1.2 + math.random() * 3.3, function()
+		self:sparkleEffect()
+	end)
+end
+
 function SongMenuItem:checkClip()
 	local clipSize = 290
 	local clipType = 0
-	-- no rank badge yet, so the heart sits at 405
-	self.favIcon.rx = 405
+	if self.ranking.visible or self.fakeRanking.visible then
+		self.favIcon.rx = 370
+		clipType += 1
+	else
+		self.favIcon.rx = 405
+	end
 	if self.favIcon.visible then
 		clipType += 1
 	end
@@ -487,12 +586,14 @@ function SongMenuItem:updateDifficultyRating(newRating: number)
 	self:setDigit(d[2], newRating % 10)
 end
 
-function SongMenuItem:refreshDisplay(_updateRank: boolean?)
+function SongMenuItem:refreshDisplay(updateRank: boolean?)
 	local data = self.freeplayData
 	if data == nil then
 		self:setText("Random")
 		self.pixelIcon.visible = false
 		self.iconValid = false
+		self.ranking.visible = false
+		self.blurredRanking.visible = false
 		self.favIcon.visible = false
 	else
 		self:setText(data:fullSongName())
@@ -505,6 +606,9 @@ function SongMenuItem:refreshDisplay(_updateRank: boolean?)
 		end
 		self:updateBPM(math.floor(data:songStartingBpm()))
 		self:updateDifficultyRating(data:difficultyRating())
+		if updateRank ~= false then
+			self:updateScoringRank(data:scoringRank())
+		end
 		self.favIcon.visible = data:isFav()
 		self:checkClip()
 	end
@@ -608,6 +712,8 @@ function SongMenuItem:updateSelected()
 	self.capsule.offsetX = if isSelected then 0 else -5
 	self.capsule:play(if isSelected then "selected" else "unselected")
 	self.favIcon.alpha = if isSelected then 1 else 0.6
+	self.ranking.alpha = if isSelected then 1 else 0.7
+	self.ranking.color = if isSelected then WHITE else Color3.fromRGB(0xAA, 0xAA, 0xAA)
 	if t.tooLong then
 		self:resetText()
 	end
@@ -661,6 +767,10 @@ function SongMenuItem:update(dt: number)
 	end
 	capsule:update(dt)
 	self.favIcon:update(dt)
+	for _, r in { self.ranking, self.blurredRanking, self.fakeRanking, self.fakeBlurredRanking, self.sparkle } do
+		r:update(dt)
+	end
+	self:updateBurst(dt)
 	if self.pixelIcon.update then
 		self.pixelIcon:update(dt)
 	end
@@ -673,9 +783,30 @@ function SongMenuItem:render(cam)
 		return
 	end
 	local x, y = self.x, self.y
+	local angle = self.angle or 0
+	local b = self.burst
+	if b then
+		b.gui.Visible = b.visible
+		if b.visible then
+			b:centerOrigin()
+			b.x, b.y = x + self.capsule.rx, y + self.capsule.ry
+			b.angle = angle
+			b:render(cam)
+		end
+	end
 	for _, p in self.parts do
 		p.x, p.y = x + p.rx, y + p.ry
-		p:render(cam)
+		-- FlxSpriteGroup.angle turns every piece around its own middle
+		p.angle = angle
+		if p.blurred then
+			-- the blurred glow copy of the badge, drawn faint
+			local a = p.alpha
+			p.alpha = a * 0.35
+			p:render(cam)
+			p.alpha = a
+		else
+			p:render(cam)
+		end
 	end
 
 	local week = self.weekText
@@ -683,7 +814,15 @@ function SongMenuItem:render(cam)
 	if week.Visible then
 		-- drawn at 0.9 scale around its middle
 		local tx, ty = x + 291 - self.weekOffsetX, y + 88 - self.weekOffsetY
-		week.Position = UDim2.fromScale((tx + 2) / GAME_W, (ty + 1) / GAME_H)
+		local z = if cam and cam.zoom then cam.zoom else 1
+		local wx, wy = tx + 2, ty + 1
+		if z ~= 1 then
+			wx = GAME_W / 2 + (wx - GAME_W / 2) * z
+			wy = GAME_H / 2 + (wy - GAME_H / 2) * z
+		end
+		week.Position = UDim2.fromScale(wx / GAME_W, wy / GAME_H)
+		week.TextSize = math.floor(20 * z + 0.5)
+		week.Rotation = angle
 		week.TextTransparency = 1 - math.clamp(self.bpmText.alpha, 0, 1)
 	end
 
@@ -698,7 +837,15 @@ function SongMenuItem:render(cam)
 		clip.AnchorPoint = Vector2.new(0.5, 0.5)
 		clip.Position = UDim2.fromScale((x + t.rx + w / 2) / GAME_W, (y + t.ry + t.height / 2) / GAME_H)
 		clip.Size = UDim2.fromScale(w / GAME_W, t.height / GAME_H)
-		t.uiScale.Scale = t.scale
+		clip.Rotation = angle
+		local z = if cam and cam.zoom then cam.zoom else 1
+		if z ~= 1 then
+			local cx, cy = x + t.rx + w / 2, y + t.ry + t.height / 2
+			cx = GAME_W / 2 + (cx - GAME_W / 2) * z
+			cy = GAME_H / 2 + (cy - GAME_H / 2) * z
+			clip.Position = UDim2.fromScale(cx / GAME_W, cy / GAME_H)
+		end
+		t.uiScale.Scale = t.scale * (if cam and cam.zoom then cam.zoom else 1)
 		local label = t.label
 		label.Position = UDim2.fromScale(-t.offsetX / w + 2 / w, 0)
 		label.Size = UDim2.fromScale(t.width / w, 1)
@@ -711,7 +858,53 @@ function SongMenuItem:render(cam)
 	end
 end
 
+-- fadeAnim: after the rank slam, a copy of the capsule in the rank's colour grows out of it and
+-- fades (the original draws an ADD-blended trail of it; this is the same burst, drawn once)
+function SongMenuItem:fadeAnim(newRank: string?)
+	local burst = self.burst
+	if not burst then
+		local style = self.fp.styleData or {}
+		burst = Sprite.atlas(
+			self.gui,
+			style.capsuleAsset or "freeplay/freeplayCapsule/capsule/freeplayCapsule",
+			"",
+			Vector2.new(612, 132)
+		)
+		burst:addByPrefix("selected", "mp3 capsule w backing0", 24, true)
+		burst:play("selected")
+		burst.zIndex = 0
+		self.burst = burst
+	end
+	self.trailColor = SongMenuItem.rankColor(newRank or self.ranking.rank)
+	burst.color = self.trailColor
+	burst.visible = true
+	burst.t = 0
+end
+
+function SongMenuItem:getTrailColor(): Color3
+	return self.trailColor or RANK_COLOR.SHIT
+end
+
+function SongMenuItem:updateBurst(dt: number)
+	local b = self.burst
+	if not (b and b.visible) then
+		return
+	end
+	b.t += dt
+	local grow = math.min(b.t / 0.5, 1)
+	local scale = REAL_SCALED * (1 + 1.5 * grow)
+	b.scaleX, b.scaleY = scale, scale
+	local fade = math.min(b.t / 0.6, 1)
+	b.alpha = 0.6 * (1 - (1 - (1 - fade) * (1 - fade)))
+	if b.t >= 0.6 then
+		b.visible = false
+	end
+end
+
 function SongMenuItem:destroy()
+	if self.sparkleTimer then
+		self.sparkleTimer:cancel()
+	end
 	self:_cancelMove()
 	self.gui:Destroy()
 end

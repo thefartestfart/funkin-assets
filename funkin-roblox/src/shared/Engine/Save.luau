@@ -47,6 +47,45 @@ function Save.setSongScore(songId: string, difficultyId: string, variation: stri
 	end
 end
 
+-- Scoring.calculateRank from a saved score's tallies: "PERFECT_GOLD", "PERFECT", "EXCELLENT",
+-- "GREAT", "GOOD" or "SHIT" (the results screen's MEH), or nil when there's nothing to rank
+function Save.calculateRank(data: ScoreData?): string?
+	local t = data and data.tallies
+	if not t or (t.totalNotes or 0) == 0 then
+		return nil
+	end
+	if t.sick == t.totalNotes then
+		return "PERFECT_GOLD"
+	end
+	local c = math.clamp(((t.sick or 0) + (t.good or 0) - (t.missed or 0)) / t.totalNotes, 0, 1)
+	if c == 1 then
+		return "PERFECT"
+	elseif c >= 0.9 then
+		return "EXCELLENT"
+	elseif c >= 0.8 then
+		return "GREAT"
+	elseif c >= 0.6 then
+		return "GOOD"
+	end
+	return "SHIT"
+end
+
+-- ScoringRank's order, for "is this rank better" (nil ranks below every rank)
+local RANK_VALUE = { PERFECT_GOLD = 5, PERFECT = 4, EXCELLENT = 3, GREAT = 2, GOOD = 1, SHIT = 0, MEH = 0 }
+function Save.rankBetter(a: string?, b: string?): boolean
+	if a ~= nil and b == nil then
+		return true
+	end
+	if a == nil or b == nil then
+		return false
+	end
+	return (RANK_VALUE[a] or -1) > (RANK_VALUE[b] or -1)
+end
+
+function Save.getSongRank(songId: string, difficultyId: string, variation: string?): string?
+	return Save.calculateRank(Save.getSongScore(songId, difficultyId, variation))
+end
+
 -- Favourite songs in freeplay, stored as "songId:variation" like Save.isSongFavorited
 local favorites: { [string]: boolean } = {}
 

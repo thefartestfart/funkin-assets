@@ -263,6 +263,11 @@ function FreeplaySongData:previewTimes(): (number, number)
 	return start, finish
 end
 
+-- the rank of the best saved score on the current difficulty (FreeplaySongData.scoringRank)
+function FreeplaySongData:scoringRank(): string?
+	return Save.getSongRank(self.data.id, self.state.rememberedDifficulty, self:curVariation())
+end
+
 -- no "new song" marks yet (the original reads this from the save)
 function FreeplaySongData:isNew(): boolean
 	return false

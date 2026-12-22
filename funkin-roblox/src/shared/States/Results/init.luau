@@ -27,6 +27,7 @@ local Engine = Funkin.Engine
 local AnimateSprite = require(Engine.AnimateSprite)
 local Assets = require(Engine.Assets)
 local Audio = require(Engine.Audio)
+local Save = require(Engine.Save)
 local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Controls = require(Engine.Controls)
@@ -1106,11 +1107,23 @@ function Results:leave()
 	if self.args.storyMode then
 		self.manager:switch(require(States:FindFirstChild("StoryMenu") :: ModuleScript) :: any, nil, opts)
 	else
-		self.manager:switch(
-			require(States:FindFirstChild("MainMenu") :: ModuleScript) :: any,
-			{ openFreeplay = true },
-			opts
-		)
+		-- a better rank than the song had (ResultState: isScoreValid and isPersonalBest) plays the
+		-- rank slam on its capsule back in Freeplay
+		local menuArgs: any = { openFreeplay = true }
+		local newRank = if self.rank == "MEH" then "SHIT" else self.rank
+		local oldRank = Save.calculateRank(self.args.prevScoreData)
+		if not self.args.isPracticeMode and Save.rankBetter(newRank, oldRank) then
+			menuArgs.freeplayArgs = {
+				fromResults = {
+					oldRank = oldRank,
+					newRank = newRank,
+					songId = self.args.songId,
+					difficultyId = self.args.difficulty,
+					playRankAnim = true,
+				},
+			}
+		end
+		self.manager:switch(require(States:FindFirstChild("MainMenu") :: ModuleScript) :: any, menuArgs, opts)
 	end
 end
 

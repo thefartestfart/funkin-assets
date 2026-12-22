@@ -3,6 +3,13 @@
 -- "rbxassetid://0" means "not uploaded yet" (the game shows a stand-in).
 return {
 	Images = {
+		["freeplay_rankbadges_1"] = "rbxassetid://0",
+		["freeplay_sparkle_1"] = "rbxassetid://0",
+		["freeplay_sparks_1"] = "rbxassetid://0",
+		["freeplay_sparks_2"] = "rbxassetid://0",
+		["freeplay_sparksadd_1"] = "rbxassetid://0",
+		["freeplay_sparksadd_2"] = "rbxassetid://0",
+		["freeplay_rankVignette_1"] = "rbxassetid://0",
 		["freeplay_albumRoll_dissonance_1"] = "rbxassetid://0",
 		["characters_monster-monster-only_1"] = "rbxassetid://0",
 		["characters_monster-monster-only_2"] = "rbxassetid://0",
@@ -12390,6 +12397,14 @@ return {
 		["cshq_twisss_393"] = "rbxassetid://103960371343701",
 	},
 	Sounds = {
+		["ranks_rankinbad"] = "rbxassetid://0",
+		["ranks_rankinnormal"] = "rbxassetid://0",
+		["ranks_rankinperfect"] = "rbxassetid://0",
+		["ranks_loss"] = "rbxassetid://0",
+		["ranks_good"] = "rbxassetid://0",
+		["ranks_great"] = "rbxassetid://0",
+		["ranks_excellent"] = "rbxassetid://0",
+		["ranks_perfect"] = "rbxassetid://0",
 		["carPass0"] = "rbxassetid://0",
 		["carPass1"] = "rbxassetid://0",
 		["train_passes"] = "rbxassetid://0",
