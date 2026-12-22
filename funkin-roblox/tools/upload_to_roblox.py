@@ -617,12 +617,22 @@ def ask_creator(args, progress: dict) -> dict:
         print("That should be only digits, like 123456789.")
 
 
+_KEY_CACHE: list = []
+
+
+def clean_key(raw: str) -> str:
+    """A pasted key can pick up spaces, line breaks or quotes; none of them belong in it."""
+    return re.sub(r"\s+", "", raw).strip("\"'")
+
+
 def get_key() -> str:
-    key = os.environ.get("ROBLOX_API_KEY", "").strip()
-    if key:
-        return key
+    """Asked for once per run: the check and the upload use the same key."""
+    if _KEY_CACHE:
+        return _KEY_CACHE[0]
+    key = clean_key(os.environ.get("ROBLOX_API_KEY", ""))
     while not key:
-        key = getpass.getpass("Paste your Roblox API key (it stays hidden, press Enter): ").strip()
+        key = clean_key(getpass.getpass("Paste your Roblox API key (it stays hidden, press Enter): "))
+    _KEY_CACHE.append(key)
     return key
 
 
