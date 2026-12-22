@@ -49,6 +49,7 @@ return {
 				opponent = "sonic",
 				girl = "",
 			},
+			album = "dissonance",
 			stage = "whiteAcropolis",
 			noteStyle = "dissonance",
 			ratings = {

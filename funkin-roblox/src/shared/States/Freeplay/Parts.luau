@@ -138,6 +138,8 @@ function ScrollingText:updateText(newText: string)
 	self.frameHeight = self.size * 1.2 + 4
 	self.width = self.frameWidth
 	local needed = math.ceil(self.widthMeh / self.frameWidth) + 1
+	-- a short line ("BOY" in place of the original "BOYFRIEND") needs more copies to reach across
+	needed = math.max(needed, math.ceil((GAME_W + self.frameWidth) / (self.frameWidth + 20)) + 1)
 	self.positions = {}
 	for i = 0, needed - 1 do
 		table.insert(self.positions, i * self.frameWidth + i * 20)
@@ -166,7 +168,9 @@ function ScrollingText:update(dt: number)
 				resort = true
 			end
 		else
-			if px > fw * 2 then
+			-- wraps once it has passed the whole row of copies (fw * 2 for the original's long
+			-- lines, which only ever had 3 copies), so a short line still reaches across
+			if px > math.max(fw * 2, #self.positions * (fw + 20) - fw) then
 				self.positions[i] = self.positions[1] - fw - self.placementOffset
 				resort = true
 			end
@@ -1302,7 +1306,8 @@ function AlbumRoll:updateAlbum()
 		return
 	end
 	self.newAlbumArt:replaceSprite("0001", data.albumArtAsset)
-	self:buildAlbumTitle(data.albumTitleAsset, data.albumTitleOffsets)
+	-- an album with no title picture (the Dissonance cover) shows only its cover
+	self:buildAlbumTitle(data.albumTitleAsset or "freeplay/albumRoll/no-title", data.albumTitleOffsets)
 	if self.exitMover then
 		self.exitMover({ self.albumTitle }, { x = GAME_W, speed = 0.4 })
 	end

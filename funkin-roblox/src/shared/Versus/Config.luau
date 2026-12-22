@@ -44,7 +44,6 @@ local WEEK_ORDER = {
 	"DpzKapiKapiWeek2",
 	"DpzKapikapiWeekGNW",
 	"weekSky",
-	"weekScene",
 	"dissonance",
 	"hijinx",
 	"Rerun Week",

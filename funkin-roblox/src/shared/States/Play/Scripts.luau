@@ -11,6 +11,7 @@
 --   Vs Kapi: its song and stage scripts, in Kapi.luau
 --   VS Sonic.exe Rerun: its HUD, song, stage and event scripts, in Rerun.luau
 --   characters/nene*.hxc: Nene's A-Bot speaker and her knife, in Nene.luau
+--   the base game's other stage and character scripts (lightning, train, limo, dark characters), in BaseStages.luau
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -23,6 +24,7 @@ local Dissonance = require(script.Parent.Dissonance)
 local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
 local Nene = require(script.Parent.Nene)
+local BaseStages = require(script.Parent.BaseStages)
 
 local GAME_W = 1280
 
@@ -179,6 +181,11 @@ function Scripts.attach(play: any): any
 		end
 	end
 
+	-- the base game's stage scripts and the dark characters' normal selves
+	if BaseStages.wants(play) then
+		self.base = BaseStages.new(play)
+	end
+
 	-- nene.hxc and the Nenes made from it (multiplayer too: she sits on her speaker there as well)
 	if Nene.wants(play) then
 		self.nene = Nene.new(play)
@@ -237,6 +244,9 @@ end
 
 -- the conductor's beat and step, every frame (stage scripts' onBeatHit / onStepHit)
 function Scripts:onTime(beat: number, step: number)
+	if self.base then
+		self.base:onTime(beat, step)
+	end
 	if self.hijinx then
 		self.hijinx:onTime(beat, step)
 	end
@@ -359,6 +369,9 @@ function Scripts:opponentNoteHit(n: any)
 end
 
 function Scripts:reset()
+	if self.base then
+		self.base:reset()
+	end
 	if self.nene then
 		self.nene:reset()
 	end
@@ -416,6 +429,9 @@ function Scripts:moveTank(dt: number)
 end
 
 function Scripts:update(dt: number, songPos: number)
+	if self.base then
+		self.base:update(dt, songPos)
+	end
 	if self.nene then
 		self.nene:update(dt, songPos)
 	end
@@ -475,6 +491,9 @@ function Scripts:update(dt: number, songPos: number)
 end
 
 function Scripts:render(camera: any)
+	if self.base then
+		self.base:render(camera)
+	end
 	if self.nene then
 		self.nene:render(camera)
 	end
@@ -521,6 +540,9 @@ function Scripts:renderHud(camera: any)
 end
 
 function Scripts:setVisible(on: boolean)
+	if self.base then
+		self.base:setVisible(on)
+	end
 	if self.nene then
 		self.nene:setVisible(on)
 	end
@@ -548,6 +570,10 @@ function Scripts:setVisible(on: boolean)
 end
 
 function Scripts:destroy()
+	if self.base then
+		self.base:destroy()
+		self.base = nil
+	end
 	if self.nene then
 		self.nene:destroy()
 		self.nene = nil

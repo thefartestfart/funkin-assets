@@ -41,7 +41,7 @@ function AnimateSprite.new(parent: Instance, path: string, label: string?, fallb
 	self.flipX = false
 	self.paused = false
 	self.onFinish = nil :: ((string) -> ())? -- anim.onFinish
-	self._replaced = {} :: { [number]: string } -- tile -> image id (replaceSprite)
+	self._replaced = {} :: { [number]: any } -- tile -> { id, w, h } of the picture drawn there instead (replaceSprite)
 	-- the colour for pieces the build tool marked as filled by a script (Lock.hx's "color" layer)
 	self.layerTint = nil :: Color3?
 
@@ -250,7 +250,13 @@ function AnimateSprite:replaceSprite(spriteName: string, imageKey: string?)
 			-- the new picture is one image (one tile, up to 1024 px); its key is the tile's
 			local img = Assets.getImage(imageKey)
 			local tile = img and img.tiles and img.tiles[1]
-			self._replaced[tileIndex] = (tile and Assets.imageId(tile.key)) or ""
+			-- the whole new picture is squeezed into the old one's place, whatever its size
+			-- (a mod's 500 px album cover in the base game's 262 px slot)
+			self._replaced[tileIndex] = {
+				id = (tile and Assets.imageId(tile.key)) or "",
+				w = if tile then tile.w else nil,
+				h = if tile then tile.h else nil,
+			}
 		else
 			self._replaced[tileIndex] = nil
 		end
@@ -379,7 +385,7 @@ function AnimateSprite:render(camera)
 			screenY = GAME_H / 2 + (screenY - GAME_H / 2) * z
 		end
 		local replaced = self._replaced[cmd[1]]
-		local id = replaced or self._pageIds[tile.page]
+		local id = if replaced then replaced.id else self._pageIds[tile.page]
 		local shown = label.Image
 		if shown == nil or shown == "" then
 			label.Image = id
@@ -407,15 +413,17 @@ function AnimateSprite:render(camera)
 		-- by `angle` and upside down, which together make the mirror image
 		local mirrored = scaleB < 0
 		local rx, ry = tile.x, tile.y
+		local rw, rh = w, h
 		if replaced then
-			rx, ry = tile.sx or 0, tile.sy or 0
+			rx, ry = 0, 0
+			rw, rh = replaced.w or w, replaced.h or h
 		end
 		if mirrored then
-			label.ImageRectOffset = Vector2.new(rx, ry + h)
-			label.ImageRectSize = Vector2.new(w, -h)
+			label.ImageRectOffset = Vector2.new(rx, ry + rh)
+			label.ImageRectSize = Vector2.new(rw, -rh)
 		else
 			label.ImageRectOffset = Vector2.new(rx, ry)
-			label.ImageRectSize = Vector2.new(w, h)
+			label.ImageRectSize = Vector2.new(rw, rh)
 		end
 		label.Position = UDim2.fromScale(screenX / GAME_W, screenY / GAME_H)
 		label.Size = UDim2.fromScale(math.abs(scaleA * w * sx) * z / GAME_W, math.abs(scaleB * h * sy) * z / GAME_H)

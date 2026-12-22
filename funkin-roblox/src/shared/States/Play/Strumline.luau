@@ -244,7 +244,14 @@ local function renderDistanceFor(scrollSpeed: number): number
 	return dist
 end
 
-function Strumline.new(parent: Instance, isPlayer: boolean, scrollSpeed: number, noteData: { any }, styleId: string?)
+function Strumline.new(
+	parent: Instance,
+	isPlayer: boolean,
+	scrollSpeed: number,
+	noteData: { any },
+	styleId: string?,
+	bgParent: Instance?
+)
 	local self = setmetatable({}, Strumline) :: any
 	local style = NoteStyles.get(styleId)
 	self.style = style
@@ -276,7 +283,7 @@ function Strumline.new(parent: Instance, isPlayer: boolean, scrollSpeed: number,
 	bg.Name = "StrumlineBackground"
 	bg.BackgroundColor3 = Color3.new(0, 0, 0)
 	bg.BorderSizePixel = 0
-	bg.Parent = parent
+	bg.Parent = bgParent or parent
 	self.background = bg
 
 	-- the four receptors (StrumlineNote)

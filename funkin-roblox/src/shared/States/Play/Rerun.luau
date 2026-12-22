@@ -2237,15 +2237,10 @@ function Rerun:startIntroVideo()
 	if not c then
 		return
 	end
-	self.introVideo = { cutscene = c, t = 0 }
+	-- made here (frozen on its first picture) so it is ready, but it only runs, with its sound,
+	-- from the first frame the song screen updates: after the loading screen and the fade-in
+	self.introVideo = { cutscene = c, t = 0, started = false }
 	c:setTime(0)
-	local sound = Cutscene.soundOf("SD Scene")
-	if sound then
-		local ok, snd = pcall(Audio.playOnce, sound, 1)
-		if ok then
-			self.introVideo.sound = snd
-		end
-	end
 	play.hudLayer.Visible = false
 end
 
@@ -2253,6 +2248,17 @@ function Rerun:holdsStart(dt: number): boolean
 	local v = self.introVideo
 	if not v then
 		return false
+	end
+	if not v.started then
+		v.started = true
+		dt = 0
+		local sound = Cutscene.soundOf("SD Scene")
+		if sound then
+			local ok, snd = pcall(Audio.playOnce, sound, 1)
+			if ok then
+				v.sound = snd
+			end
+		end
 	end
 	v.t += dt
 	v.cutscene:setTime(v.t)
@@ -2383,6 +2389,7 @@ function Rerun:piracyCage(first: boolean)
 		self.piracy.boyBase = { x = boy.x, y = boy.y, fx = fx, fy = fy }
 	end
 	boy:setScale(0.3)
+	boy:focusSet() -- (that scale's move is not one the camera point follows, see above)
 	boy.zIndex = dad.zIndex - 1
 end
 
@@ -2423,6 +2430,7 @@ function Rerun:piracyUpdate(dt: number)
 					if base then
 						boy.cameraFocusX = base.fx + boy.x - base.x
 						boy.cameraFocusY = base.fy + boy.y - base.y
+						boy:focusSet()
 					end
 					break
 				end
@@ -3502,6 +3510,9 @@ function Rerun:songEvent(e: any)
 				self.strumAlpha = a
 			end))
 		end
+	elseif kind == "Lyrics" and self.song == "top-loader" then
+		-- the user asked for Top Loader without its subtitles (every other song keeps them)
+		self.lyrics.Visible = false
 	elseif kind == "Lyrics" then
 		-- LyricsEvent.hxc: one line at y 610 until the next, tinted by v2 (a hex colour) when given
 		local text = tostring(v.v1 or v.value1 or "")

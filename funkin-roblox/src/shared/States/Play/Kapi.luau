@@ -331,7 +331,8 @@ function Kapi:reset()
 		t.alpha = 1
 		self:placeTraffic()
 	end
-	Audio.playOnce(START_SOUND, 0.8)
+	-- played on the first update, so it waits for the loading screen and the fade-in
+	self.startSoundPending = true
 	self.retried = true
 end
 
@@ -382,6 +383,10 @@ function Kapi:playerNoteMiss(_n: any) end
 function Kapi:songEvent(_e: any) end
 
 function Kapi:update(dt: number, _songPos: number)
+	if self.startSoundPending then
+		self.startSoundPending = false
+		Audio.playOnce(START_SOUND, 0.8)
+	end
 	if self.traffic then
 		self.traffic:update(dt)
 	end

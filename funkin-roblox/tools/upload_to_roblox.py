@@ -423,6 +423,15 @@ RENAMED = [
 ]
 
 
+# Files sent again one time even if they already have an ID (an upload that went wrong on Roblox's
+# side). Each one is re-sent once; after it uploads, its tag is kept in upload_progress.json and
+# later runs skip it as usual.
+FORCE_ONCE = {
+    # Sky (Manifest)'s body in her idle animation (2026-12-21)
+    "images/characters_skyManifest_4.png": "sky-manifest-idle-body-2026-12-21",
+}
+
+
 def migrate_renamed(files: dict):
     for old_key in list(files):
         for pattern, repl in RENAMED:
@@ -599,8 +608,18 @@ def main(argv=None) -> int:
     print(f"Folder: {folder}")
     print("Checking files...")
     todo = []
+    forced_done = progress.setdefault("forcedOnce", [])
+    forced_now = []
     for job in jobs:
         job.sha1 = sha1_of(job.path)
+        tag = FORCE_ONCE.get(job.key)
+        if tag and tag not in forced_done and not args.check:
+            # a fresh upload, not the old one picked up again
+            files[job.key] = {}
+            forced_now.append((job.key, tag))
+            print(f"Sending {job.name} again (one time only).")
+            todo.append(job)
+            continue
         rec = files.get(job.key, {})
         if rec.get("sha1") == job.sha1:
             if rec.get("status") == "done":
@@ -679,6 +698,13 @@ def main(argv=None) -> int:
             print("\nStopped: " + stop_reason)
         if client.rate_limited:
             print(f"Roblox asked me to slow down {client.rate_limited} times; I waited each time.")
+
+    # the one-time re-sends that worked aren't sent again next time
+    for key, tag in forced_now:
+        if files.get(key, {}).get("status") in ("done", "pending") and tag not in forced_done:
+            forced_done.append(tag)
+    if forced_now:
+        save_progress(progress_path, progress)
 
     # Write every ID we have into AssetIds.luau.
     ids = {"Images": {}, "Sounds": {}}

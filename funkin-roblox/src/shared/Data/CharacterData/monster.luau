@@ -2,7 +2,7 @@
 return {
 	version = "1.0.0",
 	name = "Monster",
-	assetPath = "characters/monster",
+	assetPath = "characters/monster-monster-only",
 	renderType = "animateatlas",
 	offsets = { 0, 1 },
 	cameraOffsets = { 0, 29 },

@@ -1362,6 +1362,11 @@ function Freeplay:update(dt: number)
 	-- the hint fades between 0.3 and 0.9
 	self.hintTime += dt
 	self.charSelectHint.alpha = 0.3 + 0.6 * (math.sin(self.hintTime * 2) + 1) / 2
+	-- names the button of whatever the player is using (TAB, or SQUARE / X on a controller)
+	local hintText = "Press [ " .. Controls.buttonName("FREEPLAY_CHAR_SELECT") .. " ] to change characters"
+	if self.charSelectHint.label.Text ~= hintText then
+		self.charSelectHint.label.Text = hintText
+	end
 
 	-- the card's beat glow follows the music
 	if self.picoBeatGlow and Audio.music and Audio.music.IsPlaying then

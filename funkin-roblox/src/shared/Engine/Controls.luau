@@ -46,8 +46,11 @@ local function defaults(): { [string]: { Enum.KeyCode } }
 			Enum.KeyCode.ButtonA,
 		},
 		BACK = { Enum.KeyCode.X, Enum.KeyCode.Backspace, Enum.KeyCode.ButtonB },
-		PAUSE = { Enum.KeyCode.P, Enum.KeyCode.Return, Enum.KeyCode.ButtonStart },
-		RESET = { Enum.KeyCode.R, Enum.KeyCode.ButtonSelect },
+		-- Roblox keeps a controller's Start / Options / Menu button for its own menu, so the pause
+		-- also sits on Select (View on Xbox, Share or the touchpad on PlayStation); that button
+		-- leaves Funkin's reset to the keyboard (Restart Song is in the pause menu)
+		PAUSE = { Enum.KeyCode.P, Enum.KeyCode.Return, Enum.KeyCode.ButtonSelect, Enum.KeyCode.ButtonStart },
+		RESET = { Enum.KeyCode.R },
 		CUTSCENE_ADVANCE = { Enum.KeyCode.Z, Enum.KeyCode.Return, Enum.KeyCode.ButtonA },
 		ENTER = { Enum.KeyCode.Return, Enum.KeyCode.KeypadEnter, Enum.KeyCode.ButtonA },
 		-- freeplay's own keys (Funkin's defaults)
@@ -66,8 +69,14 @@ local STICK_THRESHOLD = 0.5
 
 local justPressed: { [string]: boolean } = {}
 local held: { [string]: boolean } = {}
-local stickState = { UI_UP = false, UI_DOWN = false, UI_LEFT = false, UI_RIGHT = false }
+local stickState =
+	{ UI_UP = false, UI_DOWN = false, UI_LEFT = false, UI_RIGHT = false, JUMP_UP = false, JUMP_DOWN = false }
 local initialized = false
+
+-- what the player last pressed something on ("keyboard", "gamepad" or "touch"), so on-screen hints
+-- can name the right button
+local lastDevice = "keyboard"
+local gamepadButtonJustPressed = false
 
 local function press(action: string)
 	if not held[action] then
@@ -161,9 +170,25 @@ function Controls.init()
 	rebind()
 
 	UserInputService.InputBegan:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.Keyboard then
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.Keyboard then
 			table.insert(keysJustPressed, input.KeyCode)
+			lastDevice = "keyboard"
+		elseif string.sub(kind.Name, 1, 7) == "Gamepad" then
+			lastDevice = "gamepad"
+			if string.sub(input.KeyCode.Name, 1, 6) == "Button" or string.sub(input.KeyCode.Name, 1, 4) == "DPad" then
+				gamepadButtonJustPressed = true
+			end
+		elseif kind == Enum.UserInputType.Touch then
+			lastDevice = "touch"
+		elseif kind == Enum.UserInputType.MouseButton1 then
+			lastDevice = "keyboard"
 		end
+	end)
+	-- the Select button opens Roblox's own on-screen-button picker unless this is off; the game
+	-- uses it for the pause instead
+	pcall(function()
+		game:GetService("GuiService").AutoSelectGuiEnabled = false
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.Keyboard then
@@ -193,6 +218,16 @@ function Controls.init()
 			RIGHT = p.X > STICK_THRESHOLD,
 		}
 		local stick = input.KeyCode.Name
+		if input.KeyCode == Enum.KeyCode.Thumbstick2 then
+			-- the right stick jumps to the top or bottom of Freeplay's list (FREEPLAY_JUMP_TO_*)
+			if dirs.UP and not stickState.JUMP_UP then
+				justPressed.FREEPLAY_JUMP_TO_TOP = true
+			end
+			if dirs.DOWN and not stickState.JUMP_DOWN then
+				justPressed.FREEPLAY_JUMP_TO_BOTTOM = true
+			end
+			stickState.JUMP_UP, stickState.JUMP_DOWN = dirs.UP, dirs.DOWN
+		end
 		for dir, isDown in dirs do
 			if input.KeyCode == Enum.KeyCode.Thumbstick1 then
 				local action = "UI_" .. dir
@@ -296,7 +331,80 @@ end
 
 -- FlxG.keys.justPressed.ANY
 function Controls.anyKeyJustPressed(): boolean
-	return #keysJustPressed > 0
+	return #keysJustPressed > 0 or gamepadButtonJustPressed
+end
+
+-- "keyboard", "gamepad" or "touch": whatever the player pressed last
+function Controls.lastDevice(): string
+	return lastDevice
+end
+
+-- which kind of controller is plugged in, from the button pictures Roblox picks for it
+local function padStyle(): string
+	local ok, img = pcall(function()
+		return UserInputService:GetImageForKeyCode(Enum.KeyCode.ButtonA)
+	end)
+	local path = if ok and type(img) == "string" then string.lower(img) else ""
+	if string.find(path, "ps4") or string.find(path, "ps5") or string.find(path, "playstation") then
+		return "ps"
+	end
+	return "xbox"
+end
+
+local PAD_NAMES = {
+	ps = {
+		ButtonA = "CROSS",
+		ButtonB = "CIRCLE",
+		ButtonX = "SQUARE",
+		ButtonY = "TRIANGLE",
+		ButtonL1 = "L1",
+		ButtonR1 = "R1",
+		ButtonL2 = "L2",
+		ButtonR2 = "R2",
+		ButtonSelect = "TOUCHPAD",
+		ButtonStart = "OPTIONS",
+	},
+	xbox = {
+		ButtonA = "A",
+		ButtonB = "B",
+		ButtonX = "X",
+		ButtonY = "Y",
+		ButtonL1 = "LB",
+		ButtonR1 = "RB",
+		ButtonL2 = "LT",
+		ButtonR2 = "RT",
+		ButtonSelect = "VIEW",
+		ButtonStart = "MENU",
+	},
+}
+local KEY_NAMES = {
+	Return = "ENTER",
+	KeypadEnter = "ENTER",
+	Backspace = "BACKSPACE",
+	Space = "SPACE",
+	Tab = "TAB",
+	Escape = "ESC",
+}
+
+-- the name of the button that does an action, for an on-screen hint: the controller's button when
+-- the player is on a controller (its PlayStation or Xbox name), otherwise the first keyboard key
+function Controls.buttonName(action: string): string
+	local keys = BINDINGS[action] or {}
+	if lastDevice == "gamepad" then
+		local names = PAD_NAMES[padStyle()]
+		for _, key in keys do
+			local n = names[key.Name]
+			if n then
+				return n
+			end
+		end
+	end
+	for _, key in keys do
+		if not isGamepadKey(key) then
+			return KEY_NAMES[key.Name] or string.upper(key.Name)
+		end
+	end
+	return "?"
 end
 
 -- Controls.getInputsFor(control, Keys): the keyboard keys of an action, in order
@@ -390,7 +498,20 @@ function Controls.importBindings(data: any)
 				end
 			end
 			if #list > 0 then
-				BINDINGS[action] = list
+				-- only keyboard keys can be changed in the menu: the controller buttons always come
+				-- from the defaults, so a newer default (the pause on Select) reaches old saves too
+				local keep = {}
+				for _, key in list do
+					if not isGamepadKey(key) then
+						table.insert(keep, key)
+					end
+				end
+				for _, key in defaults()[action] or {} do
+					if isGamepadKey(key) then
+						table.insert(keep, key)
+					end
+				end
+				BINDINGS[action] = keep
 				changed = true
 			end
 		end
@@ -405,6 +526,7 @@ function Controls.endFrame()
 	table.clear(justPressed)
 	table.clear(keysJustPressed)
 	table.clear(keysJustReleased)
+	gamepadButtonJustPressed = false
 	-- note keys nobody read this frame (a menu, not gameplay) are dropped
 	table.clear(noteEvents)
 end

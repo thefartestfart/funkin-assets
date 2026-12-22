@@ -325,6 +325,7 @@ function Character:placeOnStage(stageData: any)
 	self.cameraFocusX = self.x + (self.width or 0) / 2 + camOff[1] + stageCam[1]
 	self.cameraFocusY = self.y + (self.height or 0) / 2 + camOff[2] + stageCam[2]
 	self.stageCameraOffsets = stageCam
+	self:focusSet()
 	self.zIndex = stageData.zIndex or 0
 	local scroll = stageData.scroll or { 1, 1 }
 	self.scrollX, self.scrollY = scroll[1], scroll[2]
@@ -491,7 +492,24 @@ function Character:noteMiss(direction: number, kind: string?)
 end
 
 -- holdingNote / pressedNote: the player's note keys (only used for the player's character)
+-- BaseCharacter.set_x / set_y: whenever a character is moved, its camera point moves with it, so
+-- the camera keeps looking at the same part of it (Twisted's drop at step 1640, Sonic running...)
+function Character:followFocus()
+	local lx, ly = self.focusFromX, self.focusFromY
+	if lx and self.cameraFocusX then
+		self.cameraFocusX += self.x - lx
+		self.cameraFocusY += self.y - ly
+	end
+	self.focusFromX, self.focusFromY = self.x, self.y
+end
+
+-- a script that sets the camera point itself calls this after, so that move isn't counted twice
+function Character:focusSet()
+	self.focusFromX, self.focusFromY = self.x, self.y
+end
+
 function Character:update(dt: number, stepLengthMs: number, holdingNote: boolean?, pressedNote: boolean?)
+	self:followFocus()
 	if pressedNote and self.slot == "boy" then
 		self.holdTimer = 0
 	end

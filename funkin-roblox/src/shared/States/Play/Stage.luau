@@ -428,11 +428,20 @@ end
 
 function Stage:beatHit(beat: number)
 	for _, s in self.props do
+		-- holdAnim: a script's animation that a bop doesn't cut (playAnimation's ignoreOther)
+		if s.holdAnim and not s.finished then
+			continue
+		end
 		if (s.kind == "atlas" or s.kind == "animate") and s.danceEvery > 0 and beat % s.danceEvery == 0 then
+			-- idleSuffix: a script's "-scared" and the like (school.hxc)
+			local suffix = s.idleSuffix or ""
 			if s:hasAnimation("danceLeft") then
 				s.danceDir = not s.danceDir
-				playPropAnim(s, if s.danceDir then "danceRight" else "danceLeft", true)
-			else
+				local name = if s.danceDir then "danceRight" else "danceLeft"
+				if not playPropAnim(s, name .. suffix, true) then
+					playPropAnim(s, name, true)
+				end
+			elseif not playPropAnim(s, "idle" .. suffix, true) then
 				playPropAnim(s, "idle", true)
 			end
 		end

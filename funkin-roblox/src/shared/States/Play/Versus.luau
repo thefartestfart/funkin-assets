@@ -471,6 +471,9 @@ function Versus:placeCharacter(slot: string)
 	local refCy = (ref.t + ref.b) / 2
 	c.cameraFocusX = ref.fx + (myCx - refCx)
 	c.cameraFocusY = ref.fy + (myCy - refCy)
+	if c.focusSet then
+		c:focusSet()
+	end
 	-- the name tag goes over the middle of what is drawn
 	self.tagRel[slot] = { myCx - c.x, (ref.b - s * bh) - c.y }
 end
@@ -579,7 +582,7 @@ function Versus:showResults(msg: any)
 		)
 	end
 	table.insert(lines, "")
-	table.insert(lines, "Press ENTER to go back")
+	table.insert(lines, "Press " .. Controls.buttonName("ACCEPT") .. " to go back")
 	local label = Instance.new("TextLabel")
 	label.Name = "VersusResults"
 	label.BackgroundTransparency = 0.35

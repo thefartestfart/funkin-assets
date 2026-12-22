@@ -189,8 +189,11 @@ function Play:create(layer: Frame)
 		return f
 	end
 	self.gameLayer = sub("Game", 1)
-	self.hudLayer = sub("HUD", 2)
-	self.overlayLayer = sub("Overlay", 3)
+	-- the Strumline Background option's dark lanes sit under the HUD on a layer of their own, so a
+	-- cutscene played over the stage (on the game layer, near its top) still covers them
+	self.laneLayer = sub("LaneBackground", 2)
+	self.hudLayer = sub("HUD", 3)
+	self.overlayLayer = sub("Overlay", 4)
 	self.fx = ScreenFx.new(layer, 10)
 
 	local meta = ChartLoader.metadata(self.songId, self.variation)
@@ -269,8 +272,8 @@ function Play:create(layer: Frame)
 	-- the note style: "pixel" for week 6, "funkin" otherwise (playData.noteStyle)
 	self.noteStyle = NoteStyles.get(if vs then vs.me.noteskin else playData.noteStyle)
 	local theirStyle = if vs then NoteStyles.get(vs.them.noteskin).id else self.noteStyle.id
-	self.playerStrumline = Strumline.new(self.hudLayer, true, speed, playerNotes, self.noteStyle.id)
-	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes, theirStyle)
+	self.playerStrumline = Strumline.new(self.hudLayer, true, speed, playerNotes, self.noteStyle.id, self.laneLayer)
+	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes, theirStyle, self.laneLayer)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
 	self.playerStrumline:setPosition(GAME_W / 2 + STRUMLINE_X_OFFSET, strumY)
 	self.opponentStrumline:setPosition(STRUMLINE_X_OFFSET, strumY)
@@ -677,6 +680,7 @@ function Play:handleEvent(e: any)
 					c.originalX, c.originalY = nx, ny
 					c.cameraFocusX = (c.cameraFocusX or 0) + dx
 					c.cameraFocusY = (c.cameraFocusY or 0) + dy
+					c:focusSet()
 				end
 			end
 			if c and self.hud then
@@ -1284,8 +1288,17 @@ function Play:openGameOver()
 	self.playerStrumline:releaseAllKeys()
 	local boy = self.stage:getCharacter("boy")
 	local real = boy ~= nil and boy.placeOnStage ~= nil
-	-- a mod character with no death animations (Hijinx's) stays on the black in its pose,
-	-- as in the original, and the music starts after the loss sound
+	-- a character with no death animations of its own (a stand-in, or a mod character like Hijinx's)
+	-- gets the base game's game over: Boyfriend's death, where the player's character stood
+	local fallbackFrom: string? = nil
+	if not (real and boy:hasAnimation("firstDeath")) then
+		local fb = self.stage:changeCharacter("boy", "boy")
+		if fb and fb.placeOnStage and fb:hasAnimation("firstDeath") then
+			fallbackFrom = if boy then boy.charId else nil
+			boy = fb
+			real = true
+		end
+	end
 	local hasDeath = real and boy:hasAnimation("firstDeath")
 
 	local root = Instance.new("Frame")
@@ -1295,8 +1308,13 @@ function Play:openGameOver()
 	root.Size = UDim2.fromScale(1, 1)
 	root.ZIndex = 6000
 	local g = { root = root, confirmed = false, canInput = false, boy = if real then boy else nil }
-	-- a song script's own game over (Kapi's arcade machine), if it has one
-	g.style = if hasDeath then self.scripts:deathStyle() else nil
+	g.fallbackFrom = fallbackFrom
+	-- a song script's own game over (Kapi's arcade machine), if it has one and its sounds are there;
+	-- otherwise the usual one
+	g.style = if hasDeath and not fallbackFrom then self.scripts:deathStyle() else nil
+	if g.style and not (Assets.getSound(g.style.music) and Assets.getSound(g.style.lossSound)) then
+		g.style = nil
+	end
 	self.gameOver = g
 
 	if real then
@@ -1395,6 +1413,10 @@ function Play:closeGameOver()
 	if g.boy then
 		g.boy.isDead = false
 		g.boy:resetCharacter()
+		if g.fallbackFrom then
+			-- back to the player's own character after the stand-in game over
+			self.stage:changeCharacter("boy", g.fallbackFrom)
+		end
 		self.stage:setDeathMode(false)
 		self.hudLayer.Visible = true
 	end
@@ -1620,6 +1642,9 @@ function Play:render()
 		then 0
 		else hudAlpha * (self.opponentStrumAlpha or 1) * (self.middleOpponentAlpha or 1)
 	self.playerStrumline.alpha = if self.playerStrumline.hidden then 0 else hudAlpha * (self.playerStrumAlpha or 1)
+	-- the lane layer follows the HUD layer (hidden, turned or moved with it by a song script)
+	local lane, hudL = self.laneLayer, self.hudLayer
+	lane.Visible, lane.Rotation, lane.Position = hudL.Visible, hudL.Rotation, hudL.Position
 	self.opponentStrumline:render(self.camHUD)
 	self.playerStrumline:render(self.camHUD)
 	self.hud:render(self.camHUD, hudAlpha)
