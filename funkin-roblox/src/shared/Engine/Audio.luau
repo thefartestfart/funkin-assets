@@ -46,12 +46,20 @@ function Audio.playOnce(key: string, volume: number?)
 	sound.Volume = volume or 1
 	sound.Parent = getFolder()
 	table.insert(oneShots, sound)
-	sound.Ended:Once(function()
+	local function done()
 		local i = table.find(oneShots, sound)
 		if i then
 			table.remove(oneShots, i)
 		end
 		sound:Destroy()
+	end
+	sound.Ended:Once(done)
+	-- a sound Roblox never manages to play (turned down, or still in review) never ends: it goes
+	-- after a while instead of piling up
+	task.delay(30, function()
+		if sound.Parent and not sound.IsPlaying then
+			done()
+		end
 	end)
 	sound:Play()
 	return sound

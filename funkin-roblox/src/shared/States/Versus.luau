@@ -544,7 +544,9 @@ function Versus:buildStagePreview()
 	if ref and ref.boy and ref.dad then
 		fx, fy = (ref.boy.fx + ref.dad.fx) / 2, (ref.boy.fy + ref.dad.fy) / 2
 	else
-		fx, fy = GAME_W / 2, GAME_H / 2
+		-- no measurements for this background: stand its own pair (the first song that uses it) on it
+		-- for a moment, take their camera points like a song does, and take them off again
+		fx, fy = self:stageFocus(id)
 	end
 	-- the point lands in the middle of what shows of the panel (right of the slant)
 	local px = (BG_LEFT + BG_SLANT / 2 + GAME_W) / 2
@@ -554,6 +556,36 @@ function Versus:buildStagePreview()
 	cam.scrollY = fy - GAME_H / 2 - (py - GAME_H / 2) / zoom
 	cam.followX, cam.followY = nil, nil
 	stage:render(cam)
+end
+
+-- the middle between the two camera points of a background's own player and opponent
+local focusCache: { [string]: { number } } = {}
+function Versus:stageFocus(id: string): (number, number)
+	if focusCache[id] then
+		return focusCache[id][1], focusCache[id][2]
+	end
+	local home = VersusConfig.STAGE_HOME[id] or { boy = "boy", dad = "dad" }
+	local scratch = Instance.new("Frame")
+	scratch.Name = "FocusScratch"
+	scratch.BackgroundTransparency = 1
+	scratch.Visible = false
+	scratch.Parent = self.root
+	local fx, fy = GAME_W / 2, GAME_H / 2
+	local ok, st = pcall(Stage.new, scratch, id, { boy = home.boy, dad = home.dad })
+	if ok and st then
+		local b, d = st.characters.boy, st.characters.dad
+		if b and d then
+			local bx, by = b:focusPoint()
+			local dx, dy = d:focusPoint()
+			fx, fy = (bx + dx) / 2, (by + dy) / 2
+		elseif b or d then
+			fx, fy = (b or d):focusPoint()
+		end
+		st:destroy()
+	end
+	scratch:Destroy()
+	focusCache[id] = { fx, fy }
+	return fx, fy
 end
 
 -- the character dancing on the card, the note skin's receptors and now and then a splash

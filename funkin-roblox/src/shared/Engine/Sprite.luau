@@ -58,6 +58,22 @@ end
 
 -- Puts a GUI box on screen; with a zoomed camera the box is scaled around the
 -- middle of the screen, like FlxCamera.zoom.
+-- what each label was last given, so a frame only touches the properties that changed: a song
+-- draws hundreds of labels, and setting every property of each one every frame cost real time
+local lastSet: { [Instance]: { [string]: any } } = setmetatable({}, { __mode = "k" }) :: any
+local function put(gui: Instance, key: string, value: any)
+	local c = lastSet[gui]
+	if not c then
+		c = {}
+		lastSet[gui] = c
+	end
+	if c[key] ~= value then
+		c[key] = value;
+		(gui :: any)[key] = value
+	end
+end
+Sprite.put = put
+
 local function place(gui: GuiObject, camera: any, left: number, top: number, w: number, h: number)
 	local z = if camera and camera.zoom then camera.zoom else 1
 	if z ~= 1 then
@@ -66,8 +82,20 @@ local function place(gui: GuiObject, camera: any, left: number, top: number, w: 
 		w *= z
 		h *= z
 	end
-	gui.Position = udim(left, top)
-	gui.Size = udim(w, h)
+	local c = lastSet[gui]
+	if not c then
+		c = {}
+		lastSet[gui] = c
+	end
+	-- compared as plain numbers (cheaper than making a UDim2 to compare)
+	if c.l ~= left or c.t ~= top then
+		c.l, c.t = left, top
+		gui.Position = udim(left, top)
+	end
+	if c.w ~= w or c.h ~= h then
+		c.w, c.h = w, h
+		gui.Size = udim(w, h)
+	end
 end
 Sprite.place = place
 
@@ -98,7 +126,7 @@ function Sprite.image(parent: Instance, path: string, fallbackColor: Color3, fal
 			label.Name = tile.key
 			label.BackgroundTransparency = 1
 			label.BorderSizePixel = 0
-			label.Image = Assets.imageId(tile.key) :: string
+			label.Image = Assets.imageId(tile.key) or ""
 			label.Position = UDim2.fromScale(tile.x / data.width, tile.y / data.height)
 			label.Size = UDim2.fromScale(tile.w / data.width, tile.h / data.height)
 			label.Parent = container
@@ -178,7 +206,7 @@ function Sprite.atlas(parent: Instance, path: string, label: string?, fallbackSi
 		self.gui = img
 		self._pageIds = {}
 		for i, page in data.pages do
-			self._pageIds[i] = Assets.imageId(page.key)
+			self._pageIds[i] = Assets.imageId(page.key) or ""
 		end
 		-- A sheet on more than one page gets one ImageLabel per page, all kept, and only the
 		-- current one shown. Swapping one label's Image between pages made Roblox drop the
@@ -440,9 +468,10 @@ end
 -- Draws the sprite for the current frame, using the camera's scroll.
 function Sprite:render(camera)
 	local gui = self.gui
-	gui.Visible = self.visible and self.alpha > 0
-	gui.ZIndex = self.zIndex
-	if not gui.Visible then
+	local shown = self.visible and self.alpha > 0
+	gui.Visible = shown
+	put(gui, "ZIndex", self.zIndex)
+	if not shown then
 		return
 	end
 
@@ -466,13 +495,15 @@ function Sprite:render(camera)
 			left += (dx * c - dy * sn) - dx
 			top += (dx * sn + dy * c) - dy
 		end
-		gui.Rotation = self.angle
+		put(gui, "Rotation", self.angle)
 		place(gui, camera, left, top, w, h)
 		if self._tiles then
+			local tr, col = 1 - self.alpha, self.color
+			local rs = if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 			for _, t in self._tiles do
-				t.ImageTransparency = 1 - self.alpha
-				t.ImageColor3 = self.color
-				t.ResampleMode = if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
+				put(t, "ImageTransparency", tr)
+				put(t, "ImageColor3", col)
+				put(t, "ResampleMode", rs)
 			end
 			-- flipX / flipY on a plain picture: mirror each tile and its place
 			local flipKey = (if self.flipX then 1 else 0) + (if self.flipY then 2 else 0)
@@ -492,7 +523,7 @@ function Sprite:render(camera)
 				end
 			end
 		else
-			gui.BackgroundTransparency = 1 - self.alpha
+			put(gui, "BackgroundTransparency", 1 - self.alpha)
 			if self._standInText then
 				self._standInText.TextTransparency = 1 - self.alpha
 				self._standInText.TextColor3 = self.color
@@ -536,7 +567,7 @@ function Sprite:render(camera)
 		left += (dx * c - dy * sn) - dx
 		top += (dx * sn + dy * c) - dy
 	end
-	gui.Rotation = self.angle
+	put(gui, "Rotation", self.angle)
 	place(gui, camera, left, top, w, h)
 	local pageGuis = self._pageGuis
 	if pageGuis then
@@ -549,24 +580,31 @@ function Sprite:render(camera)
 			cur.Visible = true
 			self._shownPage = cur
 		end
-		cur.ZIndex = gui.ZIndex
-		gui.ImageTransparency = 1
+		put(cur, "ZIndex", self.zIndex)
+		put(gui, "ImageTransparency", 1)
 		gui = cur
 	else
-		local id = self._pageIds[frame.page]
-		if gui.Image ~= id then
-			gui.Image = id
-		end
+		put(gui, "Image", self._pageIds[frame.page])
 	end
 	-- a negative rect size makes Roblox draw the picture mirrored
-	gui.ImageRectOffset = Vector2.new(
-		if self.flipX then frame.x + frame.w else frame.x,
-		if self.flipY then frame.y + frame.h else frame.y
-	)
-	gui.ImageRectSize = Vector2.new(if self.flipX then -frame.w else frame.w, if self.flipY then -frame.h else frame.h)
-	gui.ImageTransparency = 1 - self.alpha
-	gui.ImageColor3 = self.color
-	gui.ResampleMode = if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
+	-- the frame's corner and size only change with the frame or a flip
+	local c = lastSet[gui]
+	if not c then
+		c = {}
+		lastSet[gui] = c
+	end
+	if c.frame ~= frame or c.fx ~= self.flipX or c.fy ~= self.flipY then
+		c.frame, c.fx, c.fy = frame, self.flipX, self.flipY
+		gui.ImageRectOffset = Vector2.new(
+			if self.flipX then frame.x + frame.w else frame.x,
+			if self.flipY then frame.y + frame.h else frame.y
+		)
+		gui.ImageRectSize =
+			Vector2.new(if self.flipX then -frame.w else frame.w, if self.flipY then -frame.h else frame.h)
+	end
+	put(gui, "ImageTransparency", 1 - self.alpha)
+	put(gui, "ImageColor3", self.color)
+	put(gui, "ResampleMode", if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default)
 end
 
 function Sprite:destroy()

@@ -17,6 +17,27 @@ local Canvas = require(script.Parent.Canvas)
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 
 local AnimateSprite = {}
+
+-- what each piece label was last given, so a frame only sets what changed
+local lastSet: { [Instance]: { [string]: any } } = setmetatable({}, { __mode = "k" }) :: any
+local function put(gui: Instance, key: string, value: any)
+	local c = lastSet[gui]
+	if not c then
+		c = {}
+		lastSet[gui] = c
+	end
+	if c[key] ~= value then
+		c[key] = value;
+		(gui :: any)[key] = value
+	end
+end
+local function getSet(gui: Instance, key: string): any
+	local c = lastSet[gui]
+	if c and c[key] ~= nil then
+		return c[key]
+	end
+	return (gui :: any)[key]
+end
 AnimateSprite.__index = AnimateSprite
 
 function AnimateSprite.new(parent: Instance, path: string, label: string?, fallbackSize: Vector2?)
@@ -60,7 +81,7 @@ function AnimateSprite.new(parent: Instance, path: string, label: string?, fallb
 		self.frameWidth, self.frameHeight = data.bounds.w, data.bounds.h
 		self._pageIds = {}
 		for i, page in data.pages do
-			self._pageIds[i] = Assets.imageId(page.key)
+			self._pageIds[i] = Assets.imageId(page.key) or ""
 		end
 		self._labels = {} :: { ImageLabel }
 		self._slotLabels = {} :: { { [string]: ImageLabel } }
@@ -398,9 +419,9 @@ function AnimateSprite:render(camera)
 		end
 		local replaced = self._replaced[cmd[1]]
 		local id = if replaced then replaced.id else self._pageIds[tile.page]
-		local shown = label.Image
+		local shown = getSet(label, "Image")
 		if shown == nil or shown == "" then
-			label.Image = id
+			put(label, "Image", id)
 		elseif shown ~= id then
 			-- each piece keeps one label per picture it has shown and swaps which one is visible:
 			-- changing a label's Image made Roblox fetch the picture again, so pieces blinked out
@@ -412,15 +433,15 @@ function AnimateSprite:render(camera)
 			local alt = slot[id]
 			if not alt then
 				alt = newPiece(i, container)
-				alt.Image = id
+				put(alt, "Image", id)
 				alt.Parent = container
 				slot[id] = alt
 			end
-			label.Visible = false
+			put(label, "Visible", false)
 			label = alt
 			labels[i] = alt
 		end
-		label.Visible = true
+		put(label, "Visible", true)
 		-- a mirrored piece (negative determinant, e.g. a flipped character) is drawn turned
 		-- by `angle` and upside down, which together make the mirror image
 		local mirrored = scaleB < 0
@@ -430,29 +451,49 @@ function AnimateSprite:render(camera)
 			rx, ry = 0, 0
 			rw, rh = replaced.w or w, replaced.h or h
 		end
-		if mirrored then
-			label.ImageRectOffset = Vector2.new(rx, ry + rh)
-			label.ImageRectSize = Vector2.new(rw, -rh)
-		else
-			label.ImageRectOffset = Vector2.new(rx, ry)
-			label.ImageRectSize = Vector2.new(rw, rh)
+		local lc = lastSet[label]
+		if not lc then
+			lc = {}
+			lastSet[label] = lc
 		end
-		label.Position = UDim2.fromScale(screenX / GAME_W, screenY / GAME_H)
-		label.Size = UDim2.fromScale(math.abs(scaleA * w * sx) * z / GAME_W, math.abs(scaleB * h * sy) * z / GAME_H)
-		label.Rotation = angle
-		label.ImageTransparency = 1 - self.alpha * cmd[8]
+		if lc.rx ~= rx or lc.ry ~= ry or lc.rw ~= rw or lc.rh ~= rh or lc.m ~= mirrored then
+			lc.rx, lc.ry, lc.rw, lc.rh, lc.m = rx, ry, rw, rh, mirrored
+			if mirrored then
+				label.ImageRectOffset = Vector2.new(rx, ry + rh)
+				label.ImageRectSize = Vector2.new(rw, -rh)
+			else
+				label.ImageRectOffset = Vector2.new(rx, ry)
+				label.ImageRectSize = Vector2.new(rw, rh)
+			end
+		end
+		local pxs, pys = screenX / GAME_W, screenY / GAME_H
+		if lc.px ~= pxs or lc.py ~= pys then
+			lc.px, lc.py = pxs, pys
+			label.Position = UDim2.fromScale(pxs, pys)
+		end
+		local sws = math.abs(scaleA * w * sx) * z / GAME_W
+		local shs = math.abs(scaleB * h * sy) * z / GAME_H
+		if lc.sw ~= sws or lc.sh ~= shs then
+			lc.sw, lc.sh = sws, shs
+			label.Size = UDim2.fromScale(sws, shs)
+		end
+		put(label, "Rotation", angle)
+		put(label, "ImageTransparency", 1 - self.alpha * cmd[8])
 		local tint = self.color
 		if cmd[12] == 1 and self.layerTint then
 			-- a piece a script fills with one colour (the build tool gave it a white picture)
 			local fill = self.layerTint :: Color3
-			label.ImageColor3 = Color3.new(fill.R * tint.R, fill.G * tint.G, fill.B * tint.B)
+			put(label, "ImageColor3", Color3.new(fill.R * tint.R, fill.G * tint.G, fill.B * tint.B))
 		else
-			label.ImageColor3 =
+			put(
+				label,
+				"ImageColor3",
 				Color3.new(math.min(1, cmd[9]) * tint.R, math.min(1, cmd[10]) * tint.G, math.min(1, cmd[11]) * tint.B)
+			)
 		end
 	end
 	for i = #cmds + 1, #labels do
-		labels[i].Visible = false
+		put(labels[i], "Visible", false)
 	end
 end
 

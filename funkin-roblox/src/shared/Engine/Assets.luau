@@ -169,14 +169,21 @@ function Assets.getAtlas(path: string): any
 		)
 		return nil
 	end
+	-- a sheet with some pages missing (no ID yet, or turned down by Roblox) still draws: only the
+	-- frames on a missing page come out blank. With no page at all, a stand-in shows instead.
+	local have = 0
 	for _, page in data.pages do
-		if not Assets.imageId(page.key) then
+		if Assets.imageId(page.key) then
+			have += 1
+		else
 			warnOnce(
-				"atlasid:" .. path,
-				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in for '" .. path .. "'."
+				"atlasid:" .. page.key,
+				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; its frames of '" .. path .. "' are blank."
 			)
-			return nil
 		end
+	end
+	if have == 0 then
+		return nil
 	end
 	return data
 end
@@ -191,14 +198,20 @@ function Assets.getImage(path: string): any
 		)
 		return nil
 	end
+	-- a picture with some tiles missing still draws the rest; with none at all, a stand-in shows
+	local have = 0
 	for _, tile in data.tiles do
-		if not Assets.imageId(tile.key) then
+		if Assets.imageId(tile.key) then
+			have += 1
+		else
 			warnOnce(
-				"imageid:" .. path,
-				"'" .. tile.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in."
+				"imageid:" .. tile.key,
+				"'" .. tile.key .. "' has no asset ID in AssetIds.Images yet; that part is blank."
 			)
-			return nil
 		end
+	end
+	if have == 0 then
+		return nil
 	end
 	return data
 end
@@ -213,14 +226,19 @@ function Assets.getAnimate(path: string): any
 		)
 		return nil
 	end
+	local have = 0
 	for _, page in data.pages do
-		if not Assets.imageId(page.key) then
+		if Assets.imageId(page.key) then
+			have += 1
+		else
 			warnOnce(
-				"animateid:" .. path,
-				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in for '" .. path .. "'."
+				"animateid:" .. page.key,
+				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; its parts of '" .. path .. "' are blank."
 			)
-			return nil
 		end
+	end
+	if have == 0 then
+		return nil
 	end
 	return data
 end

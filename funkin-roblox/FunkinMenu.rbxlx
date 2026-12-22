@@ -98059,6 +98059,27 @@ local Canvas = require(script.Parent.Canvas)
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 
 local AnimateSprite = {}
+
+-- what each piece label was last given, so a frame only sets what changed
+local lastSet: { [Instance]: { [string]: any } } = setmetatable({}, { __mode = "k" }) :: any
+local function put(gui: Instance, key: string, value: any)
+	local c = lastSet[gui]
+	if not c then
+		c = {}
+		lastSet[gui] = c
+	end
+	if c[key] ~= value then
+		c[key] = value;
+		(gui :: any)[key] = value
+	end
+end
+local function getSet(gui: Instance, key: string): any
+	local c = lastSet[gui]
+	if c and c[key] ~= nil then
+		return c[key]
+	end
+	return (gui :: any)[key]
+end
 AnimateSprite.__index = AnimateSprite
 
 function AnimateSprite.new(parent: Instance, path: string, label: string?, fallbackSize: Vector2?)
@@ -98102,7 +98123,7 @@ function AnimateSprite.new(parent: Instance, path: string, label: string?, fallb
 		self.frameWidth, self.frameHeight = data.bounds.w, data.bounds.h
 		self._pageIds = {}
 		for i, page in data.pages do
-			self._pageIds[i] = Assets.imageId(page.key)
+			self._pageIds[i] = Assets.imageId(page.key) or ""
 		end
 		self._labels = {} :: { ImageLabel }
 		self._slotLabels = {} :: { { [string]: ImageLabel } }
@@ -98440,9 +98461,9 @@ function AnimateSprite:render(camera)
 		end
 		local replaced = self._replaced[cmd[1]]
 		local id = if replaced then replaced.id else self._pageIds[tile.page]
-		local shown = label.Image
+		local shown = getSet(label, "Image")
 		if shown == nil or shown == "" then
-			label.Image = id
+			put(label, "Image", id)
 		elseif shown ~= id then
 			-- each piece keeps one label per picture it has shown and swaps which one is visible:
 			-- changing a label's Image made Roblox fetch the picture again, so pieces blinked out
@@ -98454,15 +98475,15 @@ function AnimateSprite:render(camera)
 			local alt = slot[id]
 			if not alt then
 				alt = newPiece(i, container)
-				alt.Image = id
+				put(alt, "Image", id)
 				alt.Parent = container
 				slot[id] = alt
 			end
-			label.Visible = false
+			put(label, "Visible", false)
 			label = alt
 			labels[i] = alt
 		end
-		label.Visible = true
+		put(label, "Visible", true)
 		-- a mirrored piece (negative determinant, e.g. a flipped character) is drawn turned
 		-- by `angle` and upside down, which together make the mirror image
 		local mirrored = scaleB < 0
@@ -98472,29 +98493,49 @@ function AnimateSprite:render(camera)
 			rx, ry = 0, 0
 			rw, rh = replaced.w or w, replaced.h or h
 		end
-		if mirrored then
-			label.ImageRectOffset = Vector2.new(rx, ry + rh)
-			label.ImageRectSize = Vector2.new(rw, -rh)
-		else
-			label.ImageRectOffset = Vector2.new(rx, ry)
-			label.ImageRectSize = Vector2.new(rw, rh)
+		local lc = lastSet[label]
+		if not lc then
+			lc = {}
+			lastSet[label] = lc
 		end
-		label.Position = UDim2.fromScale(screenX / GAME_W, screenY / GAME_H)
-		label.Size = UDim2.fromScale(math.abs(scaleA * w * sx) * z / GAME_W, math.abs(scaleB * h * sy) * z / GAME_H)
-		label.Rotation = angle
-		label.ImageTransparency = 1 - self.alpha * cmd[8]
+		if lc.rx ~= rx or lc.ry ~= ry or lc.rw ~= rw or lc.rh ~= rh or lc.m ~= mirrored then
+			lc.rx, lc.ry, lc.rw, lc.rh, lc.m = rx, ry, rw, rh, mirrored
+			if mirrored then
+				label.ImageRectOffset = Vector2.new(rx, ry + rh)
+				label.ImageRectSize = Vector2.new(rw, -rh)
+			else
+				label.ImageRectOffset = Vector2.new(rx, ry)
+				label.ImageRectSize = Vector2.new(rw, rh)
+			end
+		end
+		local pxs, pys = screenX / GAME_W, screenY / GAME_H
+		if lc.px ~= pxs or lc.py ~= pys then
+			lc.px, lc.py = pxs, pys
+			label.Position = UDim2.fromScale(pxs, pys)
+		end
+		local sws = math.abs(scaleA * w * sx) * z / GAME_W
+		local shs = math.abs(scaleB * h * sy) * z / GAME_H
+		if lc.sw ~= sws or lc.sh ~= shs then
+			lc.sw, lc.sh = sws, shs
+			label.Size = UDim2.fromScale(sws, shs)
+		end
+		put(label, "Rotation", angle)
+		put(label, "ImageTransparency", 1 - self.alpha * cmd[8])
 		local tint = self.color
 		if cmd[12] == 1 and self.layerTint then
 			-- a piece a script fills with one colour (the build tool gave it a white picture)
 			local fill = self.layerTint :: Color3
-			label.ImageColor3 = Color3.new(fill.R * tint.R, fill.G * tint.G, fill.B * tint.B)
+			put(label, "ImageColor3", Color3.new(fill.R * tint.R, fill.G * tint.G, fill.B * tint.B))
 		else
-			label.ImageColor3 =
+			put(
+				label,
+				"ImageColor3",
 				Color3.new(math.min(1, cmd[9]) * tint.R, math.min(1, cmd[10]) * tint.G, math.min(1, cmd[11]) * tint.B)
+			)
 		end
 	end
 	for i = #cmds + 1, #labels do
-		labels[i].Visible = false
+		put(labels[i], "Visible", false)
 	end
 end
 
@@ -98682,14 +98723,21 @@ function Assets.getAtlas(path: string): any
 		)
 		return nil
 	end
+	-- a sheet with some pages missing (no ID yet, or turned down by Roblox) still draws: only the
+	-- frames on a missing page come out blank. With no page at all, a stand-in shows instead.
+	local have = 0
 	for _, page in data.pages do
-		if not Assets.imageId(page.key) then
+		if Assets.imageId(page.key) then
+			have += 1
+		else
 			warnOnce(
-				"atlasid:" .. path,
-				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in for '" .. path .. "'."
+				"atlasid:" .. page.key,
+				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; its frames of '" .. path .. "' are blank."
 			)
-			return nil
 		end
+	end
+	if have == 0 then
+		return nil
 	end
 	return data
 end
@@ -98704,14 +98752,20 @@ function Assets.getImage(path: string): any
 		)
 		return nil
 	end
+	-- a picture with some tiles missing still draws the rest; with none at all, a stand-in shows
+	local have = 0
 	for _, tile in data.tiles do
-		if not Assets.imageId(tile.key) then
+		if Assets.imageId(tile.key) then
+			have += 1
+		else
 			warnOnce(
-				"imageid:" .. path,
-				"'" .. tile.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in."
+				"imageid:" .. tile.key,
+				"'" .. tile.key .. "' has no asset ID in AssetIds.Images yet; that part is blank."
 			)
-			return nil
 		end
+	end
+	if have == 0 then
+		return nil
 	end
 	return data
 end
@@ -98726,14 +98780,19 @@ function Assets.getAnimate(path: string): any
 		)
 		return nil
 	end
+	local have = 0
 	for _, page in data.pages do
-		if not Assets.imageId(page.key) then
+		if Assets.imageId(page.key) then
+			have += 1
+		else
 			warnOnce(
-				"animateid:" .. path,
-				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; showing a stand-in for '" .. path .. "'."
+				"animateid:" .. page.key,
+				"'" .. page.key .. "' has no asset ID in AssetIds.Images yet; its parts of '" .. path .. "' are blank."
 			)
-			return nil
 		end
+	end
+	if have == 0 then
+		return nil
 	end
 	return data
 end
@@ -99122,12 +99181,20 @@ function Audio.playOnce(key: string, volume: number?)
 	sound.Volume = volume or 1
 	sound.Parent = getFolder()
 	table.insert(oneShots, sound)
-	sound.Ended:Once(function()
+	local function done()
 		local i = table.find(oneShots, sound)
 		if i then
 			table.remove(oneShots, i)
 		end
 		sound:Destroy()
+	end
+	sound.Ended:Once(done)
+	-- a sound Roblox never manages to play (turned down, or still in review) never ends: it goes
+	-- after a while instead of piling up
+	task.delay(30, function()
+		if sound.Parent and not sound.IsPlaying then
+			done()
+		end
 	end)
 	sound:Play()
 	return sound
@@ -99576,15 +99643,85 @@ function BitmapText.label(fontName: string): any
 	local bounds = Vector2.zero
 	local laidOut = false
 
+	-- every letter label ever made for this text, reused when the text changes (a score that
+	-- changes every few frames made and threw away hundreds of labels a second otherwise)
+	local pool: { ImageLabel } = {}
+	local poolState: { { any } } = {}
+	local stateOf: { [ImageLabel]: { any } } = {}
+	local used = 0
+
 	local function clearLetters()
-		for _, l in fills do
-			l:Destroy()
-		end
-		for _, l in outlines do
-			l:Destroy()
-		end
 		table.clear(fills)
 		table.clear(outlines)
+		used = 0
+	end
+
+	-- the next free label of the pool, set to show one glyph (a property is only set when it changes)
+	local function takeLabel(
+		image: string,
+		rx: number,
+		ry: number,
+		rw: number,
+		rh: number,
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		z: number
+	): ImageLabel
+		used += 1
+		local l = pool[used]
+		local st = poolState[used]
+		if not l then
+			l = Instance.new("ImageLabel")
+			l.BackgroundTransparency = 1
+			l.BorderSizePixel = 0
+			l.Parent = holder
+			pool[used] = l
+			st = {}
+			poolState[used] = st
+			stateOf[l] = st
+		end
+		if st[1] ~= image then
+			st[1] = image
+			l.Image = image
+		end
+		if st[2] ~= rx or st[3] ~= ry then
+			st[2], st[3] = rx, ry
+			l.ImageRectOffset = Vector2.new(rx, ry)
+		end
+		if st[4] ~= rw or st[5] ~= rh then
+			st[4], st[5] = rw, rh
+			l.ImageRectSize = Vector2.new(rw, rh)
+		end
+		if st[6] ~= x or st[7] ~= y then
+			st[6], st[7] = x, y
+			l.Position = UDim2.fromOffset(x, y)
+		end
+		if st[8] ~= w or st[9] ~= h then
+			st[8], st[9] = w, h
+			l.Size = UDim2.fromOffset(w, h)
+		end
+		if st[10] ~= z then
+			st[10] = z
+			l.ZIndex = z
+		end
+		if st[11] ~= true then
+			st[11] = true
+			l.Visible = true
+		end
+		return l
+	end
+
+	-- labels of the pool the new text doesn't need are hidden, not thrown away
+	local function hideUnused()
+		for i = used + 1, #pool do
+			local st = poolState[i]
+			if st[11] ~= false then
+				st[11] = false
+				pool[i].Visible = false
+			end
+		end
 	end
 
 	-- colors and see-through only (no new letters)
@@ -99599,13 +99736,20 @@ function BitmapText.label(fontName: string): any
 			end
 			return
 		end
-		for _, l in fills do
-			l.ImageColor3 = state.TextColor3
-			l.ImageTransparency = state.TextTransparency
-		end
-		for _, l in outlines do
-			l.ImageColor3 = state.OutlineColor
-			l.ImageTransparency = state.TextTransparency
+		local tr = state.TextTransparency
+		for _, list in { fills, outlines } do
+			local color = if list == fills then state.TextColor3 else state.OutlineColor
+			for _, l in list do
+				local st = stateOf[l]
+				if st[12] ~= color then
+					st[12] = color
+					l.ImageColor3 = color
+				end
+				if st[13] ~= tr then
+					st[13] = tr
+					l.ImageTransparency = tr
+				end
+			end
 		end
 	end
 
@@ -99655,6 +99799,7 @@ function BitmapText.label(fontName: string): any
 			local stroke = s:FindFirstChildOfClass("UIStroke") :: UIStroke
 			stroke.Thickness = state.Outline
 			stroke.Enabled = state.Outline > 0
+			hideUnused()
 			place()
 			paint()
 			return
@@ -99687,17 +99832,18 @@ function BitmapText.label(fontName: string): any
 				end
 				if g.page then
 					local function letter(dx: number, dy: number, z: number): ImageLabel
-						local l = Instance.new("ImageLabel")
-						l.BackgroundTransparency = 1
-						l.BorderSizePixel = 0
-						l.Image = pageIds[g.page]
-						l.ImageRectOffset = Vector2.new(g.x, g.y)
-						l.ImageRectSize = Vector2.new(g.w, g.h)
-						l.Position = UDim2.fromOffset(penX + g.ox * k + dx, penY + g.oy * k + dy)
-						l.Size = UDim2.fromOffset(g.w * k, g.h * k)
-						l.ZIndex = z
-						l.Parent = holder
-						return l
+						return takeLabel(
+							pageIds[g.page] or "",
+							g.x,
+							g.y,
+							g.w,
+							g.h,
+							penX + g.ox * k + dx,
+							penY + g.oy * k + dy,
+							g.w * k,
+							g.h * k,
+							z
+						)
 					end
 					if outline > 0 then
 						-- FlxText draws the border in rings out to its size; two rings look the same
@@ -99716,6 +99862,7 @@ function BitmapText.label(fontName: string): any
 				prev = code
 			end
 		end
+		hideUnused()
 		place()
 		paint()
 	end
@@ -102958,6 +103105,22 @@ end
 
 -- Puts a GUI box on screen; with a zoomed camera the box is scaled around the
 -- middle of the screen, like FlxCamera.zoom.
+-- what each label was last given, so a frame only touches the properties that changed: a song
+-- draws hundreds of labels, and setting every property of each one every frame cost real time
+local lastSet: { [Instance]: { [string]: any } } = setmetatable({}, { __mode = "k" }) :: any
+local function put(gui: Instance, key: string, value: any)
+	local c = lastSet[gui]
+	if not c then
+		c = {}
+		lastSet[gui] = c
+	end
+	if c[key] ~= value then
+		c[key] = value;
+		(gui :: any)[key] = value
+	end
+end
+Sprite.put = put
+
 local function place(gui: GuiObject, camera: any, left: number, top: number, w: number, h: number)
 	local z = if camera and camera.zoom then camera.zoom else 1
 	if z ~= 1 then
@@ -102966,8 +103129,20 @@ local function place(gui: GuiObject, camera: any, left: number, top: number, w: 
 		w *= z
 		h *= z
 	end
-	gui.Position = udim(left, top)
-	gui.Size = udim(w, h)
+	local c = lastSet[gui]
+	if not c then
+		c = {}
+		lastSet[gui] = c
+	end
+	-- compared as plain numbers (cheaper than making a UDim2 to compare)
+	if c.l ~= left or c.t ~= top then
+		c.l, c.t = left, top
+		gui.Position = udim(left, top)
+	end
+	if c.w ~= w or c.h ~= h then
+		c.w, c.h = w, h
+		gui.Size = udim(w, h)
+	end
 end
 Sprite.place = place
 
@@ -102998,7 +103173,7 @@ function Sprite.image(parent: Instance, path: string, fallbackColor: Color3, fal
 			label.Name = tile.key
 			label.BackgroundTransparency = 1
 			label.BorderSizePixel = 0
-			label.Image = Assets.imageId(tile.key) :: string
+			label.Image = Assets.imageId(tile.key) or ""
 			label.Position = UDim2.fromScale(tile.x / data.width, tile.y / data.height)
 			label.Size = UDim2.fromScale(tile.w / data.width, tile.h / data.height)
 			label.Parent = container
@@ -103078,7 +103253,7 @@ function Sprite.atlas(parent: Instance, path: string, label: string?, fallbackSi
 		self.gui = img
 		self._pageIds = {}
 		for i, page in data.pages do
-			self._pageIds[i] = Assets.imageId(page.key)
+			self._pageIds[i] = Assets.imageId(page.key) or ""
 		end
 		-- A sheet on more than one page gets one ImageLabel per page, all kept, and only the
 		-- current one shown. Swapping one label's Image between pages made Roblox drop the
@@ -103340,9 +103515,10 @@ end
 -- Draws the sprite for the current frame, using the camera's scroll.
 function Sprite:render(camera)
 	local gui = self.gui
-	gui.Visible = self.visible and self.alpha > 0
-	gui.ZIndex = self.zIndex
-	if not gui.Visible then
+	local shown = self.visible and self.alpha > 0
+	gui.Visible = shown
+	put(gui, "ZIndex", self.zIndex)
+	if not shown then
 		return
 	end
 
@@ -103366,13 +103542,15 @@ function Sprite:render(camera)
 			left += (dx * c - dy * sn) - dx
 			top += (dx * sn + dy * c) - dy
 		end
-		gui.Rotation = self.angle
+		put(gui, "Rotation", self.angle)
 		place(gui, camera, left, top, w, h)
 		if self._tiles then
+			local tr, col = 1 - self.alpha, self.color
+			local rs = if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 			for _, t in self._tiles do
-				t.ImageTransparency = 1 - self.alpha
-				t.ImageColor3 = self.color
-				t.ResampleMode = if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
+				put(t, "ImageTransparency", tr)
+				put(t, "ImageColor3", col)
+				put(t, "ResampleMode", rs)
 			end
 			-- flipX / flipY on a plain picture: mirror each tile and its place
 			local flipKey = (if self.flipX then 1 else 0) + (if self.flipY then 2 else 0)
@@ -103392,7 +103570,7 @@ function Sprite:render(camera)
 				end
 			end
 		else
-			gui.BackgroundTransparency = 1 - self.alpha
+			put(gui, "BackgroundTransparency", 1 - self.alpha)
 			if self._standInText then
 				self._standInText.TextTransparency = 1 - self.alpha
 				self._standInText.TextColor3 = self.color
@@ -103436,7 +103614,7 @@ function Sprite:render(camera)
 		left += (dx * c - dy * sn) - dx
 		top += (dx * sn + dy * c) - dy
 	end
-	gui.Rotation = self.angle
+	put(gui, "Rotation", self.angle)
 	place(gui, camera, left, top, w, h)
 	local pageGuis = self._pageGuis
 	if pageGuis then
@@ -103449,24 +103627,31 @@ function Sprite:render(camera)
 			cur.Visible = true
 			self._shownPage = cur
 		end
-		cur.ZIndex = gui.ZIndex
-		gui.ImageTransparency = 1
+		put(cur, "ZIndex", self.zIndex)
+		put(gui, "ImageTransparency", 1)
 		gui = cur
 	else
-		local id = self._pageIds[frame.page]
-		if gui.Image ~= id then
-			gui.Image = id
-		end
+		put(gui, "Image", self._pageIds[frame.page])
 	end
 	-- a negative rect size makes Roblox draw the picture mirrored
-	gui.ImageRectOffset = Vector2.new(
-		if self.flipX then frame.x + frame.w else frame.x,
-		if self.flipY then frame.y + frame.h else frame.y
-	)
-	gui.ImageRectSize = Vector2.new(if self.flipX then -frame.w else frame.w, if self.flipY then -frame.h else frame.h)
-	gui.ImageTransparency = 1 - self.alpha
-	gui.ImageColor3 = self.color
-	gui.ResampleMode = if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
+	-- the frame's corner and size only change with the frame or a flip
+	local c = lastSet[gui]
+	if not c then
+		c = {}
+		lastSet[gui] = c
+	end
+	if c.frame ~= frame or c.fx ~= self.flipX or c.fy ~= self.flipY then
+		c.frame, c.fx, c.fy = frame, self.flipX, self.flipY
+		gui.ImageRectOffset = Vector2.new(
+			if self.flipX then frame.x + frame.w else frame.x,
+			if self.flipY then frame.y + frame.h else frame.y
+		)
+		gui.ImageRectSize =
+			Vector2.new(if self.flipX then -frame.w else frame.w, if self.flipY then -frame.h else frame.h)
+	end
+	put(gui, "ImageTransparency", 1 - self.alpha)
+	put(gui, "ImageColor3", self.color)
+	put(gui, "ResampleMode", if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default)
 end
 
 function Sprite:destroy()
@@ -147074,7 +147259,9 @@ function Versus:buildStagePreview()
 	if ref and ref.boy and ref.dad then
 		fx, fy = (ref.boy.fx + ref.dad.fx) / 2, (ref.boy.fy + ref.dad.fy) / 2
 	else
-		fx, fy = GAME_W / 2, GAME_H / 2
+		-- no measurements for this background: stand its own pair (the first song that uses it) on it
+		-- for a moment, take their camera points like a song does, and take them off again
+		fx, fy = self:stageFocus(id)
 	end
 	-- the point lands in the middle of what shows of the panel (right of the slant)
 	local px = (BG_LEFT + BG_SLANT / 2 + GAME_W) / 2
@@ -147084,6 +147271,36 @@ function Versus:buildStagePreview()
 	cam.scrollY = fy - GAME_H / 2 - (py - GAME_H / 2) / zoom
 	cam.followX, cam.followY = nil, nil
 	stage:render(cam)
+end
+
+-- the middle between the two camera points of a background's own player and opponent
+local focusCache: { [string]: { number } } = {}
+function Versus:stageFocus(id: string): (number, number)
+	if focusCache[id] then
+		return focusCache[id][1], focusCache[id][2]
+	end
+	local home = VersusConfig.STAGE_HOME[id] or { boy = "boy", dad = "dad" }
+	local scratch = Instance.new("Frame")
+	scratch.Name = "FocusScratch"
+	scratch.BackgroundTransparency = 1
+	scratch.Visible = false
+	scratch.Parent = self.root
+	local fx, fy = GAME_W / 2, GAME_H / 2
+	local ok, st = pcall(Stage.new, scratch, id, { boy = home.boy, dad = home.dad })
+	if ok and st then
+		local b, d = st.characters.boy, st.characters.dad
+		if b and d then
+			local bx, by = b:focusPoint()
+			local dx, dy = d:focusPoint()
+			fx, fy = (bx + dx) / 2, (by + dy) / 2
+		elseif b or d then
+			fx, fy = (b or d):focusPoint()
+		end
+		st:destroy()
+	end
+	scratch:Destroy()
+	focusCache[id] = { fx, fy }
+	return fx, fy
 end
 
 -- the character dancing on the card, the note skin's receptors and now and then a splash
