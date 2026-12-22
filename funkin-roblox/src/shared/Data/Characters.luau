@@ -181,6 +181,12 @@ return {
 		flipX = false,
 		name = "Boy",
 	},
+	bfhell = {
+		id = "boy",
+		isPixel = false,
+		flipX = false,
+		name = "Boy (Hellclown)",
+	},
 	bfnes = {
 		id = "top_boy_icons",
 		isPixel = true,
@@ -198,6 +204,12 @@ return {
 		isPixel = false,
 		flipX = false,
 		name = "Bfsunky",
+	},
+	bftricky = {
+		id = "boy",
+		isPixel = false,
+		flipX = false,
+		name = "Boy (Tricky)",
 	},
 	brokenSonic = {
 		id = "dissbroken2017x",
@@ -325,6 +337,12 @@ return {
 		flipX = false,
 		name = "Speaker [Arcade Showdown]",
 	},
+	exTricky = {
+		id = "exTricky",
+		isPixel = false,
+		flipX = false,
+		name = "Tricky (Expurgation)",
+	},
 	fakerzalgotails = {
 		id = "fakerzalgotails",
 		isPixel = false,
@@ -354,6 +372,30 @@ return {
 		isPixel = false,
 		flipX = false,
 		name = "FwP3",
+	},
+	garcello = {
+		id = "gar",
+		isPixel = false,
+		flipX = false,
+		name = "Garcello",
+	},
+	garcellodead = {
+		id = "gardead",
+		isPixel = false,
+		flipX = false,
+		name = "Garcello (Dead)",
+	},
+	garcelloghosty = {
+		id = "garfade",
+		isPixel = false,
+		flipX = false,
+		name = "Garcello (Ghosty)",
+	},
+	garcellotired = {
+		id = "gartired",
+		isPixel = false,
+		flipX = false,
+		name = "Garcello (Weak)",
 	},
 	["girl-car"] = {
 		id = "girl-car",
@@ -433,6 +475,12 @@ return {
 		flipX = false,
 		name = "Girl_clapping",
 	},
+	gfhell = {
+		id = "girl",
+		isPixel = false,
+		flipX = false,
+		name = "Girl (Hellclown)",
+	},
 	gfrerun = {
 		id = "girl",
 		isPixel = false,
@@ -444,6 +492,12 @@ return {
 		isPixel = false,
 		flipX = false,
 		name = "Gfsunky",
+	},
+	gftied = {
+		id = "girl",
+		isPixel = false,
+		flipX = false,
+		name = "Girl (Tied)",
 	},
 	hijinx = {
 		id = "hijinx",
@@ -799,6 +853,12 @@ return {
 		flipX = false,
 		name = "shadow",
 	},
+	signDeath = {
+		id = "signDeath",
+		isPixel = false,
+		flipX = false,
+		name = "Sign Death",
+	},
 	skid = {
 		id = "spooky",
 		isPixel = false,
@@ -984,6 +1044,24 @@ return {
 		isPixel = false,
 		flipX = false,
 		name = "Tankman",
+	},
+	tricky = {
+		id = "tricky",
+		isPixel = false,
+		flipX = false,
+		name = "Tricky",
+	},
+	trickyH = {
+		id = "trickyH",
+		isPixel = false,
+		flipX = false,
+		name = "Tricky (Hellclown)",
+	},
+	trickyMask = {
+		id = "trickyMask",
+		isPixel = false,
+		flipX = false,
+		name = "Tricky (Mask)",
 	},
 	["whitty-ballistic"] = {
 		id = "whitty-ballistic",

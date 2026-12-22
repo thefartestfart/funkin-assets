@@ -869,6 +869,10 @@ end
 
 function Play:goodNoteHit(n: any, eventTime: number)
 	local conductor = Conductor.instance
+	-- a note kind with a hit of its own (Vs Tricky's fire and death notes)
+	if self.scripts and self.scripts:takesPlayerNote(n) then
+		return
+	end
 	local latencyMs = (os.clock() - eventTime) * 1000
 	local noteDiff = math.floor(conductor.songPosition - n.strumTime - latencyMs)
 	local score = scoreNote(noteDiff)
@@ -1126,7 +1130,10 @@ function Play:processNotes(dt: number)
 		end
 		local _, cont = Strumline.processWindow(n, true, songPos)
 		if cont and n.hasMissed and not n.handledMiss then
-			self:onNoteMiss(n)
+			-- a note kind that may go by (Vs Tricky's fire and death notes) misses nothing
+			if not self.scripts:cancelsMiss(n) then
+				self:onNoteMiss(n)
+			end
 			n.handledMiss = true
 		end
 	end
@@ -1364,6 +1371,9 @@ local DEATH_SUFFIXES = {
 	["pico-playable"] = { "-pico", "-pico" },
 	["pico-blazin"] = { "-pico", "-pico-gutpunch" },
 	["pico-holding-nene"] = { "-pico", "-pico-and-nene" },
+	-- Vs Tricky (bftricky.hxc, bfhell.hxc)
+	["bftricky"] = { "Trickster", "-sign" },
+	["bfhell"] = { "Trickster", "-sign" },
 }
 
 -- GameOverSubState.resolveMusicPath: the sound with the suffix, or with its last parts dropped

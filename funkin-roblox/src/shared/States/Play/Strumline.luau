@@ -275,6 +275,9 @@ function Strumline.new(
 	self._splashPool = {} :: { any }
 	self._coverPool = {} :: { any }
 	self.showNotesplash = true
+	-- note kinds drawn with a note style of their own (NoteKind's noteStyleId): kind -> options
+	self.kindStyles = {} :: { [string]: any }
+	self._kindSplashPools = {} :: { [any]: { any } }
 
 	self:setScrollSpeed(scrollSpeed)
 
@@ -454,14 +457,54 @@ function Strumline:_newNoteSprite()
 	return s
 end
 
+-- A note kind with a note style of its own (NoteKind's noteStyleId), as a mod's note kind script
+-- sets it up: opts = { style = note style id, offsetX, offsetY (the note's offset, set by
+-- onNoteIncoming), flipY, lowPriority, swapUpDown (the style shows up and down the other way round) }
+function Strumline:setKindStyle(kind: string, opts: any)
+	opts.styleData = NoteStyles.get(opts.style)
+	opts.pool = {}
+	self.kindStyles[kind] = opts
+end
+
+function Strumline:_newKindSprite(ks: any)
+	local n = table.remove(ks.pool)
+	if n then
+		return n
+	end
+	local style = ks.styleData
+	local ns = style.note
+	local s = Sprite.atlas(self.parent, ns.atlas, "", Vector2.new(157, 154))
+	for i = 1, 4 do
+		local d = i - 1
+		if ks.swapUpDown and (d == 1 or d == 2) then
+			d = 3 - d
+		end
+		s:addByPrefix(DIR_NAMES[i], ns.prefix(d), 24, true)
+	end
+	s.scaleX, s.scaleY = ns.scale, ns.scale
+	s.pixelated = style.pixel
+	s:play("Left", true)
+	s:updateHitbox()
+	s.scrollX, s.scrollY = 0, 0
+	s.zIndex = Z_NOTES
+	s.kindStyle = ks
+	if not s.data then
+		local box = s.gui :: TextLabel
+		box.Text = ""
+		box.BackgroundTransparency = 0
+	end
+	return s
+end
+
 function Strumline:buildNote(note: any)
-	local s = self:_newNoteSprite()
+	local ks = note.kind and self.kindStyles[note.kind]
+	local s = if ks then self:_newKindSprite(ks) else self:_newNoteSprite()
 	local dir = note.data
 	s:play(DIR_NAMES[dir + 1], true)
 	-- NoteSprite only runs its animation when the style says the note is animated. Otherwise it
 	-- stays on the first frame: in most mod sheets the prefix "purple" also catches "purple hold
 	-- piece" and "purple hold end", so playing through would flash the hold pieces in place.
-	s.paused = self.style.note.animated ~= true
+	s.paused = (if ks then ks.styleData else self.style).note.animated ~= true
 	if not s.data then
 		(s.gui :: TextLabel).BackgroundColor3 = HOLD_COLORS[dir + 1]
 	end
@@ -481,6 +524,11 @@ function Strumline:buildNote(note: any)
 	s.holdNoteSprite = nil
 	s.x = self.x + dir * NOTE_SPACING - (s.width - STRUMLINE_SIZE) / 2 - NUDGE
 	s.y = -9999
+	if ks then
+		s.lowPriority = ks.lowPriority == true
+		s.offsetX, s.offsetY = ks.offsetX or s.offsetX, ks.offsetY or s.offsetY
+		s.flipY = ks.flipY == true
+	end
 	return s
 end
 
@@ -507,7 +555,7 @@ function Strumline:killNote(n: any)
 	if i then
 		table.remove(self.notes, i)
 	end
-	table.insert(self._notePool, n)
+	table.insert(if n.kindStyle then n.kindStyle.pool else self._notePool, n)
 end
 
 function Strumline:killHold(t: any)
@@ -564,13 +612,19 @@ function Strumline:setSplashStyle(styleId: string?)
 	self._splashPool = {}
 end
 
-function Strumline:playNoteSplash(direction: number)
-	local sourceStyle = self.splashStyle or self.style
+-- styleOverride: a note kind's own splash (HellNote.playNoteSplash builds one from its note style)
+function Strumline:playNoteSplash(direction: number, styleOverride: any?)
+	local sourceStyle = styleOverride or self.splashStyle or self.style
 	if not self.showNotesplash or (sourceStyle.splash :: any).enabled == false then
 		return
 	end
 	local ss = sourceStyle.splash
-	local sp = table.remove(self._splashPool)
+	local pool = self._splashPool
+	if styleOverride then
+		pool = self._kindSplashPools[styleOverride] or {}
+		self._kindSplashPools[styleOverride] = pool
+	end
+	local sp = table.remove(pool)
 	if not sp then
 		sp = Sprite.atlas(self.parent, ss.atlas, "", Vector2.new(1, 1))
 		for d = 1, 4 do
@@ -586,6 +640,7 @@ function Strumline:playNoteSplash(direction: number)
 		if not sp.data then
 			(sp.gui :: TextLabel).Text = ""
 		end
+		sp.pool = pool
 	end
 	local variant = math.random(0, #ss.prefixes[direction + 1] - 1)
 	local name = "splash" .. DIR_NAMES[direction + 1] .. variant
@@ -812,7 +867,7 @@ function Strumline:update(dt: number, songPos: number)
 		if not sp.alive then
 			sp.gui.Visible = false
 			table.remove(self.splashes, idx)
-			table.insert(self._splashPool, sp)
+			table.insert(sp.pool or self._splashPool, sp)
 		end
 	end
 	for idx = #self.covers, 1, -1 do
@@ -948,6 +1003,16 @@ function Strumline:render(camera: any)
 	for _, sp in self._splashPool do
 		sp.gui.Visible = false
 	end
+	for _, pool in self._kindSplashPools do
+		for _, sp in pool do
+			sp.gui.Visible = false
+		end
+	end
+	for _, ks in self.kindStyles do
+		for _, n in ks.pool do
+			n.gui.Visible = false
+		end
+	end
 	for _, c in self._coverPool do
 		c.sprite.gui.Visible = false
 	end
@@ -981,6 +1046,16 @@ function Strumline:destroy()
 	end
 	for _, list in { self.notes, self._notePool, self.splashes, self._splashPool } do
 		for _, s in list do
+			s:destroy()
+		end
+	end
+	for _, ks in self.kindStyles do
+		for _, s in ks.pool do
+			s:destroy()
+		end
+	end
+	for _, pool in self._kindSplashPools do
+		for _, s in pool do
 			s:destroy()
 		end
 	end

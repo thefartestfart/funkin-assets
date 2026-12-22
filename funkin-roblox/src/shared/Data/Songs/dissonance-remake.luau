@@ -49,7 +49,6 @@ return {
 				opponent = "sonic",
 				girl = "",
 			},
-			album = "dissonance",
 			stage = "whiteAcropolis",
 			noteStyle = "dissonance",
 			ratings = {
@@ -58,6 +57,7 @@ return {
 			},
 			previewStart = 0,
 			previewEnd = 15000,
+			album = "dissonance",
 		},
 	},
 }

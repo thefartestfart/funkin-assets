@@ -262,6 +262,15 @@ Config.CHARACTERS = {
 	{ id = "sunky2", name = "Sunky (Fiddle Riddle)" },
 	{ id = "sunshineExe", name = "Sunshine.exe" },
 	{ id = "beastzalgosonic2", name = "Beast Zalgo (Phase 2)" },
+	{ id = "garcello", name = "Garcello" },
+	{ id = "garcellotired", name = "Garcello (Weak)" },
+	{ id = "garcelloghosty", name = "Garcello (Ghosty)" },
+	{ id = "tricky", name = "Tricky" },
+	{ id = "trickyMask", name = "Tricky (Mask)" },
+	{ id = "trickyH", name = "Tricky (Hellclown)" },
+	{ id = "exTricky", name = "Tricky (Expurgation)" },
+	{ id = "bftricky", name = "Boy (Tricky)" },
+	{ id = "bfhell", name = "Boy (Hellclown)" },
 }
 
 -- backgrounds (only the player who picked it sees it)
@@ -296,6 +305,17 @@ Config.STAGES = {
 	{ id = "woods", name = "Woods" },
 	{ id = "sunky", name = "Sunky" },
 	{ id = "smoke", name = "Smoke" },
+	{ id = "strangeAlley", name = "Strange Alley" },
+	{ id = "strangeAlleyHarder", name = "Strange Alley (Harder)" },
+	{ id = "strangeAlleyHarderRain", name = "Strange Alley (Rain)" },
+	{ id = "strangeAlleyHarderStorming", name = "Strange Alley (Storm)" },
+	{ id = "strangeAlleyHarderSunset", name = "Strange Alley (Sunset)" },
+	{ id = "strangeAlleyMorning", name = "Strange Alley (Morning)" },
+	{ id = "strangeAlleySmokey", name = "Strange Alley (Smoke)" },
+	{ id = "nevada", name = "Nevada" },
+	{ id = "nevadaM", name = "Nevada (Madness)" },
+	{ id = "nevadaSpook", name = "Nevada (Hellclown)" },
+	{ id = "auditorHell", name = "Auditor Hell" },
 }
 
 -- note skins and note splashes (both are note styles)

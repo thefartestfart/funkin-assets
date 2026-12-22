@@ -25,6 +25,8 @@ local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
 local Nene = require(script.Parent.Nene)
 local Blazin = require(script.Parent.Blazin)
+local Garcello = require(script.Parent.Garcello)
+local Tricky = require(script.Parent.Tricky)
 local BaseStages = require(script.Parent.BaseStages)
 
 local GAME_W = 1280
@@ -197,6 +199,18 @@ function Scripts.attach(play: any): any
 		self.blazin = Blazin.new(play, self.nene)
 	end
 
+	-- Smoke 'Em Out Struggle and Vs Tricky: their stage, song, character and note kind scripts
+	-- (each answers the same calls; see each file)
+	self.extra = {}
+	if Garcello.wants(play) then
+		self.garcello = Garcello.new(play)
+		table.insert(self.extra, self.garcello)
+	end
+	if Tricky.wants(play) then
+		self.tricky = Tricky.new(play)
+		table.insert(self.extra, self.tricky)
+	end
+
 	-- pico-speaker.hxc
 	local girl = play.stage:getCharacter("girl")
 	if girl and girl.charId == "pico-speaker" and girl.playAnimation then
@@ -249,6 +263,9 @@ function Scripts:prefetch()
 	if self.blazin then
 		self.blazin:prefetch()
 	end
+	for _, m in self.extra do
+		m:prefetch()
+	end
 end
 
 -- the conductor's beat and step, every frame (stage scripts' onBeatHit / onStepHit)
@@ -273,6 +290,9 @@ function Scripts:onTime(beat: number, step: number)
 	end
 	if self.rerun then
 		self.rerun:onTime(beat, step)
+	end
+	for _, m in self.extra do
+		m:onTime(beat, step)
 	end
 end
 
@@ -302,6 +322,9 @@ function Scripts:playerNoteHit(n: any)
 	if self.rerun then
 		self.rerun:playerNoteHit(n)
 	end
+	for _, m in self.extra do
+		m:playerNoteHit(n)
+	end
 end
 
 function Scripts:playerNoteMiss(n: any)
@@ -328,6 +351,9 @@ function Scripts:playerNoteMiss(n: any)
 	end
 	if self.rerun then
 		self.rerun:playerNoteMiss(n)
+	end
+	for _, m in self.extra do
+		m:playerNoteMiss(n)
 	end
 end
 
@@ -365,12 +391,35 @@ function Scripts:songEvent(e: any)
 	if self.rerun then
 		self.rerun:songEvent(e)
 	end
+	for _, m in self.extra do
+		m:songEvent(e)
+	end
 end
 
 -- true while a script holds the countdown back (an opening cutscene is playing)
 function Scripts:holdsStart(dt: number): boolean
+	if self.tricky and self.tricky:holdsStart(dt) then
+		return true
+	end
 	if self.rerun and self.rerun.holdsStart then
 		return self.rerun:holdsStart(dt)
+	end
+	return false
+end
+
+-- true when a script takes this player's note hit for itself (a note kind with its own hit: the usual
+-- judging, score and animation don't happen)
+function Scripts:takesPlayerNote(n: any): boolean
+	if self.tricky then
+		return self.tricky:takesPlayerNote(n)
+	end
+	return false
+end
+
+-- true when a script cancels this note's miss (a note kind that may go by)
+function Scripts:cancelsMiss(n: any): boolean
+	if self.tricky then
+		return self.tricky:cancelsMiss(n)
 	end
 	return false
 end
@@ -399,6 +448,11 @@ function Scripts:opponentNoteHit(n: any)
 	end
 	if self.rerun then
 		self.rerun:opponentNoteHit(n)
+	end
+	for _, m in self.extra do
+		if m.opponentNoteHit then
+			m:opponentNoteHit(n)
+		end
 	end
 end
 
@@ -451,6 +505,9 @@ function Scripts:reset()
 		end
 	end
 	self:moveTank(0)
+	for _, m in self.extra or {} do
+		m:reset()
+	end
 end
 
 function Scripts:moveTank(dt: number)
@@ -528,6 +585,9 @@ function Scripts:update(dt: number, songPos: number)
 			end
 		end
 	end
+	for _, m in self.extra do
+		m:update(dt, songPos)
+	end
 end
 
 function Scripts:render(camera: any)
@@ -561,6 +621,9 @@ function Scripts:render(camera: any)
 	for _, t in self.tankmen do
 		t.sprite:render(camera)
 	end
+	for _, m in self.extra do
+		m:render(camera)
+	end
 end
 
 -- drawn on the HUD camera, after the HUD
@@ -579,6 +642,9 @@ function Scripts:renderHud(camera: any)
 	end
 	if self.rerun then
 		self.rerun:renderHud(camera)
+	end
+	for _, m in self.extra do
+		m:renderHud(camera)
 	end
 end
 
@@ -620,9 +686,16 @@ function Scripts:setVisible(on: boolean)
 	for _, t in self.tankmen do
 		t.sprite.gui.Visible = on and t.sprite.visible
 	end
+	for _, m in self.extra do
+		m:setVisible(on)
+	end
 end
 
 function Scripts:destroy()
+	for _, m in self.extra or {} do
+		m:destroy()
+	end
+	self.extra = {}
 	if self.base then
 		self.base:destroy()
 		self.base = nil

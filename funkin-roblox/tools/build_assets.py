@@ -1485,6 +1485,10 @@ for _suf in ("-pico", "-pixel", "-pixel-pico"):
     GAMEOVER_SOUNDS["gameOverEnd" + _suf] = "music/gameplay/gameover/gameOverEnd" + _suf
 for _suf in ("-pico", "-pixel", "-pixel-pico"):
     GAMEOVER_SOUNDS["fnf_loss_sfx" + _suf] = "sounds/gameplay/gameover/fnf_loss_sfx" + _suf
+# Vs Tricky's boy (bftricky.hxc, bfhell.hxc): musicSuffix "Trickster", blueBallSuffix "-sign"
+GAMEOVER_SOUNDS["gameOverTrickster"] = "music/gameplay/gameover/gameOverTrickster"
+GAMEOVER_SOUNDS["gameOverEndTrickster"] = "music/gameplay/gameover/gameOverEndTrickster"
+GAMEOVER_SOUNDS["fnf_loss_sfx-sign"] = "sounds/gameplay/gameover/fnf_loss_sfx-sign"
 GAMEOVER_SOUNDS["fnf_loss_sfx-pico-gutpunch"] = "weekend1/sounds/gameplay/gameover/fnf_loss_sfx-pico-gutpunch"
 GAMEOVER_SOUNDS["fnf_loss_sfx-pico-and-nene"] = "week7/sounds/gameplay/gameover/fnf_loss_sfx-pico-and-nene"
 # 2hot: dying to the can
@@ -1494,6 +1498,27 @@ STAGE_SCRIPT_SOUNDS["phillyBlazin"] = [(f"w1_Lightning{i}", f"weekend1/sounds/Li
 STAGE_SCRIPT_SOUNDS["__gameover"] = list(GAMEOVER_SOUNDS.items())
 # pico-playable.hxc's game over: Nene tossing her knife
 STAGE_SCRIPT_SPRITES["__gameover"] = [("shared", "characters/NeneKnifeToss")]
+
+# Smoke 'Em Out Struggle (mods/garcello/scripts/stages/strangeAlley*.hxc), drawn by Play/Garcello.luau: the mist the
+# rainy alley adds and the storm's thunder (its rain is Blazin's picture)
+for _sid in ("strangeAlleyErectRain", "strangeAlleyHarderRain"):
+    STAGE_SCRIPT_SPRITES[_sid] = [("shared", "stages/erect/mistMid", "image"), ("shared", "stages/erect/mistBack", "image")]
+for _sid in ("strangeAlleyErectStorming", "strangeAlleyHarderStorming"):
+    STAGE_SCRIPT_SOUNDS[_sid] = [("gar_thunder_1", "sounds/thunder_1"), ("gar_thunder_2", "sounds/thunder_2")]
+# Vs Tricky (mods/tricky/scripts), drawn by Play/Tricky.luau: the static and its sound (StaticTextHandler), the
+# fire and death notes' sounds, and on Expurgation's stage the clones, Tricky's entrance, the floor spikes, the
+# wall over the notes, the signs and the health gremlin
+for _sid in ("nevada", "nevadaM", "nevadaSpook", "auditorHell"):
+    STAGE_SCRIPT_SPRITES[_sid] = [("shared", "bgs/TrickyStatic")]
+    STAGE_SCRIPT_SOUNDS[_sid] = [("tricky_staticSound", "sounds/staticSound"),
+                                 ("tricky_burnSound", "sounds/burnSound"), ("tricky_death", "sounds/death")]
+STAGE_SCRIPT_SPRITES["auditorHell"] = STAGE_SCRIPT_SPRITES["auditorHell"] + [
+    ("shared", "bgs/expurgation/Clone"), ("shared", "bgs/expurgation/EXENTER"), ("shared", "bgs/expurgation/FloorSpikes"),
+    ("shared", "bgs/expurgation/lolz", "image"), ("shared", "mechanics/Sign_Post_Mechanic"), ("shared", "mechanics/HP GREMLIN")]
+STAGE_SCRIPT_SOUNDS["auditorHell"] = STAGE_SCRIPT_SOUNDS["auditorHell"] + [
+    ("tricky_Trickyspawn", "sounds/expurgation/Trickyspawn"), ("tricky_TrickyGlitch", "sounds/expurgation/TrickyGlitch"),
+    ("tricky_GremlinWoosh", "sounds/expurgation/GremlinWoosh")]
+
 W1_SOUNDS = [("w1_Gun_Prep", "weekend1/sounds/Gun_Prep"), ("w1_Pico_Bonk", "weekend1/sounds/Pico_Bonk")] + [
     (f"w1_shot{i}", f"weekend1/sounds/shot{i}") for i in range(1, 5)]
 STAGE_SCRIPT_SPRITES["phillyStreets"] = [("weekend1", "phillyStreets/phillySkybox", "image")] + W1_SPRITES
