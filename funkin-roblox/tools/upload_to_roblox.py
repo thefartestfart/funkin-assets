@@ -20,6 +20,12 @@ Usage (most people just double-click upload_to_roblox.bat):
     python upload_to_roblox.py --group 987654
     python upload_to_roblox.py --only audio
     python upload_to_roblox.py --dry-run
+
+A second account with its own IDs, kept apart from the main ones
+(upload_to_secret_account.bat does this):
+    python upload_to_roblox.py --user 123 --progress upload_progress_secret.json
+        --luau AssetIds_secret.luau --rejected-out rejected_assets_secret.txt
+        --skip-list rejected_assets.txt --skip-list secret_account_skip.txt
 """
 
 from __future__ import annotations
@@ -521,6 +527,28 @@ def migrate_renamed(files: dict):
                 break
 
 
+def load_skip_lists(paths: list, folder: str) -> set:
+    """Files never to send, from text files like rejected_assets.txt: one images/... or audio/...
+    name per line. Other lines (the notes at the top of rejected_assets.txt) are ignored."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    keys = set()
+    for given in paths:
+        cands = [given] if os.path.dirname(given) else [os.path.join(folder, given), os.path.join(here, given)]
+        path = next((c for c in cands if os.path.isfile(c)), None)
+        if not path:
+            print(f"Note: skip list {given} not found, nothing skipped from it.")
+            continue
+        n = 0
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip().replace("\\", "/")
+                if re.fullmatch(r"(images|audio|cutscenes_hq)/[^/]+\.\w+", line):
+                    keys.add(line)
+                    n += 1
+        print(f"Skip list {os.path.basename(path)}: {n} files.")
+    return keys
+
+
 def save_progress(path: str, data: dict):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -665,6 +693,15 @@ def main(argv=None) -> int:
                    help="ask Roblox about every picture and sound that has an ID, and upload again any "
                         "that are missing or belong to another account (rejected ones stay on "
                         "the rejected list)")
+    p.add_argument("--progress", default=PROGRESS_NAME,
+                   help=f"progress file name in the upload folder (default {PROGRESS_NAME})")
+    p.add_argument("--rejected-out", default=REJECTED_NAME,
+                   help=f"where the list of rejected files is written, in the upload folder "
+                        f"(default {REJECTED_NAME})")
+    p.add_argument("--skip-list", action="append", default=[],
+                   help="a text file of files never to send (one per line, like "
+                        "images/characters_skyManifest_4.png); can be given more than once. "
+                        "A name without a folder is looked for in the upload folder, then next to this script")
     p.add_argument("--api-base", default=os.environ.get("ROBLOX_ASSETS_API", DEFAULT_API_BASE),
                    help=argparse.SUPPRESS)
     args = p.parse_args(argv)
@@ -674,8 +711,11 @@ def main(argv=None) -> int:
         print("I couldn't find the images and audio folders. Put this script in the folder that "
               "holds them, or run it with --folder \"C:\\path\\to\\that\\folder\".")
         return 2
-    progress_path = os.path.join(folder, PROGRESS_NAME)
+    progress_path = os.path.join(folder, os.path.basename(args.progress))
+    if args.luau and not os.path.dirname(args.luau):
+        args.luau = os.path.join(folder, args.luau)  # a bare name goes in the upload folder
     luau_path = find_luau(folder, args.luau)
+    never_send = load_skip_lists(args.skip_list, folder)
     progress = load_progress(progress_path)
     files = progress["files"]
     migrate_renamed(files)
@@ -708,8 +748,13 @@ def main(argv=None) -> int:
     todo = []
     forced_done = progress.setdefault("forcedOnce", [])
     forced_now = []
+    skipped_listed = 0
     for job in jobs:
         job.sha1 = sha1_of(job.path)
+        if job.key in never_send:
+            # on a skip list (rejected on the main account): never sent from this run
+            skipped_listed += 1
+            continue
         tag = FORCE_ONCE.get(job.key)
         if tag and tag not in forced_done and files.get(job.key, {}).get("status") == "rejected" \
                 and not args.retry_failed:
@@ -735,9 +780,11 @@ def main(argv=None) -> int:
         all_names[job.section].append(job.name)
 
     todo_keys = {job.key for job in todo}
-    skipped_rejected = sum(1 for job in jobs if job.key not in todo_keys
+    skipped_rejected = sum(1 for job in jobs if job.key not in todo_keys and job.key not in never_send
                            and files.get(job.key, {}).get("status") == "rejected")
-    done_before = len(jobs) - len(todo) - skipped_rejected
+    done_before = len(jobs) - len(todo) - skipped_rejected - skipped_listed
+    if skipped_listed:
+        print(f"{skipped_listed} files on the skip list(s) are left out and never sent.")
     print(f"{len(jobs)} files: {done_before} already have an ID, {len(todo)} to upload."
           + (f" {skipped_rejected} rejected by moderation are left alone." if skipped_rejected else ""))
     if not args.dry_run:
@@ -827,7 +874,7 @@ def main(argv=None) -> int:
     got = sum(1 for v in ids.values() for aid in v.values() if aid != "0")
     failed = [(k, r) for k, r in files.items() if r.get("status") == "failed"]
     rejected = sorted(k for k, r in files.items() if r.get("status") == "rejected")
-    rejected_path = os.path.join(folder, REJECTED_NAME)
+    rejected_path = os.path.join(folder, os.path.basename(args.rejected_out))
     with open(rejected_path, "w", encoding="utf-8") as f:
         f.write("Files Roblox moderation rejected. The uploader does not send these again by itself.\n"
                 "In the game they play silent (sounds) or show blank (pictures).\n"
@@ -860,14 +907,17 @@ def main(argv=None) -> int:
             why = r.get("error") or "unknown error"
             print(f"  {k}: {why}")
         if len(failed) > 40:
-            print(f"  ...and {len(failed) - 40} more (see {PROGRESS_NAME})")
+            print(f"  ...and {len(failed) - 40} more (see {os.path.basename(progress_path)})")
         quota = sum(1 for k, r in failed if k.startswith("audio/")
                     and QUOTA_PROBLEM.search(str(r.get("error", ""))))
         if quota:
             print(f"{quota} sounds hit Roblox's sound upload limit (2,000 every 30 days when ID-verified). "
                   "Run the uploader again later to send them.")
         print("Run the uploader again to try the failed ones once more.")
-    if not failed and not rejected and not pending and not too_big and got == len(jobs):
+    if skipped_listed:
+        print(f"{skipped_listed} files on the skip list(s) were left out on purpose; "
+              "in the game they show blank or play silent.")
+    if not failed and not rejected and not pending and not too_big and got == len(jobs) - skipped_listed:
         print("Everything is uploaded.")
     return 0 if not failed else 1
 
