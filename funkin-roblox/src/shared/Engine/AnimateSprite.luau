@@ -190,8 +190,9 @@ function AnimateSprite:addByTimeline(name: string, fps: number?, looped: boolean
 	self.animations[name] = anim
 end
 
--- play(name, force, reversed (ignored), startFrame = 0)
-function AnimateSprite:play(name: string, force: boolean?, _reversed: boolean?, startFrame: number?)
+-- play(name, force, reversed, startFrame = 0); reversed runs the frames from the last one back
+-- (pico-blazin.hxc plays its "Hit Spin" that way)
+function AnimateSprite:play(name: string, force: boolean?, reversed: boolean?, startFrame: number?)
 	local anim = self.animations[name]
 	if not anim then
 		warn("[Funkin] Unknown animation " .. name)
@@ -203,7 +204,12 @@ function AnimateSprite:play(name: string, force: boolean?, _reversed: boolean?, 
 	self.curAnim = anim
 	self.paused = false
 	self.animTime = 0
-	self.animIndex = math.clamp((startFrame or 0) + 1, 1, math.max(1, #anim.frames))
+	self.reversed = reversed == true
+	local first = (startFrame or 0) + 1
+	if self.reversed then
+		first = #anim.frames - (startFrame or 0)
+	end
+	self.animIndex = math.clamp(first, 1, math.max(1, #anim.frames))
 	self.finished = #anim.frames <= 1 and not anim.looped
 	self.timelineFrame = anim.frames[self.animIndex] or 0
 end
@@ -281,7 +287,13 @@ function AnimateSprite:update(dt: number)
 	local delay = 1 / anim.fps
 	while self.animTime >= delay and not self.finished and self.curAnim == anim and not self.paused do
 		self.animTime -= delay
-		if self.animIndex < #anim.frames then
+		if self.reversed and self.animIndex > 1 then
+			self.animIndex -= 1
+			self.timelineFrame = anim.frames[self.animIndex]
+		elseif self.reversed and anim.looped then
+			self.animIndex = #anim.frames
+			self.timelineFrame = anim.frames[self.animIndex]
+		elseif not self.reversed and self.animIndex < #anim.frames then
 			self.animIndex += 1
 			self.timelineFrame = anim.frames[self.animIndex]
 		elseif anim.looped then

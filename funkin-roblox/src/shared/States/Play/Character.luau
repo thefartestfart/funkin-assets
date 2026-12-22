@@ -185,7 +185,7 @@ function Character:correctAnimationName(name: string): string?
 	return nil
 end
 
-function Character:playAnimation(name: string, restart: boolean?, ignoreOther: boolean?)
+function Character:playAnimation(name: string, restart: boolean?, ignoreOther: boolean?, reversed: boolean?)
 	if not self.canPlayOtherAnims then
 		if not (self.curName == name and restart) then
 			-- Bopper.playAnimation: names starting with an ignoreExclusionPref entry get through
@@ -212,7 +212,7 @@ function Character:playAnimation(name: string, restart: boolean?, ignoreOther: b
 	end
 	self.curPart = part
 	self.curName = correct
-	part:play(correct, restart == true)
+	part:play(correct, restart == true, reversed == true)
 	if ignoreOther then
 		self.canPlayOtherAnims = false
 	end
@@ -252,6 +252,10 @@ end
 
 -- direction 0-3 (left, down, up, right)
 function Character:playSingAnimation(direction: number, miss: boolean?, suffix: string?)
+	-- pico-blazin.hxc / darnell-blazin.hxc: notes are moves in the fight, never singing
+	if self.scriptedHits then
+		return
+	end
 	local name = "sing" .. DIRECTIONS[direction + 1] .. (if miss then "miss" else "")
 	if suffix and suffix ~= "" then
 		name ..= "-" .. suffix
@@ -433,7 +437,25 @@ local PICO_WHITTY_KINDS: { [string]: KindAnim } = {
 	alt = { suffix = "alt" },
 	haymaker = { anim = "dodge" },
 }
+-- parents-christmas.hxc: "mom" notes are Mom's lines (Cocoa, Eggnog); bf-christmas.hxc and
+-- pico-playable.hxc: censor bars and cheers; spooky-dark.hxc: cheer
 local NOTE_KIND_ANIMS: { [string]: { [string]: KindAnim } } = {
+	["parents-christmas"] = { mom = { suffix = "alt" } },
+	["boy-christmas"] = { censor = { suffix = "censor" }, hey = { anim = "hey" } },
+	["pico-playable"] = {
+		hey = { anim = "hey" },
+		cheer = { anim = "cheer" },
+		censor = { suffix = "censor" },
+		["weekend-1-cockgun"] = { anim = "cock" },
+		["weekend-1-firegun"] = { anim = "shoot" },
+	},
+	-- darnell.hxc: lighting the spray can, kicking it up and kneeing it at Pico
+	darnell = {
+		["weekend-1-lightcan"] = { anim = "lightCan" },
+		["weekend-1-kickcan"] = { anim = "kickCan" },
+		["weekend-1-kneecan"] = { anim = "kneeCan" },
+	},
+	["spooky-dark"] = { cheer = { anim = "cheer" } },
 	tankman = TANKMAN_KINDS,
 	["tankman-bloody"] = TANKMAN_KINDS,
 	whitty = WHITTY_KINDS,
@@ -448,6 +470,9 @@ local NO_ANIM_KINDS = { noanim = true }
 
 -- What the character does when one of its notes is hit (BaseCharacter.onNoteHit with the script's override)
 function Character:noteHit(direction: number, kind: string?, isHold: boolean?)
+	if self.scriptedHits then
+		return
+	end
 	if kind and NO_ANIM_KINDS[kind] then
 		return
 	end
@@ -483,6 +508,18 @@ end
 
 -- the miss animation for a note of this kind (pico-whitty.hxc: "alt" notes miss with "-alt-miss")
 function Character:noteMiss(direction: number, kind: string?)
+	if self.scriptedHits then
+		return
+	end
+	-- pico-playable.hxc: a missed gun note is the can hitting Pico; a missed cock note does nothing
+	if self.charId == "pico-playable" and kind == "weekend-1-firegun" then
+		self.holdTimer = 0
+		self.canPlayOtherAnims = true
+		self:playAnimation("shootMISS", true, true)
+		return
+	elseif self.charId == "pico-playable" and kind == "weekend-1-cockgun" then
+		return
+	end
 	if kind == "alt" and (self.charId == "pico-whitty") then
 		self.holdTimer = 0
 		self:playSingAnimation(direction, false, "alt-miss")

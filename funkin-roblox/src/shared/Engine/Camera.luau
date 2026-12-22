@@ -32,7 +32,30 @@ function Camera.new()
 	self.targetOffsetY = 0
 	-- FlxCamera.zoom: everything this camera draws is scaled around the middle of the screen
 	self.zoom = 1
+	-- FlxCamera.shake: how far the view jumps (a fraction of the screen) and for how long
+	self.shakeIntensity = 0
+	self.shakeTime = 0
+	self.shakeX = 0
+	self.shakeY = 0
 	return self
+end
+
+-- FlxCamera.shake(intensity, duration): every frame the view jumps up to intensity * the screen
+-- size each way; drawing code adds shakeX / shakeY to the scroll
+function Camera:shake(intensity: number, duration: number)
+	self.shakeIntensity = intensity
+	self.shakeTime = duration
+end
+
+function Camera:updateShake(dt: number)
+	if self.shakeTime > 0 then
+		self.shakeTime -= dt
+		local i = self.shakeIntensity
+		self.shakeX = (math.random() * 2 - 1) * i * Canvas.WIDTH
+		self.shakeY = (math.random() * 2 - 1) * i * Canvas.HEIGHT
+	else
+		self.shakeX, self.shakeY = 0, 0
+	end
 end
 
 -- Where a point on this camera's unzoomed screen ends up once zoom is applied,

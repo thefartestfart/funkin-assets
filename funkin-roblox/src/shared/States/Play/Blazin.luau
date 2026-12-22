@@ -1,0 +1,662 @@
+--!strict
+-- Weekend 1's Blazin fight (assets/scripts), rewritten by hand:
+--   songs/blazin.hxc                 Darnell's arrows are hidden and Pico's sit in the middle
+--   stages/phillyBlazin.hxc          the blurred street: the sky scrolling past, the camera fixed on
+--                                    the fight (fading in from black), and the lightning now and then
+--                                    (the flash, a bolt, thunder, everyone lit up for a moment)
+--   characters/pico-blazin.hxc,      every note is a move in the fight: punches, blocks, dodges, hits,
+--   characters/darnell-blazin.hxc    uppercuts and taunts, chosen by the note's kind for both of them,
+--                                    whoever hits it, and the one throwing the punch comes to the front
+-- Left out: the rain (a shader), the ending cutscene (story mode only), and the exact added and
+-- multiplied blending of the lightning flash (drawn with plain see-through layers instead).
+
+local Funkin = script.Parent.Parent.Parent
+local Sprite = require(Funkin.Engine.Sprite)
+local Assets = require(Funkin.Engine.Assets)
+local Audio = require(Funkin.Engine.Audio)
+local Strumline = require(script.Parent.Strumline)
+
+local GAME_W, GAME_H = 1280, 720
+local SKY = "weekend1/phillyBlazin/skyBlur"
+
+local LIGHT = Color3.fromRGB(0xDE, 0xDE, 0xDE)
+local GIRL_LIGHT = Color3.fromRGB(0x88, 0x88, 0x88)
+local STRUCK = Color3.fromRGB(0x60, 0x60, 0x60)
+local LIGHTNING_FULL_DURATION = 1.5
+local LIGHTNING_FADE_DURATION = 0.3
+
+local Blazin = {}
+Blazin.__index = Blazin
+
+local function findProp(stage: any, name: string): any?
+	for _, p in stage.props do
+		if p.propName == name then
+			return p
+		end
+	end
+	return nil
+end
+
+local function startsWith(s: string, p: string): boolean
+	return string.sub(s, 1, #p) == p
+end
+
+function Blazin.wants(play: any): boolean
+	return play.stage ~= nil and play.stage.id == "phillyBlazin"
+end
+
+function Blazin.new(play: any, nene: any?): any
+	local self = setmetatable({}, Blazin)
+	self.play = play
+	self.nene = nene
+	local stage = play.stage
+	self.stage = stage
+	self.parent = play.gameLayer
+	self.skyAdditive = findProp(stage, "skyAdditive")
+	self.lightning = findProp(stage, "lightning")
+	self.foregroundMultiply = findProp(stage, "foregroundMultiply")
+	self.additionalLighten = findProp(stage, "additionalLighten")
+	-- the multiplied street darkens itself; a mid grey copy of it darkens it about as much
+	if self.foregroundMultiply then
+		self.foregroundMultiply.color = Color3.fromRGB(0x80, 0x80, 0x80)
+	end
+	-- the scrolling sky: a 4000 px wide strip of skyBlur tiles at (-700, -120), not scrolling with
+	-- the camera, sliding left 35 px a second
+	if Assets.hasData("Images", SKY) then
+		self.sky = {}
+		for i = 1, 4 do
+			local t = Sprite.image(self.parent, SKY, Color3.new(0, 0, 0))
+			t.scrollX, t.scrollY = 0, 0
+			t.zIndex = 10
+			t.originX, t.originY = 0, 0
+			self.sky[i] = t
+		end
+		self.skyScroll = 0
+	end
+	-- the fight itself: only in Blazin, with its own two characters
+	local boy, dad = stage:getCharacter("boy"), stage:getCharacter("dad")
+	self.fight = not play.versus
+		and play.songId == "blazin"
+		and boy ~= nil
+		and boy.charId == "pico-blazin"
+		and dad ~= nil
+		and dad.charId == "darnell-blazin"
+	if self.fight then
+		self.pico, self.darnell = boy, dad
+		for _, c in { boy, dad } do
+			c.danceEvery = 0
+			c.scriptedHits = true
+		end
+		-- the one moved to the front last stays in front of the other when both are at the same depth
+		self.depthOrder = { boy, dad }
+	end
+	return self
+end
+
+function Blazin:prefetch()
+	for i = 1, 3 do
+		Assets.prefetch("Sounds", "w1_Lightning" .. i)
+	end
+end
+
+-- onCreate / onSongRetry
+function Blazin:reset()
+	self.cameraInitialized = false
+	self.lightningTimer = 3
+	self.lightningActive = true
+	self:cleanupLightning()
+	if self.fight then
+		self.picoUppercutBlocked = false
+		self.darnellUppercutBlocked = false
+		self.picoAlternate, self.darnellAlternate = false, false
+		self.depthOrder = { self.pico, self.darnell }
+		self.pico.logicalZ, self.darnell.logicalZ = 2000, 3000
+		self:applyDepth()
+		self.pico:playAnimation("idle", true)
+		self.darnell:playAnimation("idle", true)
+	end
+	if self.fade then
+		self.fade:destroy()
+		self.fade = nil
+	end
+end
+
+-- PhillyBlazinStage.initializeCamera, the first frame: the camera on Nene (50 right, 90 up),
+-- the game fading in from black over 1.5 s, and the rating popups moved over to the right
+function Blazin:initializeCamera()
+	local play = self.play
+	local girl = self.stage:getCharacter("girl")
+	if girl and girl.focusPoint then
+		local x, y = girl:focusPoint()
+		play.camGame:follow(x + 50, y - 90)
+		play.camGame:snapToTarget()
+	end
+	if play.hud and not play.versus then
+		play.hud.popupOffsetX, play.hud.popupOffsetY = 480, -50
+	end
+	local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")
+	for _, c in { boy, dad } do
+		if c then
+			c.color = LIGHT
+		end
+	end
+	if girl then
+		girl.color = GIRL_LIGHT
+	end
+	self:tintSpeaker(GIRL_LIGHT)
+	local fade = Sprite.solid(self.parent, Color3.new(0, 0, 0), GAME_W * 3, GAME_H * 3, "BlazinFadeIn")
+	fade.scrollX, fade.scrollY = 0, 0
+	fade.x, fade.y = -GAME_W, -GAME_H
+	fade.zIndex = 100000
+	self.fade = fade
+	self.fadeTime = 0
+	-- blazin.hxc: Darnell's arrows go, Pico's go to the middle
+	if self.fight then
+		play.opponentStrumline.hidden = true
+		local p = play.playerStrumline
+		p:setPosition(GAME_W / 2 - 2 * Strumline.NOTE_SPACING, p.y)
+	end
+end
+
+-- ABotSpeaker.color: the whole speaker takes the tint
+function Blazin:tintSpeaker(c: Color3)
+	local nene = self.nene
+	if not nene then
+		return
+	end
+	for _, s in { nene.stereo, nene.pupil, nene.abot } do
+		if s then
+			s.color = c
+		end
+	end
+	if nene.bars then
+		for _, b in nene.bars do
+			b.color = c
+		end
+	end
+end
+
+------------------------------------------------------------------------ the lightning
+
+function Blazin:applyLightning()
+	local clock = self.play.clock
+	local sky, bolt, fg, lighten = self.skyAdditive, self.lightning, self.foregroundMultiply, self.additionalLighten
+	-- the sky lit up (an added copy of itself in the original; here a faint copy over it)
+	if sky then
+		clock:cancelTweensOf(sky)
+		sky.visible = true
+		sky.alpha = 0.7 * 0.35
+		clock:tweenProps(sky, { alpha = 0 }, LIGHTNING_FULL_DURATION, nil, function()
+			self:cleanupLightning()
+		end)
+	end
+	if fg then
+		clock:cancelTweensOf(fg)
+		fg.visible = true
+		fg.alpha = 0.64
+		clock:tweenProps(fg, { alpha = 0 }, LIGHTNING_FULL_DURATION)
+	end
+	-- a white flash added over everything: plain white at the same strength is close over the dark
+	if lighten then
+		clock:cancelTweensOf(lighten)
+		lighten.visible = true
+		lighten.alpha = 0.3
+		clock:tweenProps(lighten, { alpha = 0 }, LIGHTNING_FADE_DURATION)
+	end
+	if bolt then
+		bolt.visible = true
+		if bolt.hasAnimation and bolt:hasAnimation("strike") then
+			bolt:play("strike", true)
+		end
+		if math.random() < 0.65 then
+			bolt.x = math.random(-250, 280)
+		else
+			bolt.x = math.random(780, 900)
+		end
+	end
+	local stage = self.stage
+	for _, slot in { "boy", "dad" } do
+		local c = stage:getCharacter(slot)
+		if c then
+			clock:cancelTweensOf(c)
+			clock:tweenColor(c, LIGHTNING_FADE_DURATION, STRUCK, LIGHT)
+		end
+	end
+	local girl = stage:getCharacter("girl")
+	if girl then
+		clock:cancelTweensOf(girl)
+		clock:tweenColor(girl, LIGHTNING_FADE_DURATION, STRUCK, GIRL_LIGHT)
+	end
+	Audio.playOnce("w1_Lightning" .. math.random(1, 3), 1)
+end
+
+function Blazin:cleanupLightning()
+	for _, p in { self.skyAdditive, self.foregroundMultiply, self.additionalLighten, self.lightning } do
+		if p then
+			p.visible = false
+		end
+	end
+end
+
+------------------------------------------------------------------------ the fight
+
+-- moveToBack / moveToFront: Pico and Darnell trade places in front of each other. Flixel sorts
+-- by zIndex keeping the old order for equal ones, so at the same depth whoever was in front stays there.
+function Blazin:applyDepth()
+	local order = self.depthOrder
+	order[1].zIndex = order[1].logicalZ
+	order[2].zIndex = math.max(order[2].logicalZ, order[1].zIndex + 1)
+end
+
+function Blazin:moveTo(c: any, z: number)
+	c.logicalZ = z
+	local order = self.depthOrder
+	local other = if order[1] == c then order[2] else order[1]
+	if other.logicalZ < z then
+		self.depthOrder = { other, c }
+	elseif other.logicalZ > z then
+		self.depthOrder = { c, other }
+	end
+	self:applyDepth()
+end
+
+function Blazin:act(c: any, name: string, restart: boolean, front: boolean, reversed: boolean?)
+	c.canPlayOtherAnims = true
+	c:playAnimation(name, restart, false, reversed)
+	c.holdTimer = 0
+	self:moveTo(c, if front then 3000 else 2000)
+end
+
+function Blazin:shake(intensity: number, duration: number)
+	self.play.camGame:shake(intensity, duration)
+end
+
+-- doAlternate: punches swap hands, "1" then "2"
+function Blazin:punch(c: any, height: string)
+	local key = if c == self.pico then "picoAlternate" else "darnellAlternate"
+	self[key] = not self[key]
+	self:act(c, "punch" .. height .. (if self[key] then "1" else "2"), true, true)
+end
+
+-- the shared animations
+function Blazin:hitAnim(c: any, height: string)
+	self:act(c, "hit" .. height, true, false, height == "Spin" and c == self.pico)
+	self:shake(0.0025, 0.15)
+end
+
+function Blazin:block(c: any)
+	self:act(c, "block", true, false)
+	self:shake(0.002, 0.1)
+end
+
+function Blazin:idle(c: any)
+	self:act(c, "idle", false, false)
+end
+
+function Blazin:uppercutHit(c: any)
+	self:act(c, "uppercutHit", true, false)
+	if c == self.pico then
+		self:shake(0.005, 0.25)
+	end
+end
+
+local function isPoor(n: any): boolean
+	return n.judgement == "bad" or n.judgement == "meh" or n.judgement == "shit"
+end
+
+function Blazin:lowHealth(): boolean
+	return self.play.health <= 0.30 * 2.0
+end
+
+-- darnell-blazin.hxc onNoteHit (the scripts hear about a hit Darnell first, then Pico)
+function Blazin:darnellHit(n: any, kind: string)
+	local d = self.darnell
+	if isPoor(n) and self:lowHealth() and math.random() < 0.3 then
+		self:act(d, "uppercutPrep", true, true)
+		return
+	end
+	if self.darnellUppercutBlocked then
+		self:punch(d, "High")
+		self.darnellUppercutBlocked = false
+		return
+	end
+	if kind == "weekend-1-punchlow" then
+		self:hitAnim(d, "Low")
+	elseif kind == "weekend-1-punchhigh" then
+		self:hitAnim(d, "High")
+	elseif kind == "weekend-1-punchlowblocked" or kind == "weekend-1-punchhighblocked" then
+		self:block(d)
+	elseif kind == "weekend-1-punchlowdodged" or kind == "weekend-1-punchhighdodged" then
+		self:act(d, "dodge", true, false)
+	elseif kind == "weekend-1-punchlowspin" or kind == "weekend-1-punchhighspin" then
+		self:hitAnim(d, "Spin")
+	elseif
+		kind == "weekend-1-blockhigh"
+		or kind == "weekend-1-blockspin"
+		or kind == "weekend-1-dodgehigh"
+		or kind == "weekend-1-dodgespin"
+		or kind == "weekend-1-hithigh"
+		or kind == "weekend-1-hitspin"
+	then
+		self:punch(d, "High")
+	elseif kind == "weekend-1-blocklow" or kind == "weekend-1-dodgelow" or kind == "weekend-1-hitlow" then
+		self:punch(d, "Low")
+	elseif kind == "weekend-1-picouppercut" then
+		self:uppercutHit(d)
+	elseif kind == "weekend-1-darnelluppercutprep" then
+		self:act(d, "uppercutPrep", true, true)
+	elseif kind == "weekend-1-darnelluppercut" then
+		self:act(d, "uppercut", true, true)
+	elseif kind == "weekend-1-idle" then
+		self:idle(d)
+	elseif kind == "weekend-1-fakeout" then
+		self:act(d, "cringe", true, false)
+	elseif kind == "weekend-1-taunt" then
+		if d:getCurrentAnimation() == "cringe" then
+			self:act(d, "pissed", true, false)
+		else
+			self:idle(d)
+		end
+	elseif kind == "weekend-1-tauntforce" then
+		self:act(d, "pissed", true, false)
+	elseif kind == "weekend-1-reversefakeout" then
+		self:act(d, "fakeout", true, false)
+	end
+	self.darnellUppercutBlocked = false
+end
+
+-- pico-blazin.hxc onNoteHit
+function Blazin:picoHit(n: any, kind: string)
+	local p, d = self.pico, self.darnell
+	if isPoor(n) and self:lowHealth() and d:getCurrentAnimation() == "uppercutPrep" then
+		self:punch(p, "High")
+		return
+	end
+	if self.picoUppercutBlocked then
+		self:block(p)
+		self.picoUppercutBlocked = false
+		return
+	end
+	if
+		kind == "weekend-1-punchlow"
+		or kind == "weekend-1-punchlowblocked"
+		or kind == "weekend-1-punchlowdodged"
+		or kind == "weekend-1-punchlowspin"
+	then
+		self:punch(p, "Low")
+	elseif
+		kind == "weekend-1-punchhigh"
+		or kind == "weekend-1-punchhighblocked"
+		or kind == "weekend-1-punchhighdodged"
+		or kind == "weekend-1-punchhighspin"
+	then
+		self:punch(p, "High")
+	elseif kind == "weekend-1-blockhigh" or kind == "weekend-1-blocklow" or kind == "weekend-1-blockspin" then
+		self:block(p)
+	elseif kind == "weekend-1-dodgehigh" or kind == "weekend-1-dodgelow" or kind == "weekend-1-dodgespin" then
+		self:act(p, "dodge", true, false)
+	elseif kind == "weekend-1-hithigh" then
+		self:hitAnim(p, "High")
+	elseif kind == "weekend-1-hitlow" then
+		self:hitAnim(p, "Low")
+	elseif kind == "weekend-1-hitspin" then
+		self:hitAnim(p, "Spin")
+	elseif kind == "weekend-1-picouppercutprep" then
+		self:act(p, "uppercutPrep", true, true)
+	elseif kind == "weekend-1-picouppercut" then
+		self:act(p, "uppercut", true, true)
+		self:shake(0.005, 0.25)
+	elseif kind == "weekend-1-darnelluppercutprep" or kind == "weekend-1-idle" then
+		self:idle(p)
+	elseif kind == "weekend-1-darnelluppercut" then
+		self:uppercutHit(p)
+	elseif kind == "weekend-1-fakeout" then
+		self:act(p, "fakeout", true, false)
+	elseif kind == "weekend-1-taunt" then
+		if p:getCurrentAnimation() == "fakeout" then
+			self:act(p, "taunt", true, false)
+		else
+			self:idle(p)
+		end
+	elseif kind == "weekend-1-tauntforce" then
+		self:act(p, "taunt", true, false)
+	elseif kind == "weekend-1-reversefakeout" then
+		self:idle(p)
+	end
+end
+
+-- a note hit by either side (onNoteHit reaches every character script)
+function Blazin:noteHit(n: any)
+	local kind = n.noteData and n.noteData.kind or ""
+	if self.fight and startsWith(kind, "weekend-1-") then
+		self:darnellHit(n, kind)
+		self:picoHit(n, kind)
+	end
+end
+
+-- PhillyBlazinStage.onNoteHit speeds the rain up; there's no rain here
+
+-- darnell-blazin.hxc and pico-blazin.hxc onNoteMiss (the miss is already taken off the health)
+function Blazin:noteMiss(n: any)
+	if not self.fight then
+		return
+	end
+	local kind = n.noteData and n.noteData.kind or ""
+	local p, d = self.pico, self.darnell
+	local lethal = self.play.health <= 0
+	-- Darnell
+	if startsWith(kind, "weekend-1-") then
+		if d:getCurrentAnimation() == "uppercutPrep" then
+			self:act(d, "uppercut", true, true)
+		elseif lethal then
+			self:punch(d, "Low")
+		elseif self.darnellUppercutBlocked then
+			self:punch(d, "High")
+		else
+			if
+				kind == "weekend-1-punchlow"
+				or kind == "weekend-1-punchlowblocked"
+				or kind == "weekend-1-punchlowdodged"
+				or kind == "weekend-1-punchlowspin"
+				or kind == "weekend-1-blocklow"
+				or kind == "weekend-1-dodgelow"
+				or kind == "weekend-1-hitlow"
+			then
+				self:punch(d, "Low")
+			elseif
+				kind == "weekend-1-punchhigh"
+				or kind == "weekend-1-punchhighblocked"
+				or kind == "weekend-1-punchhighdodged"
+				or kind == "weekend-1-punchhighspin"
+				or kind == "weekend-1-blockhigh"
+				or kind == "weekend-1-blockspin"
+				or kind == "weekend-1-dodgehigh"
+				or kind == "weekend-1-dodgespin"
+				or kind == "weekend-1-hithigh"
+				or kind == "weekend-1-hitspin"
+			then
+				self:punch(d, "High")
+			elseif kind == "weekend-1-picouppercutprep" then
+				self:hitAnim(d, "High")
+				self.darnellUppercutBlocked = true
+			elseif kind == "weekend-1-picouppercut" then
+				self:act(d, "dodge", true, false)
+			elseif kind == "weekend-1-darnelluppercutprep" then
+				self:act(d, "uppercutPrep", true, true)
+			elseif kind == "weekend-1-darnelluppercut" then
+				self:act(d, "uppercut", true, true)
+			elseif kind == "weekend-1-idle" then
+				self:idle(d)
+			elseif kind == "weekend-1-fakeout" then
+				self:act(d, "cringe", true, false)
+			elseif kind == "weekend-1-taunt" then
+				if d:getCurrentAnimation() == "cringe" then
+					self:act(d, "pissed", true, false)
+				else
+					self:idle(d)
+				end
+			elseif kind == "weekend-1-tauntforce" then
+				self:act(d, "pissed", true, false)
+			elseif kind == "weekend-1-reversefakeout" then
+				self:act(d, "fakeout", true, false)
+			end
+			-- (darnell-blazin.hxc clears its cantUppercut right after setting it, so it never holds)
+			self.darnellUppercutBlocked = false
+		end
+	end
+	-- Pico
+	local dCur = d:getCurrentAnimation()
+	if dCur == "uppercut" or dCur == "uppercut-hold" then
+		self:uppercutHit(p)
+		return
+	end
+	if lethal then
+		self:hitAnim(p, "Low")
+		return
+	end
+	if self.picoUppercutBlocked then
+		self:hitAnim(p, "High")
+		return
+	end
+	if
+		kind == "weekend-1-punchlow"
+		or kind == "weekend-1-punchlowblocked"
+		or kind == "weekend-1-punchlowdodged"
+		or kind == "weekend-1-blocklow"
+		or kind == "weekend-1-dodgelow"
+		or kind == "weekend-1-hitlow"
+	then
+		self:hitAnim(p, "Low")
+	elseif
+		kind == "weekend-1-punchlowspin"
+		or kind == "weekend-1-punchhighspin"
+		or kind == "weekend-1-blockspin"
+		or kind == "weekend-1-dodgespin"
+		or kind == "weekend-1-hitspin"
+	then
+		self:hitAnim(p, "Spin")
+	elseif
+		kind == "weekend-1-punchhigh"
+		or kind == "weekend-1-punchhighblocked"
+		or kind == "weekend-1-punchhighdodged"
+		or kind == "weekend-1-blockhigh"
+		or kind == "weekend-1-dodgehigh"
+		or kind == "weekend-1-hithigh"
+		or kind == "weekend-1-fakeout"
+	then
+		self:hitAnim(p, "High")
+	elseif kind == "weekend-1-picouppercutprep" then
+		self:punch(p, "High")
+		self.picoUppercutBlocked = true
+	elseif kind == "weekend-1-picouppercut" then
+		self:act(p, "uppercut", true, true)
+	elseif kind == "weekend-1-darnelluppercutprep" or kind == "weekend-1-idle" then
+		self:idle(p)
+	elseif kind == "weekend-1-darnelluppercut" then
+		self:uppercutHit(p)
+	elseif kind == "weekend-1-taunt" then
+		if p:getCurrentAnimation() == "fakeout" then
+			self:act(p, "taunt", true, false)
+		else
+			self:idle(p)
+		end
+	elseif kind == "weekend-1-tauntforce" then
+		self:act(p, "taunt", true, false)
+	elseif kind == "weekend-1-reversefakeout" then
+		self:idle(p)
+	end
+end
+
+-- onNoteGhostMiss: a key pressed with no note there (the penalty is already taken off)
+function Blazin:ghostMiss()
+	if not self.fight then
+		return
+	end
+	local p, d = self.pico, self.darnell
+	if self.play.health <= 0 then
+		-- Darnell lands the last punch
+		self:punch(d, "Low")
+		self:hitAnim(p, "Low")
+	else
+		-- Pico throws wild punches and Darnell dodges or blocks them
+		if math.random() < 0.5 then
+			self:act(d, "dodge", true, false)
+		else
+			self:block(d)
+		end
+		self:punch(p, "High")
+	end
+end
+
+------------------------------------------------------------------------ every frame
+
+function Blazin:update(dt: number)
+	if not self.cameraInitialized then
+		self.cameraInitialized = true
+		self:initializeCamera()
+	end
+	if self.fade then
+		self.fadeTime += dt
+		local k = math.clamp(self.fadeTime / 1.5, 0, 1)
+		self.fade.alpha = 1 - k
+		if k >= 1 then
+			self.fade:destroy()
+			self.fade = nil
+		end
+	end
+	if self.sky then
+		self.skyScroll -= dt * 35
+	end
+	if self.lightningActive then
+		self.lightningTimer -= dt
+	else
+		self.lightningTimer = 1
+	end
+	if self.lightningTimer <= 0 then
+		self:applyLightning()
+		self.lightningTimer = 7 + math.random() * 8
+	end
+end
+
+function Blazin:render(camera: any)
+	local sky = self.sky
+	if sky then
+		local tw = sky[1].frameWidth
+		if tw and tw > 0 then
+			local off = self.skyScroll % tw
+			for i, t in sky do
+				t.x = -700 + off - tw + (i - 1) * tw
+				t.y = -120
+				t:render(camera)
+			end
+		end
+	end
+	if self.fade then
+		self.fade:render(camera)
+	end
+end
+
+function Blazin:setVisible(on: boolean)
+	for _, t in self.sky or {} do
+		t.gui.Visible = on
+	end
+	if self.fade then
+		self.fade.gui.Visible = on
+	end
+end
+
+-- onSongEnd: no lightning during the ending
+function Blazin:songEnded()
+	self.lightningActive = false
+end
+
+function Blazin:destroy()
+	for _, t in self.sky or {} do
+		t:destroy()
+	end
+	if self.fade then
+		self.fade:destroy()
+	end
+end
+
+return Blazin

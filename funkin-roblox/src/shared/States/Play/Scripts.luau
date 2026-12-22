@@ -24,6 +24,7 @@ local Dissonance = require(script.Parent.Dissonance)
 local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
 local Nene = require(script.Parent.Nene)
+local Blazin = require(script.Parent.Blazin)
 local BaseStages = require(script.Parent.BaseStages)
 
 local GAME_W = 1280
@@ -191,6 +192,11 @@ function Scripts.attach(play: any): any
 		self.nene = Nene.new(play)
 	end
 
+	-- Weekend 1's Blazin: the blurred street, its lightning and the fight
+	if Blazin.wants(play) then
+		self.blazin = Blazin.new(play, self.nene)
+	end
+
 	-- pico-speaker.hxc
 	local girl = play.stage:getCharacter("girl")
 	if girl and girl.charId == "pico-speaker" and girl.playAnimation then
@@ -240,6 +246,9 @@ function Scripts:prefetch()
 	if self.rerun then
 		self.rerun:prefetch()
 	end
+	if self.blazin then
+		self.blazin:prefetch()
+	end
 end
 
 -- the conductor's beat and step, every frame (stage scripts' onBeatHit / onStepHit)
@@ -269,6 +278,12 @@ end
 
 -- the player hit or missed a note (onNoteHit / onNoteMiss)
 function Scripts:playerNoteHit(n: any)
+	if self.blazin then
+		self.blazin:noteHit(n)
+	end
+	if self.base then
+		self.base:noteKindHit(n)
+	end
 	if self.nene then
 		self.nene:noteKind(n)
 	end
@@ -290,6 +305,12 @@ function Scripts:playerNoteHit(n: any)
 end
 
 function Scripts:playerNoteMiss(n: any)
+	if self.blazin then
+		self.blazin:noteMiss(n)
+	end
+	if self.base then
+		self.base:noteKindMiss(n)
+	end
 	if self.nene then
 		self.nene:noteKind(n)
 	end
@@ -307,6 +328,13 @@ function Scripts:playerNoteMiss(n: any)
 	end
 	if self.rerun then
 		self.rerun:playerNoteMiss(n)
+	end
+end
+
+-- a key pressed with no note to hit (onNoteGhostMiss)
+function Scripts:ghostMiss(direction: number)
+	if self.blazin then
+		self.blazin:ghostMiss()
 	end
 end
 
@@ -357,6 +385,12 @@ end
 
 -- the opponent hit a note (onNoteHit for a note that isn't the player's)
 function Scripts:opponentNoteHit(n: any)
+	if self.blazin then
+		self.blazin:noteHit(n)
+	end
+	if self.base then
+		self.base:noteKindHit(n)
+	end
 	if self.hijinx then
 		self.hijinx:opponentNoteHit(n)
 	end
@@ -392,6 +426,9 @@ function Scripts:reset()
 	end
 	if self.rerun then
 		self.rerun:reset()
+	end
+	if self.blazin then
+		self.blazin:reset()
 	end
 	if self.pico then
 		self.picoQueue = table.clone(self.picoNotes)
@@ -434,6 +471,9 @@ function Scripts:update(dt: number, songPos: number)
 	end
 	if self.nene then
 		self.nene:update(dt, songPos)
+	end
+	if self.blazin then
+		self.blazin:update(dt)
 	end
 	self:moveTank(dt)
 	if self.hijinx then
@@ -497,6 +537,9 @@ function Scripts:render(camera: any)
 	if self.nene then
 		self.nene:render(camera)
 	end
+	if self.blazin then
+		self.blazin:render(camera)
+	end
 	if self.hijinx then
 		self.hijinx:render(camera)
 	end
@@ -546,6 +589,9 @@ function Scripts:setVisible(on: boolean)
 	if self.nene then
 		self.nene:setVisible(on)
 	end
+	if self.blazin then
+		self.blazin:setVisible(on)
+	end
 	if self.hijinx then
 		self.hijinx:setVisible(on)
 	end
@@ -573,6 +619,10 @@ function Scripts:destroy()
 	if self.base then
 		self.base:destroy()
 		self.base = nil
+	end
+	if self.blazin then
+		self.blazin:destroy()
+		self.blazin = nil
 	end
 	if self.nene then
 		self.nene:destroy()

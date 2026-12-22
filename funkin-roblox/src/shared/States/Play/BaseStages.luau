@@ -11,11 +11,19 @@
 --   stages/school.hxc   the bopping girls look scared in Roses
 --   stages/tankmanBattlefieldErect.hxc   the sniper takes a sip now and then
 --   characters/spirit.hxc   Spirit's trail of after-images (FunkTrail)
+--   stages/phillyStreets.hxc, phillyStreetsErect.hxc   the scrolling sky, the traffic lights and the cars
+--       driving past (or stopping at the red light); on the Harder streets, the mist
+--   songs/2hot.hxc, props/SpraycanAtlasSprite.hxc, props/CasingSprite.hxc, characters/pico-playable.hxc
+--       Darnell's spray cans flying at Pico, Pico shooting them (the street flashes dark) or getting hit,
+--       and the bullet casing that drops when he cocks the gun
 -- Left out: the cutscenes (Harder Philly's Pico doppelganger) and the colour shaders (rain, rim lights,
 -- the Harder stages' character colour adjustments, the limo's sunset overlay).
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
+local AnimateSprite = require(Funkin.Engine.AnimateSprite)
+local Clock = require(Funkin.Engine.Clock)
+local Ease = Clock.Ease
 local Assets = require(Funkin.Engine.Assets)
 local Audio = require(Funkin.Engine.Audio)
 local Conductor = require(Funkin.Engine.Conductor)
@@ -44,6 +52,7 @@ local function stageKind(id: string): (string?, boolean)
 		or base == "limoRide"
 		or base == "school"
 		or base == "tankmanBattlefield"
+		or base == "phillyStreets"
 	then
 		return base, harder
 	end
@@ -84,6 +93,27 @@ local MIST = {
 }
 -- the mist is drawn added onto the picture in the original; drawn plainly, it is kept fainter
 local MIST_ADD_FADE = 0.55
+
+-- phillyStreetsErect.hxc's mist: picture, x, scroll, zIndex, alpha, speed, scale, y, bob speed, bob size
+local STREET_MIST = {
+	{ "weekend1/phillyStreets/harder/mistMid", -650, 1.2, 1000, 0.6, 172, 1, 660, 0.35, 70 },
+	{ "weekend1/phillyStreets/harder/mistMid", -650, 1.1, 1000, 0.6, 150, 1, 500, 0.3, 80 },
+	{ "weekend1/phillyStreets/harder/mistBack", -650, 1.2, 1001, 0.8, -80, 1, 540, 0.4, 60 },
+	{ "weekend1/phillyStreets/harder/mistMid", -650, 0.95, 99, 0.5, -50, 0.8, 230, 0.3, 70 },
+	{ "weekend1/phillyStreets/harder/mistBack", -650, 0.8, 88, 1, 40, 0.7, 170, 0.35, 50 },
+	{ "weekend1/phillyStreets/harder/mistMid", -650, 0.5, 39, 1, 20, 1.1, -80, 0.08, 100 },
+}
+local STREET_MIST_ADD = 0x5C / 255
+local CAR_OFFSET = { 306.6, 168.3 }
+local SPRAYCAN = "weekend1/spraycanAtlas"
+local CAN_HEALTH_LOSS = 0.25 * 2
+
+-- FlxTween.quadPath with three points: one quadratic curve
+local function quad(p: { { number } }, t: number): (number, number)
+	local u = 1 - t
+	return u * u * p[1][1] + 2 * u * t * p[2][1] + t * t * p[3][1],
+		u * u * p[1][2] + 2 * u * t * p[2][2] + t * t * p[3][2]
+end
 
 local function hex(n: number): Color3
 	return Color3.fromRGB(bit32.rshift(n, 16) % 256, bit32.rshift(n, 8) % 256, n % 256)
@@ -192,6 +222,8 @@ function BaseStages.new(play: any): any
 				end
 			end
 		end
+	elseif self.kind == "phillyStreets" then
+		self:streetsInit()
 	elseif self.kind == "school" then
 		-- school.hxc: the bopping girls are scared in Roses
 		local freaks = findProp(stage, "freaks")
@@ -342,6 +374,601 @@ function BaseStages:shootingStar(beat: number)
 	self.starOffset = math.random(4, 8)
 end
 
+------------------------------------------------------------------------ the streets (Weekend 1)
+
+function BaseStages:streetsInit()
+	local stage, parent = self.stage, self.parent
+	self.cars = findProp(stage, "phillyCars")
+	self.cars2 = findProp(stage, "phillyCars2")
+	self.traffic = findProp(stage, "phillyTraffic")
+	self.pile = findProp(stage, "spraycanPile")
+	-- props ending in "_lightmap" are added at 60% (ADD in the original)
+	for _, p in stage.props do
+		if p.propName and string.sub(p.propName, -9) == "_lightmap" then
+			p.alpha = 0.6
+		end
+	end
+	self.carTweens = {}
+	-- the sky: a 2922x718 strip of the skybox, tiled across and scrolling left, at 0.65 scale
+	local skyPath = if self.harder
+		then "weekend1/phillyStreets/harder/phillySkybox"
+		else "weekend1/phillyStreets/phillySkybox"
+	if Assets.hasData("Images", skyPath) then
+		local box = Sprite.solid(parent, Color3.new(0, 0, 0), 2922, 718, "SkyBox")
+		box.x, box.y = -650, -375
+		box.scrollX, box.scrollY = 0.1, 0.1
+		box.scaleX, box.scaleY = 0.65, 0.65
+		box.zIndex = 10
+		box.gui.BackgroundTransparency = 1
+		local clip = Instance.new("Frame")
+		clip.Name = "SkyClip"
+		clip.BackgroundTransparency = 1
+		clip.ClipsDescendants = true
+		clip.Parent = parent
+		local inner = Instance.new("Frame")
+		inner.Name = "Sky"
+		inner.BackgroundTransparency = 1
+		inner.Parent = clip
+		local tiles = {}
+		for i = 1, 3 do
+			local t = Sprite.image(inner, skyPath, Color3.new(0, 0, 0))
+			t.scrollX, t.scrollY = 0.1, 0.1
+			t.scaleX, t.scaleY = 0.65, 0.65
+			tiles[i] = t
+		end
+		self.sky = { box = box, clip = clip, inner = inner, tiles = tiles, scroll = 0 }
+	end
+	if self.harder then
+		self.streetMist = {}
+		for _, m in STREET_MIST do
+			if Assets.hasData("Images", m[1]) then
+				local copies = {}
+				for i = 1, 3 do
+					local spr = Sprite.image(parent, m[1], Color3.new(0, 0, 0))
+					spr.scaleX, spr.scaleY = m[7], m[7]
+					spr.scrollX, spr.scrollY = m[3], m[3]
+					spr.zIndex = m[4]
+					-- ADD blend can't be drawn here: white at (alpha * 0x5C/255) gives the same result
+					-- over black and over white, which is the closest a normal blend gets
+					spr.color = Color3.new(1, 1, 1)
+					spr.alpha = m[5] * STREET_MIST_ADD
+					spr.originX, spr.originY = 0, 0
+					copies[i] = spr
+				end
+				table.insert(self.streetMist, { copies = copies, def = m })
+			end
+		end
+	end
+	self.cans = {}
+	self.effects = {}
+	self:resetCar(true, true)
+	self:resetStreetLights()
+end
+
+function BaseStages:resetCar(left: boolean, right: boolean)
+	if left then
+		self.carWaiting = false
+		self.carInterruptable = true
+		local cars = self.cars
+		if cars then
+			self.carTweens[cars] = nil
+			cars.x, cars.y, cars.angle = 1200, 818, 0
+		end
+	end
+	if right then
+		self.car2Interruptable = true
+		local cars2 = self.cars2
+		if cars2 then
+			self.carTweens[cars2] = nil
+			cars2.x, cars2.y, cars2.angle = 1200, 818, 0
+		end
+	end
+end
+
+function BaseStages:resetStreetLights()
+	self.lastChange = 0
+	self.changeInterval = 8
+	if self.traffic and self.traffic:hasAnimation("togreen") then
+		self.traffic:play("togreen", true)
+	end
+	self.lightsStop = false
+end
+
+-- a car moving along its path: quadPath and angle tweens with the same timing
+function BaseStages:carTween(
+	sprite: any,
+	path: { { number } },
+	duration: number,
+	angles: { number },
+	ease: ((number) -> number)?,
+	delay: number?,
+	onDone: (() -> ())?
+)
+	local p = {}
+	for i, pt in path do
+		p[i] = { pt[1] - CAR_OFFSET[1], pt[2] - CAR_OFFSET[2] }
+	end
+	self.carTweens[sprite] = {
+		path = p,
+		duration = duration,
+		t = -(delay or 0),
+		from = angles[1],
+		to = angles[2],
+		ease = ease,
+		onDone = onDone,
+	}
+end
+
+local CAR_VARIANTS = {
+	-- extra offset, and how long the drive takes (lights, then free road)
+	{ 0, 0, 1, 1.7, 1, 1.7 },
+	{ 20, -15, 0.9, 1.5, 0.6, 1.2 },
+	{ 30, 50, 1.5, 2.5, 1.5, 2.5 },
+	{ 10, 60, 1.5, 2.5, 1.5, 2.5 },
+}
+
+local function rand(a: number, b: number): number
+	return a + math.random() * (b - a)
+end
+
+function BaseStages:pickCar(sprite: any, atLights: boolean): number
+	local variant = math.random(1, 4)
+	if sprite:hasAnimation("car" .. variant) then
+		sprite:play("car" .. variant, true)
+	end
+	local v = CAR_VARIANTS[variant]
+	sprite.offsetX, sprite.offsetY = v[1], v[2]
+	return if atLights then rand(v[3], v[4]) else rand(v[5], v[6])
+end
+
+-- finishCarLights: the waiting car drives off on green
+function BaseStages:finishCarLights(sprite: any)
+	self.carWaiting = false
+	local duration = rand(1.8, 3)
+	local delay = rand(0.2, 1.2)
+	self:carTween(
+		sprite,
+		{ { 1950 - 80, 980 + 15 }, { 2400, 980 - 50 }, { 3102, 1187 + 40 } },
+		duration,
+		{ -5, 18 },
+		Ease.sineIn,
+		delay,
+		function()
+			self.carInterruptable = true
+		end
+	)
+end
+
+-- driveCarLights: drives up to the red light and waits
+function BaseStages:driveCarLights(sprite: any)
+	self.carInterruptable = false
+	local duration = self:pickCar(sprite, true)
+	self:carTween(
+		sprite,
+		{ { 1500 - 20, 1049 - 20 }, { 1770 - 80, 994 + 10 }, { 1950 - 80, 980 + 15 } },
+		duration,
+		{ -7, -5 },
+		Ease.cubeOut,
+		0,
+		function()
+			self.carWaiting = true
+			if not self.lightsStop then
+				self:finishCarLights(sprite)
+			end
+		end
+	)
+end
+
+-- driveCar: straight across on green
+function BaseStages:driveCar(sprite: any)
+	self.carInterruptable = false
+	local duration = self:pickCar(sprite, false)
+	self:carTween(
+		sprite,
+		{ { 1570, 1049 - 30 }, { 2400, 980 - 50 }, { 3102, 1187 + 40 } },
+		duration,
+		{ -8, 18 },
+		nil,
+		0,
+		function()
+			self.carInterruptable = true
+		end
+	)
+end
+
+-- driveCarBack: the other lane, right to left
+function BaseStages:driveCarBack(sprite: any)
+	self.car2Interruptable = false
+	local duration = self:pickCar(sprite, false)
+	self:carTween(
+		sprite,
+		{ { 3102, 1127 + 60 }, { 2400, 980 - 30 }, { 1570, 1049 - 10 } },
+		duration,
+		{ 18, -8 },
+		nil,
+		0,
+		function()
+			self.car2Interruptable = true
+		end
+	)
+end
+
+function BaseStages:changeLights(beat: number)
+	self.lastChange = beat
+	self.lightsStop = not self.lightsStop
+	local t = self.traffic
+	if self.lightsStop then
+		if t and t:hasAnimation("tored") then
+			t:play("tored", true)
+		end
+		self.changeInterval = 20
+	else
+		if t and t:hasAnimation("togreen") then
+			t:play("togreen", true)
+		end
+		self.changeInterval = 30
+		if self.carWaiting and self.cars then
+			self:finishCarLights(self.cars)
+		end
+	end
+end
+
+function BaseStages:streetsBeat(beat: number)
+	local due = self.lastChange + self.changeInterval
+	if math.random() < 0.1 and beat ~= due and self.carInterruptable and self.cars then
+		if not self.lightsStop then
+			self:driveCar(self.cars)
+		else
+			self:driveCarLights(self.cars)
+		end
+	end
+	if math.random() < 0.1 and beat ~= due and self.car2Interruptable and not self.lightsStop and self.cars2 then
+		self:driveCarBack(self.cars2)
+	end
+	if beat == due then
+		self:changeLights(beat)
+	end
+end
+
+function BaseStages:streetsUpdate(dt: number)
+	for sprite, tw in self.carTweens do
+		tw.t += dt
+		if tw.t >= 0 then
+			local k = math.clamp(tw.t / tw.duration, 0, 1)
+			local e = if tw.ease then tw.ease(k) else k
+			sprite.x, sprite.y = quad(tw.path, e)
+			sprite.angle = tw.from + (tw.to - tw.from) * e
+			if k >= 1 then
+				self.carTweens[sprite] = nil
+				if tw.onDone then
+					tw.onDone()
+				end
+			end
+		end
+	end
+	if self.sky then
+		self.sky.scroll -= dt * 22
+	end
+	if self.streetMist then
+		local cam = self.play.camGame
+		for _, m in self.streetMist do
+			local def = m.def
+			local first = m.copies[1]
+			local w = (first.frameWidth or 2048) * def[7]
+			local x = def[2] + def[6] * self.t
+			local y = def[8] + math.sin(self.t * def[9]) * def[10]
+			local viewLeft = (cam and cam.scrollX or 0) * def[3]
+			local start = x - math.ceil((x - viewLeft) / w) * w - w
+			for i, spr in m.copies do
+				spr.x = start + (i - 1) * w
+				spr.y = y
+			end
+		end
+	end
+	self:updateCans(dt)
+end
+
+function BaseStages:streetsRender(camera: any)
+	local sky = self.sky
+	if sky then
+		local box = sky.box
+		box.zIndex = 10
+		box:render(camera)
+		local g = box.gui
+		local clip = sky.clip
+		clip.ZIndex = 10
+		clip.Position = g.Position
+		clip.Size = g.Size
+		clip.Visible = g.Visible
+		local sw, sh = g.Size.X.Scale, g.Size.Y.Scale
+		if sw > 0 and sh > 0 then
+			sky.inner.Size = UDim2.fromScale(1 / sw, 1 / sh)
+			sky.inner.Position = UDim2.fromScale(-g.Position.X.Scale / sw, -g.Position.Y.Scale / sh)
+		end
+		-- the strip's middle stays put while it scales; the tiles slide inside it
+		local first = sky.tiles[1]
+		local tw = first.frameWidth
+		if tw and tw > 0 then
+			local cx, cy = box.x + 2922 / 2, box.y + 718 / 2
+			local off = sky.scroll % tw
+			for i, t in sky.tiles do
+				t.x = box.x + off - tw + (i - 1) * tw
+				t.y = box.y
+				t.originX, t.originY = cx - t.x, cy - t.y
+				t:render(camera)
+			end
+		end
+	end
+	if self.streetMist then
+		for _, m in self.streetMist do
+			for _, spr in m.copies do
+				spr:render(camera)
+			end
+		end
+	end
+	for _, c in self.cans do
+		c.sprite:render(camera)
+	end
+	for _, e in self.effects do
+		e.sprite:render(camera)
+	end
+end
+
+------------------------------------------------------------------------ 2hot's spray cans
+
+local CAN_ARCING, CAN_SHOT, CAN_IMPACTED = 2, 3, 4
+
+function BaseStages:spawnCan()
+	local pile = self.pile
+	if not pile or not Assets.hasData("Animate", SPRAYCAN) then
+		return
+	end
+	local s = AnimateSprite.new(self.parent, SPRAYCAN)
+	s:addByFrameLabel("Can Start", "Can Start", 24, false)
+	s:addByFrameLabel("Hit Pico", "Hit Pico", 24, false)
+	s:addByFrameLabel("Can Shot", "Can Shot", 24, false)
+	s.x, s.y = pile.x - 10, pile.y - 550
+	s.zIndex = (pile.zIndex or 690) - 1
+	local can = { sprite = s, state = CAN_ARCING }
+	s.onFinish = function(name: string)
+		if name == "Can Start" then
+			s:play("Hit Pico", true)
+		elseif name == "Can Shot" then
+			can.dead = true
+		elseif name == "Hit Pico" then
+			self:spawnEffect(
+				"weekend1/spraypaintExplosionEZ",
+				"explosion round 1 short0",
+				s.x + 750,
+				s.y - 100,
+				s.zIndex
+			)
+			can.dead = true
+		end
+	end
+	s:play("Can Start", true)
+	table.insert(self.cans, can)
+end
+
+-- a one-off sparrow animation on the stage that goes away when it ends
+function BaseStages:spawnEffect(path: string, prefix: string, x: number, y: number, z: number)
+	if not Assets.hasData("Atlases", path) then
+		return
+	end
+	local e = Sprite.atlas(self.parent, path, "")
+	e:addByPrefix("idle", prefix, 24, false)
+	e:play("idle", true)
+	e.x, e.y = x, y
+	e.zIndex = z
+	local entry = { sprite = e }
+	e.onFinish = function()
+		entry.dead = true
+	end
+	table.insert(self.effects, entry)
+	return e
+end
+
+function BaseStages:nextCan(state: number): any?
+	for _, c in self.cans do
+		if c.state == state and not c.dead then
+			return c
+		end
+	end
+	return nil
+end
+
+function BaseStages:shootNextCan()
+	local can = self:nextCan(CAN_ARCING)
+	if can then
+		can.state = CAN_SHOT
+		can.sprite:play("Can Shot", true)
+		can.shotFrame = false
+		self.darkenTimer = 1 / 24
+	end
+end
+
+-- darkenStageProps: everything but the characters and the cans flashes dark, then fades back
+function BaseStages:darkenStage()
+	local props = {}
+	for _, p in self.stage.props do
+		table.insert(props, p)
+	end
+	self.darken = { props = props, t = 0 }
+	for _, p in props do
+		p.color = Color3.fromRGB(0x11, 0x11, 0x11)
+	end
+end
+
+function BaseStages:updateCans(dt: number)
+	for i = #self.cans, 1, -1 do
+		local c = self.cans[i]
+		local s = c.sprite
+		s:update(dt)
+		-- SpraycanAtlasSprite.onCanFrame: frame 3 of "Can Shot" bursts into paint
+		if s:getCurrentAnimation() == "Can Shot" and not c.shotFrame and s:getCurFrame() >= 3 then
+			c.shotFrame = true
+			self:spawnEffect("weekend1/SpraypaintExplosion", "Explosion 1 movie0", s.x + 150, s.y - 250, s.zIndex + 1)
+		end
+		if c.dead then
+			s:destroy()
+			table.remove(self.cans, i)
+		end
+	end
+	for i = #self.effects, 1, -1 do
+		local e = self.effects[i]
+		e.sprite:update(dt)
+		if e.roll then
+			-- CasingSprite.startRoll: rolls along with drag
+			local r = e.roll
+			r.vx = math.max(0, r.vx - r.drag * dt)
+			e.sprite.x += r.vx * dt
+			r.va = math.max(0, r.va - r.angularDrag * dt)
+			e.sprite.angle += r.va * dt
+		elseif
+			e.casing
+			and e.sprite.curAnim
+			and e.sprite.curAnim.name == "pop"
+			and (e.sprite.animIndex or 1) - 1 >= 40
+		then
+			-- frame 40 of the pop: the casing lands and rolls
+			local frame = e.sprite.curFrame
+			if frame then
+				e.sprite.x += (frame.ox or 0) - 1
+				e.sprite.y += (frame.oy or 0) + 1
+			end
+			e.sprite.angle = 125.1
+			local a, b = rand(3, 10), rand(1, 2)
+			local vx = 20 * b
+			e.roll = { vx = vx, drag = a * b, va = 100, angularDrag = (a * b / vx) * 100 }
+			e.sprite:play("idle", true)
+		end
+		if e.dead and not e.casing then
+			e.sprite:destroy()
+			table.remove(self.effects, i)
+		end
+	end
+	if self.darkenTimer then
+		self.darkenTimer -= dt
+		if self.darkenTimer <= 0 then
+			self.darkenTimer = nil
+			self:darkenStage()
+		end
+	end
+	local d = self.darken
+	if d then
+		d.t += dt
+		if d.t >= 1 / 24 then
+			local k = math.clamp((d.t - 1 / 24) / 1.4, 0, 1)
+			local from = Color3.fromRGB(0x22, 0x22, 0x22)
+			for _, p in d.props do
+				p.color = from:Lerp(Color3.new(1, 1, 1), k)
+			end
+			if k >= 1 then
+				self.darken = nil
+			end
+		end
+	end
+	-- pico-playable.hxc: after the can hits him, he flickers (1 s at 1/30, then 0.5 s at 1/60)
+	local f = self.picoFlicker
+	if f then
+		f.t += dt
+		local boy = f.boy
+		local rate = if f.t < 1 then 1 / 30 else 1 / 60
+		if f.t >= 1.5 then
+			boy.visible = true
+			self.picoFlicker = nil
+		else
+			boy.visible = math.floor(f.t / rate) % 2 == 1
+		end
+	end
+	local boy = self.stage:getCharacter("boy")
+	if self.waitShootMiss and boy and boy:isAnimationFinished() then
+		self.waitShootMiss = false
+		if self.play.health > 0 then
+			self.picoFlicker = { t = 0, boy = boy }
+		end
+	end
+end
+
+-- CasingSprite: the empty shell that pops out when Pico cocks the gun
+function BaseStages:spawnCasing()
+	local boy = self.stage:getCharacter("boy")
+	if not boy or not Assets.hasData("Atlases", "weekend1/PicoBullet") then
+		return
+	end
+	local e = Sprite.atlas(self.parent, "weekend1/PicoBullet", "")
+	e:addByPrefix("pop", "Pop0", 24, false)
+	e:addByPrefix("idle", "Bullet0", 24, true)
+	e:play("pop", true)
+	e.x, e.y = boy.x + 250, boy.y + 100
+	e.zIndex = 1900
+	e:centerOrigin()
+	table.insert(self.effects, { sprite = e, casing = true })
+end
+
+function BaseStages:clearCans()
+	for _, c in self.cans do
+		c.sprite:destroy()
+	end
+	table.clear(self.cans)
+	for _, e in self.effects do
+		e.sprite:destroy()
+	end
+	table.clear(self.effects)
+	if self.darken then
+		for _, p in self.darken.props do
+			p.color = Color3.new(1, 1, 1)
+		end
+		self.darken = nil
+	end
+	self.darkenTimer = nil
+	if self.picoFlicker then
+		self.picoFlicker.boy.visible = true
+		self.picoFlicker = nil
+	end
+end
+
+-- 2hot.hxc and pico-playable.hxc on a note being hit or missed
+function BaseStages:noteKindHit(n: any)
+	if self.kind ~= "phillyStreets" then
+		return
+	end
+	local kind = n.noteData and n.noteData.kind
+	if kind == "weekend-1-kickcan" then
+		self:spawnCan()
+	elseif kind == "weekend-1-cockgun" then
+		Audio.playOnce("w1_Gun_Prep", 1)
+		self.casingTimer = 3 / 24
+		self.gunCocked = true
+		self.gunTimer = 1
+	elseif kind == "weekend-1-firegun" then
+		Audio.playOnce("w1_shot" .. math.random(1, 4), 1)
+		self:shootNextCan()
+	end
+end
+
+function BaseStages:noteKindMiss(n: any)
+	if self.kind ~= "phillyStreets" then
+		return
+	end
+	local kind = n.noteData and n.noteData.kind
+	local play = self.play
+	if kind == "weekend-1-cockgun" then
+		-- no health lost for this one
+		play.health += 0.04 * 2
+	elseif kind == "weekend-1-firegun" then
+		play.health += 0.04 * 2
+		self.gunCocked = false
+		local can = self:nextCan(CAN_ARCING)
+		if can then
+			can.state = CAN_IMPACTED
+		end
+		Audio.playOnce("w1_Pico_Bonk", 1)
+		play.health -= CAN_HEALTH_LOSS
+		self.waitShootMiss = true
+	end
+end
+
 ------------------------------------------------------------------------ hooks
 
 -- onBeatHit, once per beat
@@ -372,6 +999,8 @@ function BaseStages:beatHit(beat: number)
 		if self.harder and math.random() < 0.1 and beat > self.starBeat + self.starOffset then
 			self:shootingStar(beat)
 		end
+	elseif self.kind == "phillyStreets" then
+		self:streetsBeat(beat)
 	elseif self.sniper then
 		if math.random() < 0.02 and self.sniper:hasAnimation("sip") then
 			self.sniper:play("sip", false)
@@ -471,6 +1100,16 @@ function BaseStages:update(dt: number, _songPos: number)
 			end
 		end
 	end
+	if self.kind == "phillyStreets" then
+		self:streetsUpdate(dt)
+		if self.casingTimer then
+			self.casingTimer -= dt
+			if self.casingTimer <= 0 then
+				self.casingTimer = nil
+				self:spawnCasing()
+			end
+		end
+	end
 	if self.sniper and self.sniper.holdAnim and self.sniper.finished then
 		self.sniper.holdAnim = false
 	end
@@ -504,6 +1143,9 @@ function BaseStages:render(camera: any)
 	end
 	if self.star then
 		self.star.gui.Visible = self.star.visible
+	end
+	if self.kind == "phillyStreets" then
+		self:streetsRender(camera)
 	end
 	self:renderTrail(camera)
 end
@@ -570,6 +1212,14 @@ function BaseStages:setVisible(on: boolean)
 			end
 		end
 	end
+	if self.sky then
+		self.sky.clip.Visible = on
+	end
+	for _, m in self.streetMist or {} do
+		for _, spr in m.copies do
+			spr.gui.Visible = on
+		end
+	end
 end
 
 -- onCountdownStart / onSongRetry
@@ -586,6 +1236,10 @@ function BaseStages:reset()
 		self.trainCooldown = 0
 	elseif self.kind == "limoRide" then
 		self:resetFastCar()
+	elseif self.kind == "phillyStreets" then
+		self:resetCar(true, true)
+		self:resetStreetLights()
+		self:clearCans()
 	end
 end
 
@@ -603,6 +1257,21 @@ function BaseStages:destroy()
 	if self.trail then
 		for _, g in self.trail do
 			g:destroy()
+		end
+	end
+	if self.kind == "phillyStreets" then
+		self:clearCans()
+		if self.sky then
+			self.sky.box:destroy()
+			for _, t in self.sky.tiles do
+				t:destroy()
+			end
+			self.sky.clip:Destroy()
+		end
+		for _, m in self.streetMist or {} do
+			for _, spr in m.copies do
+				spr:destroy()
+			end
 		end
 	end
 end

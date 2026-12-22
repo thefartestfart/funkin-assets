@@ -1437,6 +1437,31 @@ for _sid in ("limoRide", "limoRideErect", "limoRideHarder"):
 for _sid in ("limoRideErect", "limoRideHarder"):
     STAGE_SCRIPT_SPRITES[_sid] = STAGE_SCRIPT_SPRITES.get(_sid, []) + [
         ("week4", "limo/erect/mistMid", "image"), ("week4", "limo/erect/mistBack", "image")]
+# Weekend 1 (phillyStreets.hxc, phillyStreetsErect.hxc, songs/2hot.hxc, pico-playable.hxc): the scrolling sky,
+# the Harder mist, Darnell's spray cans and their explosions, Pico's bullet casing, and their sounds
+W1_SPRITES = [("weekend1", "spraycanAtlas", "animate"), ("weekend1", "SpraypaintExplosion"),
+              ("weekend1", "spraypaintExplosionEZ"), ("weekend1", "PicoBullet")]
+# the game over music and blue-balled sounds that the character scripts pick
+# (GameOverSubState.musicSuffix / blueBallSuffix: Pico, the pixel ones, Blazin's gut punch)
+GAMEOVER_SOUNDS = {}
+for _suf in ("-pico", "-pixel", "-pixel-pico"):
+    GAMEOVER_SOUNDS["gameOver" + _suf] = "music/gameplay/gameover/gameOver" + _suf
+    GAMEOVER_SOUNDS["gameOverEnd" + _suf] = "music/gameplay/gameover/gameOverEnd" + _suf
+for _suf in ("-pico", "-pixel", "-pixel-pico"):
+    GAMEOVER_SOUNDS["fnf_loss_sfx" + _suf] = "sounds/gameplay/gameover/fnf_loss_sfx" + _suf
+GAMEOVER_SOUNDS["fnf_loss_sfx-pico-gutpunch"] = "weekend1/sounds/gameplay/gameover/fnf_loss_sfx-pico-gutpunch"
+GAMEOVER_SOUNDS["fnf_loss_sfx-pico-and-nene"] = "week7/sounds/gameplay/gameover/fnf_loss_sfx-pico-and-nene"
+STAGE_SCRIPT_SOUNDS["phillyBlazin"] = [(f"w1_Lightning{i}", f"weekend1/sounds/Lightning{i}") for i in range(1, 4)]
+STAGE_SCRIPT_SOUNDS["__gameover"] = list(GAMEOVER_SOUNDS.items())
+W1_SOUNDS = [("w1_Gun_Prep", "weekend1/sounds/Gun_Prep"), ("w1_Pico_Bonk", "weekend1/sounds/Pico_Bonk")] + [
+    (f"w1_shot{i}", f"weekend1/sounds/shot{i}") for i in range(1, 5)]
+STAGE_SCRIPT_SPRITES["phillyStreets"] = [("weekend1", "phillyStreets/phillySkybox", "image")] + W1_SPRITES
+for _sid in ("phillyStreetsErect", "phillyStreetsHarder"):
+    STAGE_SCRIPT_SPRITES[_sid] = [("weekend1", "phillyStreets/erect/phillySkybox", "image"),
+                                  ("weekend1", "phillyStreets/erect/mistMid", "image"),
+                                  ("weekend1", "phillyStreets/erect/mistBack", "image")] + W1_SPRITES
+for _sid in ("phillyStreets", "phillyStreetsErect", "phillyStreetsHarder"):
+    STAGE_SCRIPT_SOUNDS[_sid] = W1_SOUNDS
 SKY_SOUNDS = [("sky_boyHawk", "sounds/boyfriendHawk"), ("sky_tomatoSplat", "sounds/tomatoSplat"),
               ("sky_picoRaspberry", "sounds/picoRaspberry")]
 for _sid in ("theShift", "theShiftErect", "theShiftDark", "theShiftDarkErect", "theShiftManifest",
@@ -1743,6 +1768,7 @@ def build_gameplay(build, ids_needed, song_audio=True):
         "gameOverEnd": "music/gameplay/gameover/gameOverEnd",
         "fnf_loss_sfx": "sounds/gameplay/gameover/fnf_loss_sfx",
     }
+    sounds.update(GAMEOVER_SOUNDS)
     for name, rel in sounds.items():
         ok &= copy_audio(build, rel, name, ids_needed)
 

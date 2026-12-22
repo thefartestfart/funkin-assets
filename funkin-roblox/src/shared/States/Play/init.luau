@@ -829,6 +829,7 @@ function Play:goodNoteHit(n: any, eventTime: number)
 		line:playNoteHoldCover(n.holdNoteSprite)
 	end
 	self:myVoices(1)
+	n.judgement = rating
 	local boy = self.stage:getCharacter("boy")
 	if not self:girlSings(n) and boy and boy.noteHit then
 		boy:noteHit(n.direction, n.noteData and n.noteData.kind)
@@ -947,6 +948,7 @@ function Play:ghostNoteMiss(direction: number)
 	if boy then
 		boy:playSingAnimation(direction, true)
 	end
+	self.scripts:ghostMiss(direction)
 end
 
 ------------------------------------------------------------------------
@@ -1282,6 +1284,27 @@ end
 -- animations. A stand-in box (no pictures uploaded yet) gets the "BLUE BALLED" card instead.
 local GAME_OVER_ZOOM_RATE = 0.5 -- seconds, CAMERA_ZOOM_DURATION in the original
 
+-- the character scripts' GameOverSubState.musicSuffix and blueBallSuffix (bf-pixel, pico-pixel,
+-- pico-playable, pico-blazin and pico-holding-nene.hxc)
+local DEATH_SUFFIXES = {
+	["boy-pixel"] = { "-pixel", "-pixel" },
+	["pico-pixel"] = { "-pixel-pico", "-pixel-pico" },
+	["pico-playable"] = { "-pico", "-pico" },
+	["pico-blazin"] = { "-pico", "-pico-gutpunch" },
+	["pico-holding-nene"] = { "-pico", "-pico-and-nene" },
+}
+
+-- GameOverSubState.resolveMusicPath: the sound with the suffix, or with its last parts dropped
+local function deathSound(base: string, suffix: string): string
+	while suffix ~= "" do
+		if Assets.getSound(base .. suffix) then
+			return base .. suffix
+		end
+		suffix = string.match(suffix, "^(.*)%-[^%-]*$") or ""
+	end
+	return base
+end
+
 function Play:openGameOver()
 	self.isPlayerDying = true
 	self.deathCounter += 1
@@ -1316,6 +1339,12 @@ function Play:openGameOver()
 	if g.style and not (Assets.getSound(g.style.music) and Assets.getSound(g.style.lossSound)) then
 		g.style = nil
 	end
+	local suffixes = if real and not fallbackFrom then DEATH_SUFFIXES[boy.charId] else nil
+	g.musicKey = deathSound("gameOver", if suffixes then suffixes[1] else "")
+	g.endKey = deathSound("gameOverEnd", if suffixes then suffixes[1] else "")
+	g.lossKey = if suffixes and Assets.getSound("fnf_loss_sfx" .. suffixes[2])
+		then "fnf_loss_sfx" .. suffixes[2]
+		else "fnf_loss_sfx"
 	self.gameOver = g
 
 	if real then
@@ -1357,9 +1386,18 @@ function Play:openGameOver()
 			boy:playAnimation("fakeoutDeath", true)
 		else
 			boy:playAnimation("firstDeath", true)
-			Audio.playOnce(if g.style then g.style.lossSound else "fnf_loss_sfx")
+			Audio.playOnce(if g.style then g.style.lossSound else g.lossKey)
 			if g.style then
 				g.style.start(boy)
+			end
+			-- pico-blazin.hxc: the music and the loop start 1.25 s in, in time with his fall
+			if boy.charId == "pico-blazin" then
+				g.musicTimer = self.clock:wait(1.25, function()
+					if self.gameOver == g and not g.confirmed then
+						self:startDeathMusic()
+						boy:playAnimation("deathLoop", true)
+					end
+				end)
 			end
 		end
 	else
@@ -1391,7 +1429,7 @@ end
 function Play:startDeathMusic()
 	local g = self.gameOver
 	if g and not g.music then
-		g.music = Audio.loadLoop(if g.style then g.style.music else "gameOver", 1)
+		g.music = Audio.loadLoop(if g.style then g.style.music else (g.musicKey or "gameOver"), 1)
 		g.music:play(true)
 	end
 end
@@ -1457,7 +1495,7 @@ function Play:updateGameOver(dt: number)
 			g.music:destroy()
 			g.music = nil
 		end
-		Audio.playOnce(if g.style then g.style.endSound else "gameOverEnd")
+		Audio.playOnce(if g.style then g.style.endSound else (g.endKey or "gameOverEnd"))
 		if g.style then
 			g.style.confirm()
 		end
@@ -1624,6 +1662,7 @@ function Play:update(dt: number)
 	self.stage:update(dt, conductor:stepLengthMs(), holding, pressed)
 	self.scripts:update(dt, conductor.songPosition)
 	self.camGame:update(dt)
+	self.camGame:updateShake(dt)
 
 	if not self.startingSong and self.songAudio.finished then
 		self:endSong()
@@ -1632,9 +1671,18 @@ function Play:update(dt: number)
 end
 
 function Play:render()
-	self.stage:render(self.camGame)
+	-- a camera shake moves the whole game view for this frame only
+	-- (FlxCamera.shake moves the camera's whole picture, the pieces that don't scroll too)
+	local cam = self.camGame
+	-- (only while it shakes, so a script that slides the game layer itself isn't undone)
+	local shaking = (cam.shakeX or 0) ~= 0 or (cam.shakeY or 0) ~= 0
+	if shaking or self.wasShaking then
+		self.gameLayer.Position = UDim2.fromScale((cam.shakeX or 0) / GAME_W, (cam.shakeY or 0) / GAME_H)
+	end
+	self.wasShaking = shaking
+	self.stage:render(cam)
 	if not self.stage.deathMode then
-		self.scripts:render(self.camGame)
+		self.scripts:render(cam)
 	end
 	-- a song script can fade the whole HUD (camHUD.alpha), notes and all
 	local hudAlpha = self.hudAlpha or 1
