@@ -1,4 +1,4 @@
-The 14 censored (blood to black) VS Sonic.exe 2.5 character sheets, back at full size.
+The censored (blood to black) VS Sonic.exe 2.5 character sheets, at full size (14 rescaled, plus SONIC_X, Lord X's Cycles sheet, newly censored).
 They had been saved at 8000 pixels instead of 8192, which broke their frames.
 Copy them into the mod folder shared/images/characters/ (replace the old ones). Their .xml files stay as they are.
 
