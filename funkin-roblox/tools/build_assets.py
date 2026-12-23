@@ -52,6 +52,8 @@ from names import clean, clean_path, clean_text, drop_words  # noqa: E402  (rena
 
 try:
     from PIL import Image
+    # a sheet scaled back to full size can pass Pillow's default 179 million pixel guard
+    Image.MAX_IMAGE_PIXELS = 400_000_000
 except ImportError:
     sys.exit("This tool needs Pillow. Install it with:  pip install pillow")
 

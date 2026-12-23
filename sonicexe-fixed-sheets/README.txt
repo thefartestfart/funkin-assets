@@ -4,3 +4,7 @@ Copy them into the mod folder shared/images/characters/ (replace the old ones). 
 
 data/characters/lordxold.json: Execution's Lord X moved up so he stands on the floor (offsets 0,180 -> -180,-10: on the floor, where the eye flower stands).
 Copy it into the mod folder data/characters/ (replace the old one). His size is the same.
+
+specialAnims/sonicexe_gotcha.png: Sonic.exe's gotcha animation (Too Slow), scaled back to the
+full size its .xml expects (it had been shrunk to 8000 pixels). Copy it into the mod folder
+shared/images/characters/specialAnims/ (replace the old one).
