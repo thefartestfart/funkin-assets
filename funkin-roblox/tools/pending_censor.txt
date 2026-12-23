@@ -1,5 +1,25 @@
 Pictures that are waiting to be censored. They are never uploaded (upload_to_roblox.py skips
 them) and build_assets.py takes them out of the upload folder, until their censored version is
-in and the line is removed here. One upload-name start per line (the file names in
-upload/images begin with it); lines starting with # and other text lines are ignored.
+in and the line is removed here. One upload-name start per line: the file names in upload/images
+that are that start followed by a page number; lines starting with # and other text lines are ignored.
 
+# 2026-12-23: the user found blood left in the censored Sonic.exe sheets; blocked until repainted
+characters_Beast_
+characters_LordX_
+characters_Newsonicexe_
+characters_SONIC_X_
+characters_Tails_
+characters_YCR_
+characters_YCR_Mad_
+characters_bfgethismic_
+characters_eggman_soul_
+characters_exefaker_
+characters_exenew_
+characters_fakertransform_
+characters_sonicexe_
+characters_tailsdoll_p2_
+characters_xenoangry_
+characters_xenoholding_
+characters_xeznut_
+characters_xfinal_
+characters_xnew_

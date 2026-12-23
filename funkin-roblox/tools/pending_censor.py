@@ -21,7 +21,10 @@ def prefixes() -> list:
 def blocked(name: str, pre=None) -> bool:
     """name: a file name in upload/images or upload/audio, with or without extension."""
     base = os.path.basename(name)
-    return any(base.startswith(p) for p in (pre if pre is not None else prefixes()))
+    # the start, then only the page number (and extension): "characters_Tails_" blocks
+    # characters_Tails_3.png but not characters_Tails_Doll_3.png
+    return any(base.startswith(p) and re.fullmatch(r"\d+(\.\w+)?", base[len(p):])
+               for p in (pre if pre is not None else prefixes()))
 
 
 def remove_from(upload_folder: str) -> list:
