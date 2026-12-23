@@ -7,7 +7,7 @@
     "flipX": false,
     "isPixel": false,
     "offsets": [
-        0,
+        -180,
         -10
     ],
     "cameraOffsets": [

@@ -7,7 +7,7 @@ return {
 	scale = 1.4,
 	flipX = false,
 	isPixel = false,
-	offsets = { 0, -10 },
+	offsets = { -180, -10 },
 	cameraOffsets = { -220, -60 },
 	healthIcon = {
 		id = "lord-x",
