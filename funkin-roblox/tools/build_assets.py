@@ -2998,6 +2998,13 @@ def main():
     if not ok:
         print("\nSome files were missing (marked !! above). Fix those before uploading: the game would show stand-ins.")
 
+    # pictures still waiting to be censored never stay in the upload folder (pending_censor.txt)
+    from pending_censor import remove_from as remove_pending
+    gone = remove_pending(os.path.join(os.path.dirname(HERE), "upload"))
+    if gone:
+        print(f"\nTook {len(gone)} picture(s) waiting to be censored out of the upload folder "
+              "(see tools/pending_censor.txt); they show blank in the game until censored.")
+
     # every picture the game asks for must have its data, its file and its AssetIds line
     from check_assets import main as check_assets
     print()

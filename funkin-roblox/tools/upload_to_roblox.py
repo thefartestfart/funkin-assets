@@ -716,6 +716,12 @@ def main(argv=None) -> int:
         args.luau = os.path.join(folder, args.luau)  # a bare name goes in the upload folder
     luau_path = find_luau(folder, args.luau)
     never_send = load_skip_lists(args.skip_list, folder)
+    # pictures waiting to be censored are never sent, whatever else says so (pending_censor.txt)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from pending_censor import prefixes as pending_prefixes, blocked as pending_blocked
+    pending = pending_prefixes()
+    if pending:
+        print(f"Waiting to be censored, never sent: {', '.join(p + '*' for p in pending)}")
     progress = load_progress(progress_path)
     files = progress["files"]
     migrate_renamed(files)
@@ -751,7 +757,7 @@ def main(argv=None) -> int:
     skipped_listed = 0
     for job in jobs:
         job.sha1 = sha1_of(job.path)
-        if job.key in never_send:
+        if job.key in never_send or pending_blocked(job.name, pending):
             # on a skip list (rejected on the main account): never sent from this run
             skipped_listed += 1
             continue
@@ -781,6 +787,7 @@ def main(argv=None) -> int:
 
     todo_keys = {job.key for job in todo}
     skipped_rejected = sum(1 for job in jobs if job.key not in todo_keys and job.key not in never_send
+                           and not pending_blocked(job.name, pending)
                            and files.get(job.key, {}).get("status") == "rejected")
     done_before = len(jobs) - len(todo) - skipped_rejected - skipped_listed
     if skipped_listed:

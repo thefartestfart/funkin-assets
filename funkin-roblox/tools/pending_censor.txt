@@ -1,0 +1,7 @@
+Pictures that are waiting to be censored. They are never uploaded (upload_to_roblox.py skips
+them) and build_assets.py takes them out of the upload folder, until their censored version is
+in and the line is removed here. One upload-name start per line (the file names in
+upload/images begin with it); lines starting with # and other text lines are ignored.
+
+# Sonic.exe's special "gotcha" animation: waiting for the user to decide whether it needs censoring
+characters_specialAnims_sonicexe_gotcha_
