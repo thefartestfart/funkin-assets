@@ -1631,6 +1631,7 @@ EXE_EXTRA = {
     "launchbase": [("shared", "statix"), ("shared", "events/fatalpopups/error_popups"),
                    ("shared", "sonicHUD/sonic3/healthbar", "image"), ("shared", "sonicHUD/sonic3/numbers", "grid", 7, 11)] + [
         ("shared", "sonicHUD/sonic3/" + _n, "image") for _n in ("misses", "time", "score", "colon")],
+    "hillAct3": [("shared", "notekinds/ringnote/Counter", "image")],  # EXERingMechanic.hxc's ring counter
     "eggLab": [("shared", "events/fearbar/fearbar", "image"), ("shared", "events/fearbar/fearbarBG", "image")],
     "finalZoneErect": [("shared", "events/xenoAnims/getaway"), ("shared", "characters/hisleg"),
                        ("shared", "characters/hisleg3"), ("shared", "RedderVG", "image"),

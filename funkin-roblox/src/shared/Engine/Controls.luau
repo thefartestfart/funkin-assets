@@ -3,6 +3,7 @@
 -- as "just pressed this frame" and "held" checks. The options menu can rebind them.
 --
 --   NOTE_LEFT/DOWN/UP/RIGHT   A / S / W / D and the arrow keys (the four note lanes)
+--   NOTE_RING Space, gamepad triggers (VS Sonic.exe 2.5's ring receptor in Triple Trouble)
 --   UI_UP     W, Up arrow, gamepad D-pad up, left stick up
 --   UI_DOWN   S, Down arrow, gamepad D-pad down, left stick down
 --   UI_LEFT   A, Left arrow, D-pad left, left stick left
@@ -34,6 +35,8 @@ local function defaults(): { [string]: { Enum.KeyCode } }
 		NOTE_DOWN = { Enum.KeyCode.S, Enum.KeyCode.Down, Enum.KeyCode.DPadDown, Enum.KeyCode.ButtonA },
 		NOTE_UP = { Enum.KeyCode.W, Enum.KeyCode.Up, Enum.KeyCode.DPadUp, Enum.KeyCode.ButtonY },
 		NOTE_RIGHT = { Enum.KeyCode.D, Enum.KeyCode.Right, Enum.KeyCode.DPadRight, Enum.KeyCode.ButtonB },
+		-- VS Sonic.exe 2.5's ring key (EXERingMechanic: the mod's "exe-ringKeybind", space by default)
+		NOTE_RING = { Enum.KeyCode.Space, Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL2 },
 		UI_UP = { Enum.KeyCode.W, Enum.KeyCode.Up, Enum.KeyCode.DPadUp },
 		UI_DOWN = { Enum.KeyCode.S, Enum.KeyCode.Down, Enum.KeyCode.DPadDown },
 		UI_LEFT = { Enum.KeyCode.A, Enum.KeyCode.Left, Enum.KeyCode.DPadLeft },
@@ -92,7 +95,7 @@ end
 -- Note key presses and releases, one per key, with the time they happened, like
 -- PreciseInputManager: gameplay reads them with Controls.takeNoteEvents().
 export type NoteEvent = { action: string, key: any, down: boolean, time: number }
-local NOTE_ACTIONS = { NOTE_LEFT = true, NOTE_DOWN = true, NOTE_UP = true, NOTE_RIGHT = true }
+local NOTE_ACTIONS = { NOTE_LEFT = true, NOTE_DOWN = true, NOTE_UP = true, NOTE_RIGHT = true, NOTE_RING = true }
 local noteEvents: { NoteEvent } = {}
 local noteKeysDown: { [any]: boolean } = {}
 

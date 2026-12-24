@@ -908,8 +908,11 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	local noteDiff = math.floor(conductor.songPosition - n.strumTime - latencyMs)
 	local score = scoreNote(noteDiff)
 	local rating = judgeNote(noteDiff)
+	-- a script may change the judgement it's shown and counted as (VS Sonic.exe 2.5's rings turn a
+	-- bad or meh into a good); the health and combo break stay the first judgement's, as in the mod
+	local judgement = if self.scripts then self.scripts:adjustJudgement(n, rating) else rating
 	-- a note kind that cancels some hits once judged (VS Sonic.exe's phantom notes)
-	if self.scripts and self.scripts:cancelsHit(n, rating) then
+	if self.scripts and self.scripts:cancelsHit(n, judgement) then
 		return
 	end
 	local healthChange, isComboBreak = 0, false
@@ -934,7 +937,7 @@ function Play:goodNoteHit(n: any, eventTime: number)
 		line:playNoteHoldCover(n.holdNoteSprite)
 	end
 	self:myVoices(1)
-	n.judgement = rating
+	n.judgement = judgement
 	local boy = self.stage:getCharacter("boy")
 	if not self:girlSings(n) and boy and boy.noteHit then
 		-- a match plays only the plain sing poses, never a note kind's special animation
@@ -943,8 +946,8 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	self.scripts:playerNoteHit(n)
 	if n.scoreable then
 		self.tallies.totalNotesHit += 1
-		self:applyScore(score, rating, healthChange, isComboBreak)
-		self:popUpScore(rating)
+		self:applyScore(score, judgement, healthChange, isComboBreak)
+		self:popUpScore(judgement)
 	end
 	-- girl cheers at combo milestones and is let down when a big combo breaks
 	if rating == "sick" or rating == "good" then
@@ -1058,6 +1061,10 @@ function Play:onNoteMiss(n: any)
 end
 
 function Play:ghostNoteMiss(direction: number)
+	-- (onNoteGhostMiss cancelled: VS Sonic.exe 2.5's rings take the miss)
+	if self.scripts:cancelsGhostMiss(direction) then
+		return
+	end
 	self.health += HEALTH_GHOST_MISS_PENALTY
 	self.songScore += SCORE_GHOST_MISS_PENALTY
 	self:myVoices(0)
@@ -1092,6 +1099,11 @@ function Play:processInputQueue()
 		table.insert(byDirection[n.direction + 1], n)
 	end
 	for _, ev in events do
+		-- the ring key (VS Sonic.exe 2.5's ring mechanic) belongs to the song script
+		if ev.action == "NOTE_RING" then
+			self.scripts:ringKey(ev.down, ev.key, ev.time)
+			continue
+		end
 		local dir = DIRECTION_OF[ev.action]
 		if dir == nil then
 			continue
@@ -1210,7 +1222,12 @@ function Play:processNotes(dt: number)
 			if self.vs and h.hitNote then
 				self.vs:localDrop(h)
 			end
-			if h.scoreable and h.sustainLength > HOLD_DROP_PENALTY_THRESHOLD_MS then
+			-- (onNoteHoldDrop cancelled: VS Sonic.exe 2.5's rings take the drop)
+			if
+				h.scoreable
+				and h.sustainLength > HOLD_DROP_PENALTY_THRESHOLD_MS
+				and not self.scripts:cancelsHoldDrop(h)
+			then
 				local remainingSec = h.sustainLength / 1000
 				local comboBefore = self.tallies.combo
 				self:applyScore(SCORE_HOLD_DROP_PENALTY_PER_SECOND * remainingSec, "", 0, true)

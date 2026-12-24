@@ -3,6 +3,8 @@
 -- "rbxassetid://0" means "not uploaded yet" (the game shows a stand-in).
 return {
 	Images = {
+		["textfont_eurostile_1"] = "rbxassetid://0",
+		["shared_notekinds_ringnote_Counter_1"] = "rbxassetid://0",
 		["mainmenu_storymode_1"] = "rbxassetid://137100670109069",
 		["mainmenu_freeplay_1"] = "rbxassetid://115575828711174",
 		["mainmenu_merch_1"] = "rbxassetid://129140090177647",

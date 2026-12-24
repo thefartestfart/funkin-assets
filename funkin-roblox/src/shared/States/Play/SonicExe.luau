@@ -38,6 +38,8 @@ local Preferences = require(Funkin.Engine.Preferences)
 local Conductor = require(Funkin.Engine.Conductor)
 local Strumline = require(script.Parent.Strumline)
 local MobileControls = require(Funkin.Engine.MobileControls)
+local BitmapText = require(Funkin.Engine.BitmapText)
+local Controls = require(Funkin.Engine.Controls)
 
 local GAME_W, GAME_H = 1280, 720
 local WHITE = Color3.new(1, 1, 1)
@@ -135,6 +137,16 @@ local STAT = P .. "events/daSTAT"
 local GLITCH = P .. "events/P3_Stat"
 local JUMP_ANIM = P .. "events/jumpscares/sonicJUMPSCARE"
 local HIT_STATIC = P .. "notekinds/staticnote/hitStatic"
+-- EXERingMechanic.hxc: the ring receptor (the ring notes' own sheet) and the ring counter
+local RING_SHEET = "notekinds/ringnote/ring"
+local RING_COUNTER = P .. "notekinds/ringnote/Counter"
+local RING_SHIFT = 54 -- noteShiftAmount: left and down move this far left, up and right this far right
+local RING_X, RING_Y = -3, 24 -- ringXOffset, ringYOffset
+local RING_X_MOBILE, RING_Y_MOBILE = -47.5, -22 -- ringXOffsetMobile, ringYOffsetMobile (added on)
+local RING_CONFIRM_X, RING_CONFIRM_Y = -15, -20 -- confirmXOffset, confirmYOffset
+local RING_WINDOW_MS = 160 -- how close a ring note has to be for the ring key to take it
+-- songs whose script calls EXERingMechanic.useRingMechanic() (the mod's Ring Mechanic option is on by default)
+local RING_SONGS = { ["triple-trouble"] = true }
 local JUMPS = {
 	sonic = P .. "events/jumpscares/Sonic",
 	tails = P .. "events/jumpscares/Tails",
@@ -592,15 +604,25 @@ end
 
 ------------------------------------------------------------------------ note kinds
 
+-- the static, phantom and ring notes' own looks (their NoteKind noteStyleIds). The strumlines are made
+-- after the song scripts, so this runs again from prefetch once they exist.
+function SonicExe:applyNoteKinds()
+	local play = self.play
+	local p, o = play.playerStrumline, play.opponentStrumline
+	if self.kindsSet or not (p and o) then
+		return
+	end
+	self.kindsSet = true
+	for _, line in { p, o } do
+		line:setKindStyle("staticnote", { style = "staticnote", offsetX = 40.3, lowPriority = true })
+		line:setKindStyle("phantomnote", { style = "phantomnote", lowPriority = true })
+		line:setKindStyle("ringnote", { style = "ringnote", lowPriority = true })
+	end
+end
+
 function SonicExe:setupNoteKinds()
 	local play = self.play
-	for _, line in { play.playerStrumline, play.opponentStrumline } do
-		if line then
-			line:setKindStyle("staticnote", { style = "staticnote", offsetX = 40.3, lowPriority = true })
-			line:setKindStyle("phantomnote", { style = "phantomnote", lowPriority = true })
-			line:setKindStyle("ringnote", { style = "ringnote", lowPriority = true })
-		end
-	end
+	self:applyNoteKinds()
 	-- the static that bursts over the screen when a static note is missed
 	local s = atlas(play.hudLayer, HIT_STATIC, 10000)
 	if s then
@@ -640,6 +662,15 @@ end
 -- StaticNote, PhantomNote and RingNote cancel their misses (a static note's costs health instead)
 function SonicExe:cancelsMiss(n: any): boolean
 	local kind = n.noteData and n.noteData.kind
+	-- EXERingMechanic.onNoteMiss: a ring saves any miss but a ring note's or a phantom note's (a static
+	-- note still costs its health)
+	local saved = false
+	local r = self.ring
+	if r and kind ~= "ringnote" and kind ~= "phantomnote" and r.count > 0 then
+		r.count -= 1
+		self:updateRingDisplay()
+		saved = true
+	end
 	if kind == "staticnote" then
 		local play = self.play
 		play.health -= 0.3
@@ -659,13 +690,18 @@ function SonicExe:cancelsMiss(n: any): boolean
 	elseif kind == "ringnote" then
 		return true
 	end
-	return false
+	return saved
 end
 
 function SonicExe:playerNoteHit(n: any)
 	local kind = n.noteData and n.noteData.kind
 	if kind == "ringnote" then
 		Audio.playOnce("exe_Ring", 1)
+		-- EXERingMechanic.onNoteHit: one more ring
+		if self.ring then
+			self.ring.count += 1
+			self:updateRingDisplay()
+		end
 	end
 	if self.fear then
 		self.fear.percent -= 0.0004 * (self.lastDt or 1 / 60) * 60
@@ -688,6 +724,232 @@ end
 -- ring notes play no animation and score nothing
 function SonicExe:noteKindSilent(kind: string?): boolean
 	return kind == "ringnote"
+end
+
+------------------------------------------------------------------------ EXERingMechanic
+
+-- initializeRing: left and down move left and up and right move right to make room in the middle for
+-- the ring receptor, which the ring key (space) presses. Ring notes come down onto it; each one taken
+-- adds a ring, and a ring is spent to save a miss, a ghost miss or a dropped hold, or to turn a bad or
+-- meh into a good.
+function SonicExe:setupRing()
+	local play = self.play
+	local line = play.playerStrumline
+	if self.ring or play.versus or not RING_SONGS[self.song] or not line or not ready(RING_SHEET) then
+		return
+	end
+	local mobile = MobileControls.isTouchDevice()
+	local r = { count = 0, keys = {}, mobile = mobile }
+	self.ring = r
+	-- setupRingStrum: the four receptors (and their notes, holds, covers and splashes) move apart
+	local offs = {}
+	for d = 0, 3 do
+		offs[d] = { x = if d < 2 then -RING_SHIFT else RING_SHIFT, y = 0 }
+	end
+	line.laneOffsets = offs
+	line.splashesFollowLanes = true
+	-- createRingSprite: 0.7 big (1.0 on a phone), drawn under the player's receptors
+	local strum = Sprite.atlas(play.hudLayer, RING_SHEET, RING_SHEET)
+	strum:addByPrefix("static", "arrowSPACE0000", 24, true)
+	strum:addByPrefix("pressed", "space press000", 24, false)
+	strum:addByPrefix("confirm", "space confirm000", 24, false)
+	strum:play("static", true)
+	local sc = if mobile then 1.0 else 0.7
+	strum.scaleX, strum.scaleY = sc, sc
+	strum:updateHitbox()
+	strum.scrollX, strum.scrollY = 0, 0
+	strum.zIndex = 5
+	r.strum = strum
+	-- alignIncomingNotes: the ring notes ride the middle of the ring receptor
+	local ks = line.kindStyles and line.kindStyles.ringnote
+	if ks then
+		ks.centerX = Strumline.NOTE_SPACING * 2 + RING_X + (if mobile then RING_X_MOBILE else 0)
+		-- (their scale follows the ring receptor's)
+		ks.styleData = table.clone(ks.styleData)
+		ks.styleData.note = table.clone(ks.styleData.note)
+		ks.styleData.note.scale = sc
+	end
+	-- createRingDisplay: the counter in the bottom right, the number in EurostileTBla, 60 px, gold with
+	-- an orange outline
+	local counter = image(play.hudLayer, RING_COUNTER, 10000)
+	if counter then
+		counter.x, counter.y = GAME_W - 180, GAME_H - 120
+		r.counter = counter
+	end
+	local text = BitmapText.label("eurostile")
+	text.Name = "RingCount"
+	text.BackgroundTransparency = 1
+	text.TextColor3 = Color3.fromRGB(255, 204, 51)
+	text.TextSize = 60
+	text.Outline = 3
+	text.OutlineColor = Color3.fromRGB(204, 102, 0)
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	text.TextYAlignment = Enum.TextYAlignment.Top
+	text.ZIndex = 10001
+	local zoom = Instance.new("UIScale")
+	zoom.Parent = text.Instance
+	text.Parent = play.hudLayer
+	r.text, r.zoom = text, zoom
+	r.textX, r.textY = GAME_W - 180 + 74, GAME_H - 120 - 6
+	self:updateRingDisplay()
+	self:updateRingPosition()
+end
+
+function SonicExe:updateRingDisplay()
+	local r = self.ring
+	if r and r.text then
+		r.text.Text = tostring(r.count)
+	end
+end
+
+-- updateRingPosition: the middle of the player's strumline (4 lanes wide), 24 below its top
+function SonicExe:updateRingPosition()
+	local r = self.ring
+	local line = self.play.playerStrumline
+	local s = r.strum
+	s.x = line.x + Strumline.NOTE_SPACING * 2 - s.width / 2 + RING_X + (if r.mobile then RING_X_MOBILE else 0)
+	s.y = line.y + RING_Y + (if r.mobile then RING_Y_MOBILE else 0)
+	if r.mobile then
+		MobileControls.setRingZone({ x = s.x, y = s.y, w = s.width, h = s.height })
+	end
+end
+
+-- updateRingOffsets: centerOffsets, then the confirm animation's own nudge
+function SonicExe:playRing(name: string)
+	local s = self.ring.strum
+	s:play(name, true)
+	s.offsetX = (s.frameWidth - s.width) * 0.5
+	s.offsetY = (s.frameHeight - s.height) * 0.5
+	if name == "confirm" then
+		s.offsetX += RING_CONFIRM_X
+		s.offsetY += RING_CONFIRM_Y
+	end
+end
+
+function SonicExe:ringHeld(): boolean
+	local r = self.ring
+	return r ~= nil and next(r.keys) ~= nil
+end
+
+-- handleInput: the ring key presses the receptor and takes the first ring note within 160 ms
+function SonicExe:ringKey(down: boolean, key: any, time: number)
+	local r = self.ring
+	if not r then
+		return
+	end
+	if down then
+		r.keys[key] = true
+		self:playRing("pressed")
+		local play = self.play
+		local line = play.playerStrumline
+		local songPos = Conductor.instance.songPosition
+		for _, n in table.clone(line.notes) do
+			if
+				n.alive
+				and not n.hasBeenHit
+				and n.noteData
+				and n.noteData.kind == "ringnote"
+				and math.abs(n.strumTime - songPos) <= RING_WINDOW_MS
+			then
+				play:goodNoteHit(n, time)
+				line:playStatic(n.direction)
+				self:playRing("confirm")
+				break
+			end
+		end
+	else
+		r.keys[key] = nil
+		-- (any ring key let go shows the receptor at rest, as FlxG.keys.anyJustReleased does)
+		self:playRing("static")
+	end
+end
+
+function SonicExe:updateRing(dt: number)
+	local r = self.ring
+	if not r then
+		return
+	end
+	-- (a key let go during the pause sends no release here, so the held keys follow the real ones)
+	if next(r.keys) ~= nil and not Controls.pressed("NOTE_RING") then
+		table.clear(r.keys)
+		self:playRing("static")
+	end
+	r.strum:update(dt)
+	self:updateRingPosition()
+	if not self:ringHeld() and r.strum:getCurrentAnimation() == "confirm" and r.strum.finished then
+		self:playRing("static")
+	end
+end
+
+function SonicExe:renderRing(camera: any, alpha: number)
+	local r = self.ring
+	if not r or r.hidden then
+		return
+	end
+	local s = r.strum
+	local keep = s.alpha
+	s.alpha = keep * alpha
+	s:render(camera)
+	s.alpha = keep
+	if r.counter then
+		local k = r.counter.alpha
+		r.counter.alpha = k * alpha
+		r.counter:render(camera)
+		r.counter.alpha = k
+	end
+	local text = r.text
+	Sprite.place(text, camera, r.textX, r.textY, 0, 0)
+	r.zoom.Scale = if camera and camera.zoom then camera.zoom else 1
+	if r.textAlpha ~= alpha then
+		r.textAlpha = alpha
+		text.TextTransparency = 1 - alpha
+		text.Visible = alpha > 0
+	end
+end
+
+-- RingNote with the ring mechanic on: a lane key alone doesn't take a ring note (the hit is cancelled)
+function SonicExe:takesPlayerNote(n: any): boolean
+	if not self.ring then
+		return false
+	end
+	local kind = n.noteData and n.noteData.kind
+	return kind == "ringnote" and not self:ringHeld()
+end
+
+-- onNoteHit: with a ring to spend, a bad or meh on any other note counts as a good
+function SonicExe:adjustJudgement(n: any, rating: string): string
+	local r = self.ring
+	local kind = n.noteData and n.noteData.kind
+	if r and r.count > 0 and kind ~= "ringnote" and (rating == "bad" or rating == "meh") then
+		r.count -= 1
+		self:updateRingDisplay()
+		return "good"
+	end
+	return rating
+end
+
+-- onNoteGhostMiss: a ring takes the ghost miss
+function SonicExe:cancelsGhostMiss(_direction: number): boolean
+	local r = self.ring
+	if r and r.count > 0 then
+		r.count -= 1
+		self:updateRingDisplay()
+		return true
+	end
+	return false
+end
+
+-- onNoteHoldDrop: a ring takes the drop (not a phantom note's)
+function SonicExe:cancelsHoldDrop(h: any): boolean
+	local r = self.ring
+	local note = h.noteData or h.note
+	local kind = note and (note.kind or (note.noteData and note.noteData.kind))
+	if r and kind ~= "phantomnote" and r.count > 0 then
+		r.count -= 1
+		self:updateRingDisplay()
+		return true
+	end
+	return false
 end
 
 ------------------------------------------------------------------------ EXEScripts
@@ -1596,6 +1858,8 @@ function SonicExe:prefetch()
 		self:setupHud()
 	end
 	-- (4:3) the opponent's notes sit 160 further right too; the player's stay centred
+	self:applyNoteKinds()
+	self:setupRing()
 	if self.inset > 0 and not self.shifted43 and self.play.opponentStrumline then
 		self.shifted43 = true
 		local o = self.play.opponentStrumline
@@ -1603,6 +1867,9 @@ function SonicExe:prefetch()
 	end
 	for _, k in { STAT, JUMP_ANIM, HIT_STATIC } do
 		Assets.prefetch("Atlases", k)
+	end
+	if self.ring then
+		Assets.prefetch("Images", RING_COUNTER)
 	end
 	for _, k in JUMPS do
 		Assets.prefetch("Images", k)
@@ -1647,6 +1914,13 @@ function SonicExe:reset()
 	self:clearOverlays()
 	self.draining = false
 	self.phantomRate = 0.01
+	-- (onSongRetry: the rings start from none again)
+	if self.ring then
+		self.ring.count = 0
+		table.clear(self.ring.keys)
+		self:updateRingDisplay()
+		self:playRing("static")
+	end
 	self.qtWindow = false
 	self.inQT = false
 	self.startedAt = nil
@@ -2812,6 +3086,7 @@ end
 function SonicExe:update(dt: number, _songPos: number)
 	local play = self.play
 	self.lastDt = dt
+	self:updateRing(dt)
 	self.gameFx:update(dt)
 	self.overFx:update(dt)
 	for _, list in { self.game, self.hud, self.over } do
@@ -2989,6 +3264,7 @@ function SonicExe:renderHud(camera: any)
 		s:render(camera)
 		s.alpha = keep
 	end
+	self:renderRing(camera, a)
 	for _, s in self.over do
 		s:render(nil)
 	end
@@ -3000,9 +3276,27 @@ function SonicExe:setVisible(on: boolean)
 			s.gui.Visible = on and s.visible ~= false
 		end
 	end
+	local r = self.ring
+	if r then
+		r.hidden = not on
+		r.strum.gui.Visible = on
+		if r.counter then
+			r.counter.gui.Visible = on
+		end
+		r.text.Visible = on and (r.textAlpha or 1) > 0
+	end
 end
 
 function SonicExe:destroy()
+	if self.ring then
+		MobileControls.setRingZone(nil)
+		self.ring.strum:destroy()
+		if self.ring.counter then
+			self.ring.counter:destroy()
+		end
+		self.ring.text:Destroy()
+		self.ring = nil
+	end
 	if self.clickConn then
 		self.clickConn:Disconnect()
 	end

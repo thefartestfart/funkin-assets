@@ -226,12 +226,23 @@ end
 
 ------------------------------------------------------------------------ touches
 
+-- a finger on the ring receptor (VS Sonic.exe 2.5's ring mechanic) holds the ring key, not a lane
+local function inRingZone(p: Vector2): boolean
+	local z = state.ringZone
+	return z ~= nil and p.X >= z.x and p.X <= z.x + z.w and p.Y >= z.y and p.Y <= z.y + z.h
+end
+
 local function touchStarted(id: any, pos: Vector2)
 	local p = toGame(pos)
 	if not p then
 		return
 	end
 	if state.mode == "gameplay" then
+		if inRingZone(p) then
+			state.ringFingers[id] = true
+			Controls.virtual("NOTE_RING", true, fingerName(id))
+			return
+		end
 		setFinger(id, laneAt(p))
 	elseif state.mode == "menu" then
 		state.swipes[id] = { start = p, last = p, t = os.clock(), moved = 0 }
@@ -244,6 +255,9 @@ local function touchMoved(id: any, pos: Vector2)
 		return
 	end
 	if state.mode == "gameplay" then
+		if state.ringFingers[id] then
+			return -- stays on the ring until it lifts
+		end
 		if state.fingers[id] ~= nil then
 			-- a finger that slides into another lane plays that arrow instead
 			setFinger(id, laneAt(p))
@@ -267,7 +281,15 @@ local function touchMoved(id: any, pos: Vector2)
 	end
 end
 
+local function releaseRing(id: any)
+	state.ringFingers[id] = nil
+	Controls.virtual("NOTE_RING", false, fingerName(id), next(state.ringFingers) ~= nil)
+end
+
 local function touchEnded(id: any, pos: Vector2?)
+	if state.ringFingers[id] then
+		releaseRing(id)
+	end
 	if state.fingers[id] ~= nil then
 		setFinger(id, nil)
 		state.fingers[id] = nil
@@ -315,6 +337,8 @@ function MobileControls.init(screen: GuiObject, force: boolean?)
 		screen = screen,
 		mode = "menu",
 		fingers = {},
+		ringFingers = {},
+		ringZone = nil,
 		glows = {},
 		swipes = {},
 		targets = nil,
@@ -381,6 +405,9 @@ function MobileControls.setMode(mode: string)
 		end
 	end
 	state.fingers = {}
+	for input in state.ringFingers do
+		releaseRing(input)
+	end
 	state.swipes = {}
 	for _, g in state.glows do
 		g.frame.Visible = mode == "gameplay"
@@ -418,6 +445,20 @@ function MobileControls.targetFor(s: any, onTap: () -> (), pad: number?): Target
 	-- (a sprite is drawn at its x, y minus its offset, like FlxSprite)
 	local x, y = s.x - (s.offsetX or 0), s.y - (s.offsetY or 0)
 	return { x = x - p, y = y - p, w = s.width + 2 * p, h = (s.height or 0) + 2 * p, onTap = onTap }
+end
+
+-- VS Sonic.exe 2.5's ring receptor: a box on the game screen where a finger holds the ring key
+-- instead of a lane (nil: no ring)
+function MobileControls.setRingZone(zone: { x: number, y: number, w: number, h: number }?)
+	if not state then
+		return
+	end
+	state.ringZone = zone
+	if zone == nil then
+		for input in state.ringFingers do
+			releaseRing(input)
+		end
+	end
 end
 
 -- each frame of a song: the pause button goes in the corner away from the arrows

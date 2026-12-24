@@ -389,6 +389,37 @@ function Scripts:countdownStart()
 	end
 end
 
+-- the ring key (VS Sonic.exe 2.5's EXERingMechanic) went down or up
+function Scripts:ringKey(down: boolean, key: any, time: number)
+	if self.exe then
+		self.exe:ringKey(down, key, time)
+	end
+end
+
+-- the judgement a hit is shown and counted as (VS Sonic.exe 2.5's rings turn a bad or meh into a good)
+function Scripts:adjustJudgement(n: any, rating: string): string
+	if self.exe then
+		return self.exe:adjustJudgement(n, rating)
+	end
+	return rating
+end
+
+-- true when a script takes a ghost miss for itself (onNoteGhostMiss cancelled)
+function Scripts:cancelsGhostMiss(direction: number): boolean
+	if self.exe then
+		return self.exe:cancelsGhostMiss(direction)
+	end
+	return false
+end
+
+-- true when a script takes a dropped hold note's penalty for itself (onNoteHoldDrop cancelled)
+function Scripts:cancelsHoldDrop(h: any): boolean
+	if self.exe then
+		return self.exe:cancelsHoldDrop(h)
+	end
+	return false
+end
+
 -- true when a script cancels this player's hit once it is judged (Sonic.exe's phantom notes)
 function Scripts:cancelsHit(n: any, rating: string): boolean
 	if self.exe then
@@ -456,6 +487,9 @@ end
 function Scripts:takesPlayerNote(n: any): boolean
 	if self.tricky then
 		return self.tricky:takesPlayerNote(n)
+	end
+	if self.exe then
+		return self.exe:takesPlayerNote(n)
 	end
 	return false
 end

@@ -614,6 +614,11 @@ function Strumline:buildNote(note: any)
 		s.scoreable = ks.scoreable ~= false
 		s.offsetX, s.offsetY = ks.offsetX or s.offsetX, ks.offsetY or s.offsetY
 		s.flipY = ks.flipY == true
+		-- centerX: the note comes down its own lane, centred this far right of the strumline's x
+		-- (EXERingMechanic.alignIncomingNotes: ring notes ride the ring receptor in the middle)
+		if ks.centerX then
+			s.x = self.x + ks.centerX - s.width / 2
+		end
 	end
 	return s
 end
@@ -745,6 +750,7 @@ function Strumline:playNoteSplash(direction: number, styleOverride: any?)
 	sp.offsetX, sp.offsetY = sp.width * 0.3, sp.height * 0.3
 	sp.x = self.x + direction * NOTE_SPACING + INITIAL_OFFSET + ss.offsets[1] * ss.scale
 	sp.y = self.y - INITIAL_OFFSET + ss.offsets[2] * ss.scale
+	sp.direction = direction
 	sp.onFinish = function()
 		sp.alive = false
 		sp.visible = false
@@ -1062,7 +1068,8 @@ function Strumline:render(camera: any)
 		local a = n.alpha
 		n.alpha = a * self.alpha
 		n.visible = n.alive and n.y > -GAME_H and n.y < GAME_H * 2
-		shifted(n, n.direction, function()
+		local own = n.kindStyle and n.kindStyle.centerX
+		shifted(n, if own then nil else n.direction, function()
 			n:render(camera)
 		end, true)
 		n.alpha = a
@@ -1071,7 +1078,10 @@ function Strumline:render(camera: any)
 	for _, sp in self.splashes do
 		local a = sp.alpha
 		sp.alpha = a * self.alpha
-		sp:render(camera)
+		-- splashesFollowLanes: the splash moves with its lane's shift too (EXERingMechanic tracks them)
+		shifted(sp, if self.splashesFollowLanes then sp.direction else nil, function()
+			sp:render(camera)
+		end)
 		sp.alpha = a
 	end
 	for _, c in self.covers do
