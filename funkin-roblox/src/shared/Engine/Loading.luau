@@ -97,8 +97,18 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 	-- fetch in small batches, several at once (one at a time, a song with many pictures took longer
 	-- than the time limit and the rest were counted as never answered). Sounds go in as Sound
 	-- objects so they load as sounds.
+	-- What fails is tried again, twice, a moment later (a slow or dropped connection often answers
+	-- the second time); only what still fails then is listed, and it is forgotten as fetched, so the
+	-- next screen that wants it (or Reload Song in the pause menu) tries it again.
+	local kindOf: { [string]: string } = {}
+	for _, it in items do
+		kindOf[it.id] = it.kind
+	end
+	local failedNow: { [string]: string } = {} -- id -> status name, this round
+	local round = 0
 	local nextIndex = 1
 	local running = 0
+	local startRound: () -> ()
 	local function worker()
 		running += 1
 		while not self.finished do
@@ -129,11 +139,7 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 			local ok, err = pcall(function()
 				ContentProvider:PreloadAsync(batch, function(contentId: string, status: Enum.AssetFetchStatus)
 					if status ~= Enum.AssetFetchStatus.Success then
-						local name = Assets.nameOf(contentId)
-						table.insert(
-							self.failed,
-							(if name then name .. ", " else "") .. contentId .. " (" .. status.Name .. ")"
-						)
+						failedNow[contentId] = status.Name
 					end
 				end)
 			end)
@@ -143,16 +149,43 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 			for _, inst in temp do
 				inst:Destroy()
 			end
-			self.done = math.min(self.total, self.done + (last - i + 1))
+			if round == 0 then
+				self.done = math.min(self.total, self.done + (last - i + 1))
+			end
 		end
 		running -= 1
-		if running == 0 then
+		if running == 0 and not self.finished then
+			local again = {}
+			for id in failedNow do
+				table.insert(again, { id = id, kind = kindOf[id] or "image" })
+			end
+			if #again > 0 and round < 2 then
+				-- try what failed once more, after a short wait
+				round += 1
+				items = again
+				nextIndex = 1
+				failedNow = {}
+				task.delay(1, startRound)
+				return
+			end
+			for id, why in failedNow do
+				local name = Assets.nameOf(id)
+				table.insert(self.failed, (if name then name .. ", " else "") .. id .. " (" .. why .. ")")
+				Assets.forgetFetched(id)
+			end
 			self.done = self.total
+			self.settled = true
 		end
 	end
-	for _ = 1, math.min(WORKERS, math.max(1, math.ceil(#items / BATCH))) do
-		task.spawn(worker)
+	startRound = function()
+		if self.finished then
+			return
+		end
+		for _ = 1, math.min(WORKERS, math.max(1, math.ceil(#items / BATCH))) do
+			task.spawn(worker)
+		end
 	end
+	startRound()
 	return self
 end
 
@@ -170,7 +203,7 @@ function Loading:update(dt: number)
 	self.barWidth += (GAME_W * target - self.barWidth) * math.min(1, 0.2 * dt * 60)
 	self.bar.Size = UDim2.fromScale(self.barWidth / GAME_W, 10 / GAME_H)
 
-	local allDone = self.done >= self.total
+	local allDone = self.settled == true
 	if not allDone and self.elapsed >= GIVE_UP_AFTER then
 		-- nothing failed: Roblox is only slow to answer. Go on, and the rest keeps loading by itself
 		-- (each picture and sound shows once it has arrived), so it's not listed as a failure

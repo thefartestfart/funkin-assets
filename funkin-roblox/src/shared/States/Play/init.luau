@@ -291,6 +291,8 @@ function Play:create(layer: Frame)
 		self.vs = Versus.new(self)
 		self.vs:setTheirChart(opponentNotes)
 	end
+	-- the stage, characters and HUD stay drawn the whole song; what the scripts fetch next comes and goes
+	Warm.endPinning()
 	self:prefetch()
 
 	-- the song's length when there's no audio yet: the last note plus two seconds
@@ -1290,6 +1292,21 @@ function Play:exitToMenu()
 	end
 end
 
+-- Reload Song: the song screen built again, with every picture and sound fetched again (what
+-- already arrived comes at once), the deaths and practice mode kept
+function Play:reloadSong()
+	if self.leaving then
+		return
+	end
+	Assets.forgetAllFetched()
+	local args = table.clone(self.args)
+	args.deaths = self.deathCounter
+	args.practice = self.isPracticeMode
+	self.leaving = true
+	self.songAudio:pause()
+	self.manager:switch(Play, args, { skipTransOut = true, skipTransIn = true })
+end
+
 function Play:changeDifficulty(difficulty: string)
 	if self.leaving then
 		return
@@ -1421,6 +1438,7 @@ local DEATH_SUFFIXES = {
 	["pico-playable"] = { "-pico", "-pico" },
 	["pico-blazin"] = { "-pico", "-pico-gutpunch" },
 	["pico-holding-nene"] = { "-pico", "-pico-and-nene" },
+	["pico-whitty"] = { "-pico", "-pico" }, -- Vs Whitty's Pico (pico-whitty.hxc, a pico-playable)
 	-- Vs Tricky (bftricky.hxc, bfhell.hxc)
 	["bftricky"] = { "Trickster", "-sign" },
 	["bfhell"] = { "Trickster", "-sign" },
@@ -1475,7 +1493,17 @@ function Play:openGameOver()
 	if g.style and not (Assets.getSound(g.style.music) and Assets.getSound(g.style.lossSound)) then
 		g.style = nil
 	end
+	-- the player's own script sets these, or the opponent's (starvedtails.hxc, sonicprey.hxc set them
+	-- from wherever they stand)
 	local suffixes = if real and not fallbackFrom then DEATH_SUFFIXES[boy.charId] else nil
+	if real and not fallbackFrom and not suffixes then
+		for _, c in self.stage.characters or {} do
+			if c.charId and DEATH_SUFFIXES[c.charId] then
+				suffixes = DEATH_SUFFIXES[c.charId]
+				break
+			end
+		end
+	end
 	-- a song script's own game over for this death (2hot: the can blew up on Pico)
 	local over = self.deathOverride
 	if over and real and not fallbackFrom then
@@ -1543,8 +1571,12 @@ function Play:openGameOver()
 			boy:playAnimation("firstDeath" .. g.animSuffix, true)
 			Audio.playOnce(if g.style then g.style.lossSound else g.lossKey)
 			-- pico-playable.hxc: Nene throws her knife while Pico falls (not in the explosion death)
-			if boy.charId == "pico-playable" and g.animSuffix == "" then
+			if (boy.charId == "pico-playable" or boy.charId == "pico-whitty") and g.animSuffix == "" then
 				self:neneKnifeToss(g, boy)
+			end
+			-- pico-whitty.hxc: the haymaker death flashes white behind him and the camera jumps in
+			if g.override and g.override.haymaker and g.animSuffix == "-haymaker" then
+				self:haymakerFlash(g)
 			end
 			if g.style then
 				g.style.start(boy)
@@ -1588,21 +1620,60 @@ end
 -- pico-playable.hxc createDeathSprites: Nene's knife toss, where she stood (120 to the right),
 -- just behind Pico, gone when it ends
 local KNIFE_TOSS = "shared/characters/NeneKnifeToss"
+-- pico-whitty.hxc: Vs Whitty's Nene, 190 right and 70 down of where she stood
+local KNIFE_TOSS_WHITTY = "shared/characters/nene-whitty/neneStandingKnifeToss"
 function Play:neneKnifeToss(g: any, boy: any)
 	local girl = self.stage:getCharacter("girl")
-	if not girl or not Assets.hasData("Atlases", KNIFE_TOSS) then
+	local whitty = boy.charId == "pico-whitty"
+	local path = if whitty then KNIFE_TOSS_WHITTY else KNIFE_TOSS
+	if not girl or not Assets.hasData("Atlases", path) then
 		return
 	end
-	local k = Sprite.atlas(self.gameLayer, KNIFE_TOSS, "")
-	k:addByPrefix("throw", "knife toss0", 24, false)
+	local k = Sprite.atlas(self.gameLayer, path, "")
+	k:addByPrefix("throw", if whitty then "neneStandingKnifeToss" else "knife toss0", 24, false)
 	k:play("throw", true)
-	k.x = (girl.originalX or girl.x) + 120
-	k.y = girl.originalY or girl.y
+	k.x = (girl.originalX or girl.x) + (if whitty then 190 else 120)
+	k.y = (girl.originalY or girl.y) + (if whitty then 70 else 0)
 	k.zIndex = (boy.zIndex or 0) - 5
 	k.onFinish = function()
 		k.visible = false
 	end
 	g.knife = k
+end
+
+-- pico-whitty.hxc, firstDeath-haymaker: on its second frame a white flash behind Pico fades out in
+-- 0.25 s, and the camera zooms 0.2 closer and eases back over a second
+function Play:haymakerFlash(g: any)
+	local white = Instance.new("Frame")
+	white.Name = "HaymakerFlash"
+	white.BackgroundColor3 = Color3.new(1, 1, 1)
+	white.BorderSizePixel = 0
+	white.Size = UDim2.fromScale(3, 3)
+	white.Position = UDim2.fromScale(-1, -1)
+	white.BackgroundTransparency = 1
+	white.ZIndex = -99999 -- over the black, under Pico
+	white.Parent = self.gameLayer
+	g.flash = white
+	g.targetZoom += 0.2
+	self.camGame.zoom = g.targetZoom
+	local back = g.targetZoom - 0.2
+	local t0 = g.targetZoom
+	self.clock:tween(1, t0, back, Clock.Ease.expoOut, function(z: number)
+		if self.gameOver == g then
+			g.targetZoom = z
+		end
+	end)
+	self.clock:wait(1 / 24, function()
+		if self.gameOver ~= g or g.confirmed then
+			return
+		end
+		white.BackgroundTransparency = 0
+		self.clock:tween(0.25, 0, 1, nil, function(f: number)
+			if white.Parent then
+				white.BackgroundTransparency = f
+			end
+		end)
+	end)
 end
 
 function Play:startDeathMusic()
@@ -1648,6 +1719,14 @@ function Play:closeGameOver()
 	if g.knife then
 		g.knife:destroy()
 		g.knife = nil
+	end
+	if g.fried then
+		g.fried:destroy()
+		g.fried = nil
+	end
+	if g.flash then
+		g.flash:Destroy()
+		g.flash = nil
 	end
 	if g.style then
 		g.style.stop()
@@ -1723,12 +1802,17 @@ function Play:updateGameOver(dt: number)
 			if g.style then
 				g.style.loop()
 			end
+			-- pico-whitty.hxc: the electricity crackles while he lies there
+			if g.animSuffix == "-haymaker" and not g.fried then
+				g.fried = Audio.loadLoop("whitty_haymakerFried", 1)
+				g.fried:play(true)
+			end
 		end
 		-- pico-playable.hxc onAnimationFrame: the music and the loop start on frame 35 of his fall
 		if
 			not g.confirmed
 			and not g.music
-			and boy.charId == "pico-playable"
+			and (boy.charId == "pico-playable" or boy.charId == "pico-whitty")
 			and boy:getCurrentAnimation() == "firstDeath"
 			and boy.curPart
 			and boy.curPart.getCurFrame
@@ -1754,6 +1838,15 @@ function Play:updateGameOver(dt: number)
 			g.music = nil
 		end
 		Audio.playOnce(if g.style then g.style.endSound else (g.endKey or "gameOverEnd"))
+		if g.fried then
+			-- pico-whitty.hxc deathConfirm-haymaker: the crackle stops, the retry zap plays, the flash goes
+			g.fried:destroy()
+			g.fried = nil
+			Audio.playOnce("whitty_haymakerFriedRetry")
+		end
+		if g.flash then
+			g.flash.BackgroundTransparency = 1
+		end
 		if g.style then
 			g.style.confirm()
 		end
@@ -1824,6 +1917,8 @@ function Play:update(dt: number)
 			self:closePause()
 		elseif choice == "restart" then
 			self:restartSong()
+		elseif choice == "reload" then
+			self:reloadSong()
 		elseif choice == "practice" then
 			-- PauseSubState.enablePracticeMode: stays paused, the menu loses that entry
 			self.isPracticeMode = true

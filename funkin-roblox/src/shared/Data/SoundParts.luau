@@ -2,20 +2,12 @@
 -- Sounds too long for Roblox, cut into parts. For each part: its sound key, where it starts
 -- in the whole sound (seconds) and when to switch to it (a moment the part before also holds).
 return {
-	["songs_last-chance_Inst"] = {
-		{ key = "songs_last-chance_Inst", start = 0, switch = 0 },
-		{ key = "songs_last-chance_Inst_part2", start = 398, switch = 399 },
+	["songs_last-chance_Mix"] = {
+		{ key = "songs_last-chance_Mix", start = 0, switch = 0 },
+		{ key = "songs_last-chance_Mix_part2", start = 398, switch = 399 },
 	},
-	["songs_triple-trouble_Inst"] = {
-		{ key = "songs_triple-trouble_Inst", start = 0, switch = 0 },
-		{ key = "songs_triple-trouble_Inst_part2", start = 398, switch = 399 },
-	},
-	["songs_triple-trouble_Voices-boy"] = {
-		{ key = "songs_triple-trouble_Voices-boy", start = 0, switch = 0 },
-		{ key = "songs_triple-trouble_Voices-boy_part2", start = 398, switch = 399 },
-	},
-	["songs_triple-trouble_Voices-tails"] = {
-		{ key = "songs_triple-trouble_Voices-tails", start = 0, switch = 0 },
-		{ key = "songs_triple-trouble_Voices-tails_part2", start = 398, switch = 399 },
+	["songs_triple-trouble_Mix"] = {
+		{ key = "songs_triple-trouble_Mix", start = 0, switch = 0 },
+		{ key = "songs_triple-trouble_Mix_part2", start = 398, switch = 399 },
 	},
 }

@@ -32,12 +32,15 @@ from names import clean, clean_text  # noqa: E402
 
 MERGE_VARIATIONS = {"pico"}
 MERGE_SONGS = {"winter-horrorland", "monster"}
+# The user asked for every song as one single sound (2026-12-24): one upload per song, and no
+# vocals to fall out of time with the music. A miss no longer mutes the vocals.
+MERGE_ALL = True
 AUDIO_EXTS = (".ogg", ".mp3", ".wav")
 QUALITY = "6"  # libvorbis -q:a, about 190 kbps for stereo
 
 
 def wants_merge(song_id: str, variation: str) -> bool:
-    return variation in MERGE_VARIATIONS or song_id in MERGE_SONGS
+    return MERGE_ALL or variation in MERGE_VARIATIONS or song_id in MERGE_SONGS
 
 
 def load_metadata(build: str) -> dict:
@@ -92,14 +95,17 @@ def resolve(files: dict, song_id: str, variation: str, chars: dict) -> list:
             cid = cid.rsplit("-", 1)[0] if "-" in cid else ""
         return None
 
-    player = (chars.get("playerVocals") or [None])[0] or chars.get("player")
-    opponent = (chars.get("opponentVocals") or [None])[0] or chars.get("opponent")
-    p, o = voice(player), voice(opponent)
-    if not p and not o and f"songs_{song_id}_Voices{suffix}" in files:
-        p = f"songs_{song_id}_Voices{suffix}"
+    # every singer the variation lists (Funkin's VoicesGroup plays them all), or the player and the
+    # opponent when it lists none
+    players = list(chars.get("playerVocals") or []) or [chars.get("player")]
+    opponents = list(chars.get("opponentVocals") or []) or [chars.get("opponent")]
+    voices = [voice(c) for c in players + opponents if c]
+    voices = [v for v in voices if v]
+    if not voices and f"songs_{song_id}_Voices{suffix}" in files:
+        voices = [f"songs_{song_id}_Voices{suffix}"]
     keys = [inst] if inst in files else []
-    for k in (p, o):
-        if k and k not in keys:
+    for k in voices:
+        if k not in keys:
             keys.append(k)
     return keys
 

@@ -1561,6 +1561,15 @@ for _suf in ("-pico", "-pixel", "-pixel-pico"):
 GAMEOVER_SOUNDS["gameOverTrickster"] = "music/gameplay/gameover/gameOverTrickster"
 GAMEOVER_SOUNDS["gameOverEndTrickster"] = "music/gameplay/gameover/gameOverEndTrickster"
 GAMEOVER_SOUNDS["fnf_loss_sfx-sign"] = "sounds/gameplay/gameover/fnf_loss_sfx-sign"
+# Vs Whitty: pico-whitty.hxc's haymaker death (blueBallSuffix "-pico-haymaker", and its own loop and retry sounds)
+GAMEOVER_SOUNDS["fnf_loss_sfx-pico-haymaker"] = "sounds/gameplay/gameover/fnf_loss_sfx-pico-haymaker"
+GAMEOVER_SOUNDS["whitty_haymakerFried"] = "sounds/gameplay/gameover/whittyHaymaker/fried"
+GAMEOVER_SOUNDS["whitty_haymakerFriedRetry"] = "sounds/gameplay/gameover/whittyHaymaker/friedretry"
+# VS Sonic.exe 2.5: starvedtails.hxc (Fight or Flight) and sonicprey.hxc (Prey)
+for _suf, _loss in (("Starved", "-starved"), ("Prey", "-prey")):
+    GAMEOVER_SOUNDS["gameOver" + _suf] = "music/gameplay/gameover/gameOver" + _suf
+    GAMEOVER_SOUNDS["gameOverEnd" + _suf] = "music/gameplay/gameover/gameOverEnd" + _suf
+    GAMEOVER_SOUNDS["fnf_loss_sfx" + _loss] = "sounds/gameplay/gameover/fnf_loss_sfx" + _loss
 GAMEOVER_SOUNDS["fnf_loss_sfx-pico-gutpunch"] = "weekend1/sounds/gameplay/gameover/fnf_loss_sfx-pico-gutpunch"
 GAMEOVER_SOUNDS["fnf_loss_sfx-pico-and-nene"] = "week7/sounds/gameplay/gameover/fnf_loss_sfx-pico-and-nene"
 # 2hot: dying to the can
@@ -1569,7 +1578,9 @@ GAMEOVER_SOUNDS["gameOverStart-pico-explode"] = "weekend1/music/gameplay/gameove
 STAGE_SCRIPT_SOUNDS["phillyBlazin"] = [(f"w1_Lightning{i}", f"weekend1/sounds/Lightning{i}") for i in range(1, 4)]
 STAGE_SCRIPT_SOUNDS["__gameover"] = list(GAMEOVER_SOUNDS.items())
 # pico-playable.hxc's game over: Nene tossing her knife
-STAGE_SCRIPT_SPRITES["__gameover"] = [("shared", "characters/NeneKnifeToss")]
+STAGE_SCRIPT_SPRITES["__gameover"] = [("shared", "characters/NeneKnifeToss"),
+                                     # pico-whitty.hxc createDeathSprites
+                                     ("shared", "characters/nene-whitty/neneStandingKnifeToss")]
 
 # Smoke 'Em Out Struggle (mods/garcello/scripts/stages/strangeAlley*.hxc), drawn by Play/Garcello.luau: the mist the
 # rainy alley adds and the storm's thunder (its rain is Blazin's picture)

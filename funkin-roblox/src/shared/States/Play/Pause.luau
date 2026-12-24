@@ -4,7 +4,7 @@
 --   local pause = Pause.new(parent, clock, info)
 --   info = { songName, artist, charter, difficulty, difficulties = {...}, deaths, practice }
 --   each frame: local choice, value = pause:update(dt)
---   choice is nil, "resume", "restart", "difficulty" (value = the difficulty), "practice" or "exit".
+--   choice is nil, "resume", "restart", "reload", "difficulty" (value = the difficulty), "practice" or "exit".
 
 local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
@@ -131,6 +131,9 @@ function Pause:setMode(mode: string)
 	if mode == "standard" then
 		table.insert(list, { label = "Resume", action = "resume" })
 		table.insert(list, { label = "Restart Song", action = "restart" })
+		-- loads the song again from scratch: for a song that came in with something missing (no
+		-- music, blank pictures) on a bad connection, without leaving the game
+		table.insert(list, { label = "Reload Song", action = "reload" })
 		if #(self.info.difficulties or {}) > 1 then
 			table.insert(list, { label = "Change Difficulty", action = "mode:difficulty" })
 		end

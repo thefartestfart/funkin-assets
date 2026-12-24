@@ -1165,6 +1165,9 @@ function SonicExe:setupStage()
 			table.insert(self.over, q)
 		end
 		self.cutscenePlayed = false
+		-- Chaos's dodge listens for space and for a tap on the button (it never listened before,
+		-- so the dodge couldn't be done)
+		self:connectClicks()
 	elseif id == "stardustSpeedway" then
 		self:setupStardust()
 	elseif id == "launchbase" then
@@ -1450,9 +1453,15 @@ function SonicExe:screenTap(x: number, y: number)
 			return
 		end
 	end
+	-- emeraldChamber.hxc: a tap on the space button counts as pressing space
 	local q = self.quickTime
 	if q and self.inQT then
-		self:quickTimePress()
+		local w = (q.width and q.width > 0) and q.width or 200
+		local h = (q.height and q.height > 0) and q.height or 200
+		local pad = 30 -- a little room around it, for a finger
+		if x >= q.x - pad and x <= q.x + w + pad and y >= q.y - pad and y <= q.y + h + pad then
+			self:quickTimePress()
+		end
 	end
 end
 

@@ -647,6 +647,10 @@ end
 
 -- the song starts (again): onCountdownStart / onSongRetry
 function Whitty:reset()
+	-- a retry starts with the usual game over again (GameOverSubState.reset)
+	if self.play.deathOverride and self.play.deathOverride.haymaker then
+		self.play.deathOverride = nil
+	end
 	local play = self.play
 	self.lastBeat, self.lastStep = nil, nil
 	if self.hudTween then
@@ -751,6 +755,13 @@ function Whitty:playerNoteMiss(n: any)
 	local boy = self.stage:getCharacter("boy")
 	if kind == "haymaker" and boy and boy.charId == "pico-whitty" then
 		self.play.health = 0
+		-- its own game over: the haymaker death, its blue-balled sound, Pico's music
+		self.play.deathOverride = {
+			musicSuffix = "-pico",
+			blueBallSuffix = "-pico-haymaker",
+			animationSuffix = "-haymaker",
+			haymaker = true,
+		}
 	end
 end
 

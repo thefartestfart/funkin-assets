@@ -28,7 +28,6 @@ Config.MENU_ITEMS = {
 	{ name = "storymode", label = "STORY MODE" },
 	{ name = "freeplay", label = "FREEPLAY" },
 	{ name = "multiplayer", label = "MULTIPLAYER" }, -- the 1v1 mode (States/Versus)
-	{ name = "merch", label = "MERCH" },
 	{ name = "options", label = "OPTIONS" },
 	{ name = "credits", label = "CREDITS" },
 }

@@ -34,6 +34,13 @@ function Warm.start(who: any)
 	Warm.clear()
 	owner = who
 	on = true
+	pinning = true
+end
+
+-- the song screen is built: what was asked for so far stays drawn the whole song, and what comes
+-- after (a script's extras, a mid-song animation) is kept only while it's among the recent ones
+function Warm.endPinning()
+	pinning = false
 end
 
 -- warming off and every picture let go, unless another screen has started warming since
@@ -55,7 +62,15 @@ end
 -- pictures used most recently are kept; one not used for a while is let go like any other.
 local MAX_WARM = 160
 local order: { string } = {} -- oldest first
+-- the pictures of the stage, the characters and the HUD, asked for while the song screen is built,
+-- stay drawn the whole song: they are on screen again and again (a floor that animates on two pages
+-- blinked each time it came back to a page that had been let go)
+local pinned: { [string]: boolean } = {}
+local pinning = false
 local function touch(id: string)
+	if pinned[id] then
+		return
+	end
 	local i = table.find(order, id)
 	if i then
 		table.remove(order, i)
@@ -77,12 +92,16 @@ function Warm.add(id: string)
 		return
 	end
 	if labels[id] then
-		if order[#order] ~= id then
+		if not pinned[id] and order[#order] ~= id then
 			touch(id)
 		end
 		return
 	end
-	touch(id)
+	if pinning then
+		pinned[id] = true
+	else
+		touch(id)
+	end
 	local l = Instance.new("ImageLabel")
 	l.Name = "W"
 	l.BackgroundTransparency = 1
@@ -101,6 +120,8 @@ function Warm.clear()
 	end
 	table.clear(labels)
 	table.clear(order)
+	table.clear(pinned)
+	pinning = false
 end
 
 function Warm.count(): number

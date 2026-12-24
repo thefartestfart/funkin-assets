@@ -109,6 +109,12 @@ function Assets.dropWanted()
 	table.clear(wanted)
 end
 
+-- Forget every fetch (Reload Song): the next loading screen asks Roblox for everything again; what
+-- already arrived answers at once, and what failed or never came gets another try
+function Assets.forgetAllFetched()
+	table.clear(fetched)
+end
+
 -- Forget that a picture or sound was fetched (it failed), so a later loading screen tries again
 function Assets.forgetFetched(id: string)
 	fetched[id] = nil
