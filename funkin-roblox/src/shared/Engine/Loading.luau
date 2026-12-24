@@ -18,8 +18,9 @@ local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 local BG_COLOR = Color3.fromRGB(0xca, 0xff, 0x4d)
 local BAR_COLOR = Color3.fromRGB(0xff, 0x16, 0xd2)
 local BATCH = 12 -- assets per PreloadAsync call, so the bar moves smoothly
+local WORKERS = 6 -- batches fetched at the same time
 local MIN_TIME = 0.5 -- LoadingState.MIN_TIME: the screen shows for at least this long
-local GIVE_UP_AFTER = 90 -- seconds; whatever hasn't answered by then counts as failed
+local GIVE_UP_AFTER = 45 -- seconds; after this the screen starts and the rest loads by itself
 local SHOW_FAILURES_FOR = 3
 
 local Loading = {}
@@ -93,13 +94,23 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 	bar.Parent = root
 	self.bar = bar
 
-	-- fetch in small batches; sounds go in as Sound objects so they load as sounds
-	task.spawn(function()
-		local i = 1
-		while i <= #items and not self.finished do
+	-- fetch in small batches, several at once (one at a time, a song with many pictures took longer
+	-- than the time limit and the rest were counted as never answered). Sounds go in as Sound
+	-- objects so they load as sounds.
+	local nextIndex = 1
+	local running = 0
+	local function worker()
+		running += 1
+		while not self.finished do
+			local i = nextIndex
+			if i > #items then
+				break
+			end
+			local last = math.min(i + BATCH - 1, #items)
+			nextIndex = last + 1
 			local batch = {}
 			local temp = {}
-			for j = i, math.min(i + BATCH - 1, #items) do
+			for j = i, last do
 				local item = items[j]
 				if item.kind == "sound" then
 					local snd = Instance.new("Sound")
@@ -115,10 +126,8 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 					table.insert(temp, img)
 				end
 			end
-			local answered = {}
 			local ok, err = pcall(function()
 				ContentProvider:PreloadAsync(batch, function(contentId: string, status: Enum.AssetFetchStatus)
-					answered[contentId] = true
 					if status ~= Enum.AssetFetchStatus.Success then
 						local name = Assets.nameOf(contentId)
 						table.insert(
@@ -131,23 +140,19 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 			if not ok then
 				warn("[Funkin] Loading: PreloadAsync stopped: " .. tostring(err))
 			end
-			for j = i, math.min(i + BATCH - 1, #items) do
-				local id = items[j].id
-				if not answered[id] and not ok then
-					table.insert(
-						self.failed,
-						(if Assets.nameOf(id) then Assets.nameOf(id) .. ", " else "") .. id .. " (no answer)"
-					)
-				end
-			end
 			for _, inst in temp do
 				inst:Destroy()
 			end
-			self.done = math.min(self.total, i + BATCH - 1)
-			i += BATCH
+			self.done = math.min(self.total, self.done + (last - i + 1))
 		end
-		self.done = self.total
-	end)
+		running -= 1
+		if running == 0 then
+			self.done = self.total
+		end
+	end
+	for _ = 1, math.min(WORKERS, math.max(1, math.ceil(#items / BATCH))) do
+		task.spawn(worker)
+	end
 	return self
 end
 
@@ -167,7 +172,9 @@ function Loading:update(dt: number)
 
 	local allDone = self.done >= self.total
 	if not allDone and self.elapsed >= GIVE_UP_AFTER then
-		table.insert(self.failed, (self.total - self.done) .. " more that never answered")
+		-- nothing failed: Roblox is only slow to answer. Go on, and the rest keeps loading by itself
+		-- (each picture and sound shows once it has arrived), so it's not listed as a failure
+		print(string.format("[Funkin] Loading: going on while %d more keep loading", self.total - self.done))
 		allDone = true
 	end
 	if allDone and self.elapsed >= MIN_TIME then

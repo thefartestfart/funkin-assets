@@ -101,6 +101,14 @@ function Assets.takeWanted(): { { id: string, kind: string } }
 	return out
 end
 
+-- Drop what was asked for but not fetched yet, without counting it as fetched: a screen that is
+-- being left asked for it (the multiplayer menu's previews, say), and the next screen's loading
+-- screen should wait only for that screen's own pictures and sounds. Anything dropped still loads
+-- by itself when it is shown, and a later screen that asks for it again fetches it then.
+function Assets.dropWanted()
+	table.clear(wanted)
+end
+
 -- Forget that a picture or sound was fetched (it failed), so a later loading screen tries again
 function Assets.forgetFetched(id: string)
 	fetched[id] = nil

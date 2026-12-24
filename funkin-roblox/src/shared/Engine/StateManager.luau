@@ -77,6 +77,8 @@ function StateManager:switch(
 			self.loading:destroy()
 			self.loading = nil
 		end
+		-- the loading screen below waits only for what this new screen asks for
+		Assets.dropWanted()
 		local state = stateModule.new(self, args)
 		self.current = state
 		state:create(layer)
