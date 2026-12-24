@@ -326,6 +326,7 @@ CHANGED_SINCE_IDS = {
     "images/cs_androll_119.jpg",
     "audio/songs_dissonance-remake_Inst.ogg",
     "audio/songs_dissonance-remake_Voices.ogg",
+    "images/characters_skyManifest_4.png",  # your censored Sky (Manifest) idle page
 }
 
 
@@ -416,6 +417,12 @@ def check_all(args, files, jobs, luau_path, creator) -> dict:
             state = str((resp.get("moderationResult") or {}).get("moderationState", "")).lower()
             if who and creator and who != creator:
                 why = f"made by another account ({list(who.values())[0]})"
+            elif state == "rejected" and not args.retry_failed and (
+                    (rec.get("sha1") and rec.get("sha1") != job.sha1)
+                    or (not rec.get("sha1") and job.key in CHANGED_SINCE_IDS)):
+                # the file was changed (censored) after this ID was rejected: the new file is sent
+                files.pop(job.key, None)
+                continue
             elif state == "rejected" and not args.retry_failed:
                 # keep it on the rejected list: never sent again by itself
                 report["rejected"].append(job.key)
