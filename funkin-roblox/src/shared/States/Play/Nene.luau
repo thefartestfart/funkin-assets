@@ -49,6 +49,8 @@ local KIND = {
 	["nene-pixel"] = "pixel",
 	-- Vs Kapi (mods/kapi/scripts/characters/dpz_kapi_nene.hxc): a NeneBaseCharacter too
 	dpz_kapi_nene = "normal",
+	-- Sky Reborn's Wife Forever (Pico mix): Nene on her usual A-Bot speaker
+	["nene-wifeforever"] = "normal",
 }
 
 -- NeneState

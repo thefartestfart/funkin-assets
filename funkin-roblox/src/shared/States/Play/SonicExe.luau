@@ -528,7 +528,7 @@ function SonicExe:setupIntro()
 		if self.song ~= "milk" and self.song ~= "milk-og" then
 			self.introText = image(layer, P .. "songIntros/" .. self.song .. "/text", 1999902)
 		end
-		if self.variation == "erect" then
+		if self.variation == "harder" then
 			self.introEncore = image(layer, P .. "songIntros/encore", 1999903)
 		end
 		for _, s in { self.introCircle, self.introText, self.introEncore } do
@@ -2296,7 +2296,7 @@ function SonicExe:stepHit(step: number)
 			elseif step == 1649 then
 				play.camGame:shake(0.015, 3.325)
 			end
-		elseif v == "erect" then
+		elseif v == "harder" then
 			if step == 385 then
 				self:overlayAlpha(0, 1)
 				flashFor(self, WHITE, 1, true, true)
@@ -2347,7 +2347,7 @@ function SonicExe:stepHit(step: number)
 				area(false)
 				self.redOn = true
 			end
-		elseif v == "erect" then
+		elseif v == "harder" then
 			if step == 80 then
 				self.redOn = true
 			elseif step == 128 or step == 328 or step == 1216 then
@@ -2572,7 +2572,7 @@ function SonicExe:stepHit(step: number)
 				self:majinCount(4)
 				self:tween(play, { hudAlpha = 1 }, 0.5)
 			end
-		elseif v == "erect" then
+		elseif v == "harder" then
 			if step >= 15 and step % 16 == 0 then
 				self:vignette(self.blueVignette, 0.5)
 			end
