@@ -37,7 +37,7 @@ MERGE_SONGS = {"winter-horrorland", "monster"}
 MERGE_ALL = True
 # ...except these, which stay as separate music and vocals: Dissonance's creator allows it in the
 # game only as two separate audio files (the user, 2026-12-24)
-MERGE_NEVER = {"dissonance-remake"}
+MERGE_NEVER = {"dissonance-remake", "twisted"}  # (Twisted: the user's own one-file mix stays as it is)
 AUDIO_EXTS = (".ogg", ".mp3", ".wav")
 QUALITY = "6"  # libvorbis -q:a, about 190 kbps for stereo
 

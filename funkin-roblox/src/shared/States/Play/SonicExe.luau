@@ -1563,6 +1563,10 @@ end
 ------------------------------------------------------------------------ hooks
 
 function SonicExe:prefetch()
+	-- (the HUD is made after the stage scripts, so the Genesis HUD is set up here, once it exists)
+	if not self.digits then
+		self:setupHud()
+	end
 	for _, k in { STAT, JUMP_ANIM, HIT_STATIC } do
 		Assets.prefetch("Atlases", k)
 	end

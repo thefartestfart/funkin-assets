@@ -16926,7 +16926,6 @@ return {
 		["songs_top-loader_Mix"] = "rbxassetid://0",
 		["songs_triple-trouble_Mix"] = "rbxassetid://0",
 		["songs_tutorial_Mix"] = "rbxassetid://0",
-		["songs_twisted_Mix"] = "rbxassetid://0",
 		["songs_ugh_Mix-harder"] = "rbxassetid://0",
 		["songs_ugh_Mix-pico"] = "rbxassetid://85127389014717",
 		["songs_ugh_Mix"] = "rbxassetid://0",
@@ -17332,7 +17331,7 @@ return {
 		["songs_tutorial_Inst"] = "rbxassetid://130737125203226",  -- not made by the last run
 		["songs_tutorial_Voices-boy"] = "rbxassetid://89694843052638",  -- not made by the last run
 		["songs_tutorial_Voices-girl"] = "rbxassetid://127125734291282",  -- not made by the last run
-		["songs_twisted_Inst"] = "rbxassetid://125251436470616",  -- not made by the last run
+		["songs_twisted_Inst"] = "rbxassetid://125251436470616",
 		["songs_ugh_Inst"] = "rbxassetid://89559429170444",  -- not made by the last run
 		["songs_ugh_Inst-harder"] = "rbxassetid://140607624867506",  -- not made by the last run
 		["songs_ugh_Voices-boy"] = "rbxassetid://137548055317255",  -- not made by the last run

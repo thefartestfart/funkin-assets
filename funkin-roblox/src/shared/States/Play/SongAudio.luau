@@ -16,7 +16,7 @@ local SoundParts = require(Funkin.Data.SoundParts) :: { [string]: { { key: strin
 -- songs whose instrumental now has the vocals mixed in (the user's own censored mix): an old vocals
 -- file that an earlier upload left in AssetIds must not play over it
 local MIXED_IN: { [string]: boolean } = { twisted = true }
-local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true }
+local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true, twisted = true }
 
 -- Keeping the vocals with the instrumental. Funkin seeks the vocals whenever they drift 40 ms
 -- (PlayState.RESYNC_THRESHOLD), but Roblox reports a sound's TimePosition only roughly, and

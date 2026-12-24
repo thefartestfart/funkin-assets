@@ -312,6 +312,39 @@ def read_luau_ids(path: str) -> dict[str, dict[str, str]]:
     return ids
 
 
+OLD_LUAU = "AssetIds_old.luau"
+
+# Files changed after their ID was made (the ID is for the old picture or sound): a check never
+# takes their ID from AssetIds.luau alone, so they are sent again. (known_uploads_main.json covers
+# the rest by sha1.)
+CHANGED_SINCE_IDS = {
+    "images/mainmenu_multiplayer_1.png",
+    "images/freeplay_freeplayharder_1.png",
+    "images/resultScreen_diff_harder_1.png",
+    "images/cs_androll_117.jpg",
+    "images/cs_androll_118.jpg",
+    "images/cs_androll_119.jpg",
+    "audio/songs_dissonance-remake_Inst.ogg",
+    "audio/songs_dissonance-remake_Voices.ogg",
+}
+
+
+def all_luau_ids(luau_path: str) -> dict[str, dict[str, str]]:
+    """The IDs in AssetIds.luau, plus those in AssetIds_old.luau in the same folder or the upload
+    folder (an AssetIds.luau kept from an older copy of the project): its IDs win, since a new
+    download's AssetIds.luau only has the IDs from the last time it was sent."""
+    ids = read_luau_ids(luau_path)
+    folder = os.path.dirname(os.path.abspath(luau_path))
+    for cand in (os.path.join(folder, OLD_LUAU),
+                 os.path.join(folder, "..", "..", "upload", OLD_LUAU)):
+        if os.path.isfile(cand):
+            old = read_luau_ids(cand)
+            for section in ids:
+                ids[section].update(old.get(section, {}))
+            break
+    return ids
+
+
 def owner_of(asset: dict) -> dict:
     ctx = (asset.get("creationContext") or {}).get("creator") or {}
     if ctx.get("userId"):
@@ -328,7 +361,7 @@ def check_all(args, files, jobs, luau_path, creator) -> dict:
     rejected is kept as rejected and NOT sent again (sending it again and again can get the account
     in trouble), unless --retry-failed is given.
     Returns {"ok": [...], "review": [...], "broken": [(key, why)], "rejected": [...], "unknown": [(key, why)]}."""
-    luau_ids = read_luau_ids(luau_path)
+    luau_ids = all_luau_ids(luau_path)
     todo = []
     for job in jobs:
         rec = files.get(job.key, {})
@@ -403,6 +436,9 @@ def check_all(args, files, jobs, luau_path, creator) -> dict:
             report["ok"].append(job.key)
             if rec.get("assetId") == aid:
                 rec["state"] = "Approved"
+            elif job.key in CHANGED_SINCE_IDS:
+                # the file changed after this ID was made: send the new one
+                files.pop(job.key, None)
             elif rec.get("status") != "done" or rec.get("sha1") != job.sha1:
                 # an ID only AssetIds.luau knew, and it works: keep it
                 files[job.key] = {"sha1": job.sha1, "status": "done", "assetId": aid, "state": "Approved"}
@@ -514,6 +550,37 @@ FORCE_ONCE = {
     # Sky (Manifest)'s body in her idle animation (2026-12-21)
     "images/characters_skyManifest_4.png": "sky-manifest-idle-body-2026-12-21",
 }
+
+
+KNOWN_UPLOADS = "known_uploads_main.json"
+
+
+def seed_from_known(files: dict, creator: dict | None, luau_path: str) -> int:
+    """When upload_progress.json is missing: start from known_uploads_main.json (next to this
+    script), the files already on the main account with the sha1 of the file each ID was made from.
+    Only IDs that AssetIds.luau still has are taken. A file that changed since then has another
+    sha1, so it is sent again; the rest are not. Returns how many were taken."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), KNOWN_UPLOADS)
+    if files or not os.path.isfile(path):
+        return 0
+    try:
+        with open(path, encoding="utf-8") as f:
+            known = json.load(f)
+    except (OSError, ValueError):
+        return 0
+    if not creator or known.get("creator") != creator:
+        return 0
+    luau = all_luau_ids(luau_path)
+    in_luau = {}
+    for section in luau.values():
+        in_luau.update(section)
+    taken = 0
+    for key, rec in (known.get("files") or {}).items():
+        name = os.path.splitext(key.split("/", 1)[-1])[0]
+        if rec.get("status") == "rejected" or in_luau.get(name) == rec.get("assetId"):
+            files[key] = dict(rec)
+            taken += 1
+    return taken
 
 
 def migrate_renamed(files: dict):
@@ -729,6 +796,12 @@ def main(argv=None) -> int:
     fresh = False
     # uploads belong to the account (or group) that made them: for another one, start over
     creator = None if args.dry_run and not (args.user or args.group or DEFAULT_USER_ID) else ask_creator(args, progress)
+    if not files:
+        taken = seed_from_known(files, creator, luau_path)
+        if taken:
+            progress["creator"] = creator
+            print(f"No {os.path.basename(progress_path)} here, so I started from the {taken} files "
+                  "already on your account (only files that changed since are sent again).")
     saved = progress.get("creator")
     if creator and isinstance(saved, dict) and saved and saved != creator and files:
         print(f"Last time uploaded to {saved}, now to {creator}: everything gets uploaded again "

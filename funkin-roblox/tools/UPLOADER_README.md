@@ -117,6 +117,12 @@ These are typed in a command window opened in the same folder, after the file na
 - You can also set the key in a `ROBLOX_API_KEY` environment variable instead of pasting it.
 - `upload_progress.json` keeps every ID received so far. Don't delete it until everything
   is in your game.
+- Lost `upload_progress.json`? Run `check_and_fix_assets.bat` (not the plain uploader first).
+  With no progress file, the uploader starts from `tools/known_uploads_main.json` (the files
+  already on the main account and which version of each file its ID was made from), so only
+  files that changed since, and new ones, are sent. If you have an `AssetIds.luau` from your
+  older copy of the project, put it in the `upload` folder as `AssetIds_old.luau` first: IDs
+  you made after the last copy you sent are then kept too.
 
 ## Letting your published game use the assets (share_assets_with_game.bat)
 
