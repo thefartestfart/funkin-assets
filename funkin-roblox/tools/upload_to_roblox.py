@@ -559,7 +559,8 @@ FORCE_ONCE = {
 }
 
 
-KNOWN_UPLOADS = "known_uploads_main.json"
+# the files already on each account, for when its progress file is missing (picked by account)
+KNOWN_UPLOADS = ("known_uploads_main.json", "known_uploads_secret.json")
 
 
 def seed_from_known(files: dict, creator: dict | None, luau_path: str) -> int:
@@ -567,16 +568,29 @@ def seed_from_known(files: dict, creator: dict | None, luau_path: str) -> int:
     script), the files already on the main account with the sha1 of the file each ID was made from.
     Only IDs that AssetIds.luau still has are taken. A file that changed since then has another
     sha1, so it is sent again; the rest are not. Returns how many were taken."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), KNOWN_UPLOADS)
-    if files or not os.path.isfile(path):
+    if files or not creator:
         return 0
-    try:
-        with open(path, encoding="utf-8") as f:
-            known = json.load(f)
-    except (OSError, ValueError):
+    known = None
+    for name in KNOWN_UPLOADS:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if data.get("creator") == creator:
+            known = data
+            break
+    if known is None:
         return 0
-    if not creator or known.get("creator") != creator:
-        return 0
+    # (the secret account's IDs live in their own AssetIds_secret.luau, which a new PC doesn't have
+    # yet: then every known upload is taken, and this run writes that file again)
+    if known.get("noLuauNeeded") and not os.path.isfile(luau_path):
+        for key, rec in (known.get("files") or {}).items():
+            files[key] = dict(rec)
+        return len(known.get("files") or {})
     luau = all_luau_ids(luau_path)
     in_luau = {}
     for section in luau.values():
