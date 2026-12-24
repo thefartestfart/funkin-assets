@@ -35,11 +35,16 @@ MERGE_SONGS = {"winter-horrorland", "monster"}
 # The user asked for every song as one single sound (2026-12-24): one upload per song, and no
 # vocals to fall out of time with the music. A miss no longer mutes the vocals.
 MERGE_ALL = True
+# ...except these, which stay as separate music and vocals: Dissonance's creator allows it in the
+# game only as two separate audio files (the user, 2026-12-24)
+MERGE_NEVER = {"dissonance-remake"}
 AUDIO_EXTS = (".ogg", ".mp3", ".wav")
 QUALITY = "6"  # libvorbis -q:a, about 190 kbps for stereo
 
 
 def wants_merge(song_id: str, variation: str) -> bool:
+    if song_id in MERGE_NEVER:
+        return False
     return MERGE_ALL or variation in MERGE_VARIATIONS or song_id in MERGE_SONGS
 
 

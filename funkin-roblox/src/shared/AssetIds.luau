@@ -16818,7 +16818,6 @@ return {
 		["songs_darnell_Mix-boy"] = "rbxassetid://0",
 		["songs_darnell_Mix-harder"] = "rbxassetid://0",
 		["songs_darnell_Mix"] = "rbxassetid://0",
-		["songs_dissonance-remake_Mix"] = "rbxassetid://0",
 		["songs_dpz_beathoven_Mix"] = "rbxassetid://0",
 		["songs_dpz_flatzone_Mix"] = "rbxassetid://0",
 		["songs_dpz_fuzzy-distortion_Mix"] = "rbxassetid://0",
@@ -17066,7 +17065,8 @@ return {
 		["songs_darnell_Voices-darnell-harder"] = "rbxassetid://80987999647317",  -- not made by the last run
 		["songs_darnell_Voices-pico"] = "rbxassetid://104049164543095",  -- not made by the last run
 		["songs_darnell_Voices-pico-harder"] = "rbxassetid://133221355620460",  -- not made by the last run
-		["songs_dissonance-remake_Inst"] = "rbxassetid://136344581460302",  -- not made by the last run
+		["songs_dissonance-remake_Inst"] = "rbxassetid://136344581460302",
+		["songs_dissonance-remake_Voices"] = "rbxassetid://0",
 		["songs_dpz_beathoven_Inst"] = "rbxassetid://0",  -- not made by the last run
 		["songs_dpz_beathoven_Voices-kapi"] = "rbxassetid://0",  -- not made by the last run
 		["songs_dpz_flatzone_Inst"] = "rbxassetid://119832793839604",  -- not made by the last run

@@ -16,6 +16,7 @@ local SoundParts = require(Funkin.Data.SoundParts) :: { [string]: { { key: strin
 -- songs whose instrumental now has the vocals mixed in (the user's own censored mix): an old vocals
 -- file that an earlier upload left in AssetIds must not play over it
 local MIXED_IN: { [string]: boolean } = { twisted = true }
+local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true }
 
 -- Keeping the vocals with the instrumental. Funkin seeks the vocals whenever they drift 40 ms
 -- (PlayState.RESYNC_THRESHOLD), but Roblox reports a sound's TimePosition only roughly, and
@@ -78,7 +79,9 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	-- Some songs come as one file with the music and every voice mixed in:
 	-- songs_<song>_Mix[-<variation>]. That plays alone, with no separate vocals.
 	local mixKey = "songs_" .. songId .. "_Mix" .. suffix
-	local isMix = Assets.hasSoundKey(mixKey)
+	-- Dissonance stays as separate music and vocals (its creator's condition), even if an older
+	-- upload left a mixed file in AssetIds
+	local isMix = Assets.hasSoundKey(mixKey) and not NEVER_MIX[songId]
 	if isMix then
 		instKey = mixKey
 	end
