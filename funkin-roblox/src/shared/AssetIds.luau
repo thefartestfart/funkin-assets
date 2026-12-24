@@ -190,7 +190,6 @@ return {
 		["freeplay_freeplayhard_1"] = "rbxassetid://79887879748538",
 		["freeplay_freeplayharder_1"] = "rbxassetid://117495888526536",
 		["freeplay_freeplaynightmare_1"] = "rbxassetid://76159829408636",
-		["freeplay_freeplayextra_1"] = "rbxassetid://0",
 		["freeplay_freeplayCapsule_capsule_freeplayCapsule_1"] = "rbxassetid://138813693932046",
 		["freeplay_freeplayCapsule_capsule_freeplayCapsule_2"] = "rbxassetid://119978554545564",
 		["freeplay_freeplayCapsule_capsule_freeplayCapsule_3"] = "rbxassetid://119629802255659",
@@ -6890,6 +6889,12 @@ return {
 		["characters_skyManifest_11"] = "rbxassetid://77305807487418",
 		["characters_skyManifest_12"] = "rbxassetid://78850001125028",
 		["characters_skyManifest_13"] = "rbxassetid://100694803624261",
+		["characters_skyManifest_14"] = "rbxassetid://0",
+		["characters_skyManifest_15"] = "rbxassetid://0",
+		["characters_skyManifest_16"] = "rbxassetid://0",
+		["characters_skyManifest_17"] = "rbxassetid://0",
+		["characters_skyManifest_18"] = "rbxassetid://0",
+		["characters_skyManifest_19"] = "rbxassetid://0",
 		["characters_Beast_1"] = "rbxassetid://0",
 		["characters_Beast_2"] = "rbxassetid://0",
 		["characters_Beast_3"] = "rbxassetid://0",
@@ -8437,6 +8442,8 @@ return {
 		["textfont_nisesega_1"] = "rbxassetid://71490234346128",
 		["textfont_sectar_1"] = "rbxassetid://86969208509238",
 		["textfont_rocodecoco_1"] = "rbxassetid://104807351296424",
+		["textfont_impact_1"] = "rbxassetid://0",
+		["textfont_pressstart_1"] = "rbxassetid://0",
 		["textfont_vcr_bmp_1"] = "rbxassetid://87448901547219",
 		["cs_androll_1"] = "rbxassetid://101966601007225",  -- not made by the last run
 		["cs_androll_10"] = "rbxassetid://118593321785629",  -- not made by the last run
@@ -16660,6 +16667,7 @@ return {
 		["freeplay_albumRoll_drop_2"] = "rbxassetid://87173063915057",  -- not made by the last run
 		["freeplay_albumRoll_drop_3"] = "rbxassetid://113780953286351",  -- not made by the last run
 		["freeplay_albumRoll_drop_4"] = "rbxassetid://76060003810081",  -- not made by the last run
+		["freeplay_freeplayextra_1"] = "rbxassetid://0",  -- not made by the last run
 		["shared_blackness_1"] = "rbxassetid://0",  -- not made by the last run
 		["shared_blackness_2"] = "rbxassetid://0",  -- not made by the last run
 		["shared_shift_scenecore_disco01_1"] = "rbxassetid://99782799608289",  -- not made by the last run
@@ -16835,7 +16843,6 @@ return {
 		["songs_top-loader_Inst"] = "rbxassetid://76074562537846",
 		["songs_top-loader_Voices"] = "rbxassetid://109199539255382",
 		["songs_twisted_Inst"] = "rbxassetid://125251436470616",
-		["songs_twisted_Voices"] = "rbxassetid://87283396816467",
 		["songs_manifest_Inst-harder"] = "rbxassetid://98120880005607",
 		["songs_manifest_Inst"] = "rbxassetid://96069597256584",
 		["songs_manifest_Voices-boy-harder"] = "rbxassetid://124791677687008",
@@ -17196,6 +17203,7 @@ return {
 		["stickersounds_keys_keyClick9"] = "rbxassetid://130686454581039",
 		["songs_last-chance_Inst_part2"] = "rbxassetid://83189900757337",
 		["songs_triple-trouble_Inst_part2"] = "rbxassetid://0",
+		["songs_triple-trouble_Voices-boy_part2"] = "rbxassetid://0",
 		["songs_triple-trouble_Voices-tails_part2"] = "rbxassetid://0",
 		["cutscene_sdscene"] = "rbxassetid://93153386325269",  -- not made by the last run
 		["songs_dpz_hairball_Inst-pico"] = "rbxassetid://0",  -- not made by the last run

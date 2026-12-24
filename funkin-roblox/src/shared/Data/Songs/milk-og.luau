@@ -7,14 +7,14 @@ return {
 		playData = {
 			stage = "dancefloorOG",
 			noteStyle = "milk",
-			difficulties = { "extra" },
+			difficulties = { "hard" },
 			album = "exeOST",
 			characters = {
 				opponent = "sunky-og",
 				player = "boy",
 			},
 			ratings = {
-				extra = 8,
+				hard = 8,
 			},
 			previewStart = 0,
 			previewEnd = 15000,

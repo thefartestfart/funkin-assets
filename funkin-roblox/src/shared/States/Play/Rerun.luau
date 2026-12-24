@@ -1125,8 +1125,8 @@ function Rerun:sunkyLanes(): any
 		if not screen then
 			return nil
 		end
-		local inset = game:GetService("GuiService"):GetGuiInset()
-		local p = Vector2.new(pos.X, pos.Y) + inset
+		-- Position and AbsolutePosition both leave out Roblox's top bar: compared as they are
+		local p = Vector2.new(pos.X, pos.Y)
 		local ap, as = screen.AbsolutePosition, screen.AbsoluteSize
 		if as.X <= 0 or as.Y <= 0 then
 			return nil
@@ -1947,8 +1947,8 @@ function Rerun:connectScrimboClicks(sr: any)
 		if not screen then
 			return
 		end
-		local inset = game:GetService("GuiService"):GetGuiInset()
-		local p = Vector2.new(input.Position.X, input.Position.Y) + inset
+		-- Position and AbsolutePosition both leave out Roblox's top bar: compared as they are
+		local p = Vector2.new(input.Position.X, input.Position.Y)
 		local ap, as = screen.AbsolutePosition, screen.AbsoluteSize
 		if as.X <= 0 or as.Y <= 0 then
 			return

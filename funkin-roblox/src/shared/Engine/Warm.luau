@@ -50,10 +50,39 @@ function Warm.isOn(): boolean
 	return on
 end
 
+-- the most pictures kept drawn at once. Keeping every picture a song asked for drawn held them all
+-- in memory for the whole song (Too Slow's ending animation alone is 269 pictures), so only the
+-- pictures used most recently are kept; one not used for a while is let go like any other.
+local MAX_WARM = 160
+local order: { string } = {} -- oldest first
+local function touch(id: string)
+	local i = table.find(order, id)
+	if i then
+		table.remove(order, i)
+	end
+	table.insert(order, id)
+	while #order > MAX_WARM do
+		local old = table.remove(order, 1) :: string
+		local l = labels[old]
+		if l then
+			l:Destroy()
+			labels[old] = nil
+		end
+	end
+end
+
+-- a picture was asked for or shown: it is kept drawn as one of the most recent ones
 function Warm.add(id: string)
-	if not on or not holder or labels[id] then
+	if not on or not holder or id == "" then
 		return
 	end
+	if labels[id] then
+		if order[#order] ~= id then
+			touch(id)
+		end
+		return
+	end
+	touch(id)
 	local l = Instance.new("ImageLabel")
 	l.Name = "W"
 	l.BackgroundTransparency = 1
@@ -71,6 +100,7 @@ function Warm.clear()
 		l:Destroy()
 	end
 	table.clear(labels)
+	table.clear(order)
 end
 
 function Warm.count(): number

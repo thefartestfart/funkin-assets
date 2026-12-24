@@ -11,6 +11,7 @@
 --   Sprite.atlas(parent, "mainmenu/storymode", label)     a Sparrow spritesheet with animations
 
 local Assets = require(script.Parent.Assets)
+local Warm = require(script.Parent.Warm)
 local Canvas = require(script.Parent.Canvas)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
@@ -219,7 +220,8 @@ function Sprite.atlas(parent: Instance, path: string, label: string?, fallbackSi
 				pg.BackgroundTransparency = 1
 				pg.BorderSizePixel = 0
 				pg.Size = UDim2.fromScale(1, 1)
-				pg.Image = self._pageIds[i] or ""
+				-- its picture is set the first time the page is shown: a label with a picture can
+				-- keep it in memory, and many pages (an ending animation's) are never shown at all
 				pg.Visible = false
 				pg.Parent = img
 				self._pageGuis[i] = pg
@@ -577,6 +579,11 @@ function Sprite:render(camera)
 			if self._shownPage then
 				self._shownPage.Visible = false
 			end
+			local id = self._pageIds[frame.page] or ""
+			if cur.Image ~= id then
+				cur.Image = id
+			end
+			Warm.add(id)
 			cur.Visible = true
 			self._shownPage = cur
 		end

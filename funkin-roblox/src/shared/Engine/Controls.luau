@@ -254,10 +254,11 @@ end
 
 -- on-screen controls (MobileControls): hold or let go of an action as if a key did it. id tells two
 -- fingers apart, like two keys on the same lane.
-function Controls.virtual(action: string, down: boolean, id: string)
+-- stillHeld: this finger let go, but another one still holds the same lane, so the action stays held
+function Controls.virtual(action: string, down: boolean, id: string, stillHeld: boolean?)
 	if down then
 		press(action)
-	else
+	elseif not stillHeld then
 		release(action)
 	end
 	noteEvent(action, Enum.KeyCode.Unknown, down, id)

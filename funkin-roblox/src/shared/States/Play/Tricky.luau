@@ -23,6 +23,7 @@
 -- jaws transition (StoryConfirmMouth.hxc changes the Story menu itself).
 
 local Funkin = script.Parent.Parent.Parent
+local BitmapText = require(Funkin.Engine.BitmapText)
 local Sprite = require(Funkin.Engine.Sprite)
 local Assets = require(Funkin.Engine.Assets)
 local Audio = require(Funkin.Engine.Audio)
@@ -154,13 +155,15 @@ function Tricky.new(play: any): any
 		table.insert(self.hud, st)
 	end
 	-- the red word, in the game
-	local text = Instance.new("TextLabel")
+	-- 128 px Impact (the mod's fonts/impact.ttf), drawn with its own letters (tools/build_fonts.py)
+	local text = BitmapText.label("impact")
 	text.Name = "TrickyText"
 	text.BackgroundTransparency = 1
 	text.TextColor3 = RED
-	text.Font = Enum.Font.Oswald
-	text.TextScaled = true
+	text.TextSize = 128
+	text.Gutter = 2
 	text.TextXAlignment = Enum.TextXAlignment.Left
+	text.TextYAlignment = Enum.TextYAlignment.Top
 	text.ZIndex = 3502
 	text.Visible = false
 	text.Parent = play.gameLayer
@@ -681,7 +684,11 @@ function Tricky:render(camera: any)
 	-- the red word sits in the game (128 px Impact, bold)
 	if self.textShown then
 		local text = self.text
-		local w, h = #text.Text * 70, 160
+		local z = if camera and camera.zoom then camera.zoom else 1
+		text.TextSize = 128 * z
+		local bounds = text.TextBounds
+		local w = if typeof(bounds) == "Vector2" and bounds.X > 0 then bounds.X / z else #text.Text * 70
+		local h = 160
 		local sx = if camera then camera.scrollX or 0 else 0
 		local sy = if camera then camera.scrollY or 0 else 0
 		Sprite.place(text, camera, self.textX - sx, self.textY - sy, w, h)

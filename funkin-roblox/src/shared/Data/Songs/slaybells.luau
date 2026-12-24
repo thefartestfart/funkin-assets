@@ -8,7 +8,7 @@ return {
 		charter = "Ryzzon",
 		playData = {
 			album = "exeOST",
-			difficulties = { "extra" },
+			difficulties = { "hard" },
 			characters = {
 				player = "sonic_exenew",
 				girl = "lord_xchristmas",
@@ -17,7 +17,7 @@ return {
 			stage = "hillXMAS",
 			noteStyle = "exe25",
 			ratings = {
-				extra = 7,
+				hard = 7,
 			},
 			previewStart = 0,
 			previewEnd = 15000,

@@ -37,6 +37,8 @@ TTF_FONTS = [
     ("nisesega", "NiseSegaSonic.TTF", 48),
     ("sectar", "Sectar.ttf", 48),
     ("rocodecoco", "Rocodecoco-Plain.otf", 48),  # Third Party's floating words
+    ("impact", "impact.ttf", 64),  # Vs Tricky: StaticTextHandler.hxc's red words (fonts/impact.ttf)
+    ("pressstart", "PressStart2P.ttf", 48),  # VS Sonic.exe 2.5: the Lyrics events of Too Slow, Prey and Final Escape
 ]
 # fonts whose letters are all cut the full line height (see build_ttf): the freeplay song names
 FULL_LINE_FONTS = {"5by7", "5by7_b"}

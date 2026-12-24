@@ -39,14 +39,81 @@ local CAMERA = { scrollX = 0, scrollY = 0, zoom = 1 }
 
 -- where the dancing character stands on the card (feet), and the room it has
 local PREVIEW_X, PREVIEW_FEET = 215, 700
-local PREVIEW_MAX_H, PREVIEW_MAX_W = 430, 400
-local PREVIEW_MIN_H = 360 -- Boy is drawn about 394 tall
+-- every pick is drawn this tall (Sky (Anxious)'s size on the card), whatever its own size
+-- what each pick's picture actually covers, as a share of its frame box (left, top, right, bottom),
+-- measured from the drawn pixels (tools/versus_placement): some frames are mostly empty, which made
+-- Senpai, Kapi and others come out small on the card
+local PREVIEW_TRIM: { [string]: { number } } = {
+	["boy"] = { 0.000, 0.080, 0.980, 1.000 },
+	["pico-playable"] = { 0.100, 0.010, 0.880, 1.000 },
+	["girl"] = { -0.000, 0.050, 1.000, 1.000 },
+	["dad"] = { -0.000, 0.000, 0.880, 1.000 },
+	["senpai"] = { 0.250, 0.200, 0.780, 0.900 },
+	["spirit"] = { 0.300, 0.090, 0.680, 0.900 },
+	["darnell"] = { 0.010, 0.010, 0.910, 1.000 },
+	["dpz_kapi"] = { 0.140, 0.290, 0.880, 0.950 },
+	["sky"] = { 0.030, 0.020, 0.960, 1.000 },
+	["boy-pixel"] = { 0.020, 0.230, 0.830, 1.000 },
+	["boy-car"] = { 0.030, 0.070, 1.000, 1.000 },
+	["pico"] = { 0.100, 0.010, 0.880, 1.000 },
+	["pico-christmas"] = { 0.070, 0.020, 0.990, 1.000 },
+	["pico-pixel"] = { 0.180, 0.150, 0.610, 0.940 },
+	["senpai-angry"] = { 0.250, 0.210, 0.780, 0.900 },
+	["pico-whitty"] = { 0.100, 0.010, 0.880, 1.000 },
+	["dpz_kapi-angry"] = { 0.140, 0.290, 0.880, 0.950 },
+	["dpz_kapi-new"] = { 0.150, 0.270, 0.870, 0.970 },
+	["dpz_kapi_gnw"] = { 0.290, 0.180, 0.670, 0.480 },
+	["skyanxious"] = { 0.030, 0.020, 0.960, 1.000 },
+	["skymanifest"] = { 0.020, 0.000, 0.950, 1.000 },
+	["skymanifest-wet"] = { 0.020, 0.000, 0.950, 1.000 },
+	["BFrerunEXE"] = { 0.200, 0.280, 0.790, 0.970 },
+	["ct"] = { 0.000, 0.250, 0.780, 0.990 },
+	["piracy-sonic"] = { 0.070, 0.030, 0.970, 0.980 },
+	["neseggman"] = { 0.140, 0.080, 0.860, 0.730 },
+	["sunshinetails"] = { 0.090, 0.000, 0.980, 1.000 },
+	["sunshineeggman"] = { 0.230, 0.230, 0.740, 0.990 },
+	["zalgosonic"] = { 0.070, 0.000, 0.930, 1.000 },
+	["fakerzalgotails"] = { 0.000, 0.000, 0.950, 1.000 },
+	["bfexe"] = { 0.020, 0.030, 0.910, 0.960 },
+	["boy-sh"] = { 0.000, 0.000, 0.820, 1.000 },
+	["sunshineExe"] = { 0.040, 0.010, 0.980, 0.980 },
+	["garcello"] = { 0.540, 0.030, 0.960, 0.940 },
+	["garcellotired"] = { 0.540, 0.030, 0.960, 0.940 },
+	["garcelloghosty"] = { 0.340, 0.060, 0.810, 0.970 },
+	["lordx"] = { 0.060, 0.030, 0.970, 0.950 },
+	["xterion"] = { 0.050, 0.030, 0.930, 0.970 },
+	["tailsdoll"] = { 0.220, 0.120, 0.820, 0.810 },
+	["Furnace"] = { 0.360, 0.130, 0.860, 0.850 },
+	["Needlemouse"] = { 0.040, 0.010, 0.990, 1.000 },
+	["fatal-sonic"] = { 0.260, 0.380, 0.780, 0.920 },
+	["xenofinal"] = { 0.020, 0.010, 0.960, 0.930 },
+	["sunky-og"] = { 0.260, 0.220, 0.770, 0.800 },
+	["garcellodead"] = { 0.330, 0.060, 0.810, 0.970 },
+	["bfsaturn"] = { 0.150, 0.040, 0.850, 0.970 },
+	["boy-encore"] = { -0.000, 0.030, 0.540, 0.960 },
+	["boy-fatal"] = { 0.220, 0.350, 0.830, 0.950 },
+	["boy-needle"] = { 0.050, 0.010, 0.980, 0.980 },
+	["boy-candy"] = { 0.000, 0.080, 0.980, 1.000 },
+}
+local PREVIEW_H = 430
+-- the room a pick may take: from the left edge to short of the note receptors, and the screen's top
+local PREVIEW_LEFT, PREVIEW_RIGHT, PREVIEW_TOP = 8, 690, 12
+-- the user's picks that stand bigger than the rest (still fitted inside that room)
+local PREVIEW_BIG: { [string]: number } = {
+	sonicexe = 1.3, -- exe
+	exeCHRISTMAS = 1.3, -- exe (Christmas)
+	["sonic-beast"] = 1.35, -- Xenophanes (Triple Trouble)
+	xenofinal = 1.35, -- Xenophanes (Final Escape)
+	["fatal-sonic"] = 1.15, -- Fatal Error, a bit big
+	trickyH = 1.6, -- Tricky (Hellclown), the biggest
+	beastzalgosonic2 = 1.35, -- Beast Zalgo (Phase 2)
+}
 -- where the note skin's receptors go (left end), on the backdrop
 local STRUM_X, STRUM_Y = 790, 500
 -- the background preview fills the right side, where Freeplay's backdrop goes: its left edge slants
 -- like the backdrop's (x 388 at the top to 514 at the bottom), and it fades in over that edge
 local BG_LEFT, BG_SLANT = 388, 126
-local BG_ZOOM = 1 -- the stage's own zoom, as in a song (less showed the stage's edges on some)
+local BG_ZOOM = 0.8 -- a little wider than in a song, so the background reads as a whole (its edges are kept out below)
 local STAGE_TINT = Color3.fromRGB(215, 215, 215) -- a touch darker, so the arrows and words on it read well
 
 -- the picks stay picked while the game is open
@@ -183,14 +250,9 @@ function Versus:create(layer: Frame)
 	local bgPath = style.bgAsset or "freeplay/freeplayBGweek1-boy"
 	self.backingImage = Sprite.image(root, bgPath, Color3.fromRGB(0x2A, 0x2A, 0x4A), Vector2.new(821, 720))
 	card:create()
-	-- the words stop where the background preview's slanted edge fades in, row by row
-	for _, row in card.scrollers do
-		local mid = row.y + row.frameHeight / 2
-		row:clipRight(350 + mid * BG_SLANT / GAME_H)
-	end
+	-- the moving words run across the whole card, like Freeplay's; the background preview, drawn over
+	-- the card, covers them on the right
 
-	-- your character, where Freeplay's DJ stands
-	self.charLayer = layerFrame(root, "CharacterPreview", self:nextZ())
 
 	-- the backdrop, and its black copy that slides in first
 	local backingImage = self.backingImage
@@ -208,6 +270,10 @@ function Versus:create(layer: Frame)
 	backingImage.zIndex = self:nextZ()
 	-- the background you picked takes the backdrop's place (the backdrop picture stays hidden)
 	self:makeStagePanel(backingImage.zIndex)
+
+	-- your character, where Freeplay's DJ stands; over the background preview, so a big or wide pick
+	-- can reach into it instead of being cut off at its slanted edge
+	self.charLayer = layerFrame(root, "CharacterPreview", self:nextZ())
 
 	-- note skin and splash, on the backdrop
 	self.strumLayer = layerFrame(root, "NotePreview", self:nextZ())
@@ -607,9 +673,60 @@ function Versus:buildStagePreview()
 	-- the point lands in the middle of what shows of the panel (right of the slant)
 	local px = (BG_LEFT + BG_SLANT / 2 + GAME_W) / 2
 	local py = GAME_H / 2
+	-- the background's own extent: its big pieces that move with the camera (scroll 1). The view is
+	-- kept inside it, zoomed in only as far as needed to fill the panel, so no empty space or black
+	-- edge shows beside the background (Stardust Speedway's left side)
+	-- only the pieces behind the players count (a foreground piece, like the Arcade's front counter,
+	-- would pull the view onto itself), and only ones that move about with the camera
+	local charZ = math.huge
+	for _, slot in (stage.data and stage.data.characters) or {} do
+		if type(slot) == "table" and slot.zIndex then
+			charZ = math.min(charZ, slot.zIndex)
+		end
+	end
+	if charZ == math.huge then
+		charZ = 100
+	end
+	local l, t, r, btm = math.huge, math.huge, -math.huge, -math.huge
+	for _, p in stage.props or {} do
+		local sxp, syp = p.scrollX or 1, p.scrollY or 1
+		local w, h = p.width or 0, p.height or 0
+		if p.visible ~= false and (p.alpha or 1) > 0.05 and (p.zIndex or 0) < charZ
+			and math.abs(sxp - 1) < 0.25 and math.abs(syp - 1) < 0.25 and w >= 300 and h >= 200 then
+			local x, y = (p.x or 0) - (p.offsetX or 0), (p.y or 0) - (p.offsetY or 0)
+			l, t = math.min(l, x), math.min(t, y)
+			r, btm = math.max(r, x + w), math.max(btm, y + h)
+		end
+	end
+	local viewW, viewH = GAME_W - BG_LEFT, GAME_H -- what shows of the panel, in screen pixels
+	if l < r and t < btm then
+		-- zoom in to fill the panel, but never past the song's own zoom by much
+		zoom = math.min(math.max(zoom, viewW / (r - l), viewH / (btm - t)), (stage.cameraZoom or 1) * 1.15)
+	end
 	cam.zoom = zoom
 	cam.scrollX = fx - GAME_W / 2 - (px - GAME_W / 2) / zoom
 	cam.scrollY = fy - GAME_H / 2 - (py - GAME_H / 2) / zoom
+	if l < r and t < btm then
+		-- the world spot at the panel's left edge and the screen's right edge, then the top and bottom
+		local function worldX(sx: number): number
+			return cam.scrollX + GAME_W / 2 + (sx - GAME_W / 2) / zoom
+		end
+		local function worldY(sy: number): number
+			return cam.scrollY + GAME_H / 2 + (sy - GAME_H / 2) / zoom
+		end
+		local left, right = worldX(BG_LEFT), worldX(GAME_W)
+		if left < l then
+			cam.scrollX += l - left
+		elseif right > r then
+			cam.scrollX -= right - r
+		end
+		local top, bottom = worldY(0), worldY(GAME_H)
+		if top < t then
+			cam.scrollY += t - top
+		elseif bottom > btm then
+			cam.scrollY -= bottom - btm
+		end
+	end
 	cam.followX, cam.followY = nil, nil
 	stage:render(cam)
 end
@@ -653,18 +770,30 @@ function Versus:buildPreview()
 		c:dance(true)
 		c:update(0, 125)
 		-- sized and stood by what is drawn, not by the frame box, which can be mostly empty
-		local l, t, r, b = c:visualBox()
+		local function drawnBox()
+			local l, t, r, b = c:visualBox()
+			local trim = PREVIEW_TRIM[self.loadout.character]
+			if l and trim then
+				local w, h = r - l, b - t
+				return l + trim[1] * w, t + trim[2] * h, l + trim[3] * w, t + trim[4] * h
+			end
+			return l, t, r, b
+		end
+		local l, t, r, b = drawnBox()
 		if l then
-			-- every pick about as tall as Boy on the card: big ones shrink, small ones (Senpai,
-			-- the pixel Last Chance cast) grow, and a wide one is fitted to the card's width
+			-- every pick the same height on the card (a few the user picked stand bigger), but never
+			-- wider than the room left of the receptors or taller than the screen
 			local w, h = r - l, b - t
-			local want = math.clamp(h, PREVIEW_MIN_H, PREVIEW_MAX_H)
-			local k = math.min(want / math.max(h, 1), PREVIEW_MAX_W / math.max(w, 1))
+			local want = PREVIEW_H * (PREVIEW_BIG[self.loadout.character] or 1)
+			local k = want / math.max(h, 1)
+			k = math.min(k, (PREVIEW_RIGHT - PREVIEW_LEFT) / math.max(w, 1), (PREVIEW_FEET - PREVIEW_TOP) / math.max(h, 1))
 			if math.abs(k - 1) > 0.01 then
 				c:setScale(c.scale * k)
-				l, t, r, b = c:visualBox()
+				l, t, r, b = drawnBox()
 			end
-			c.x += PREVIEW_X - (l + r) / 2
+			-- centred where Freeplay's DJ stands, moved right only as far as a wide one needs
+			local cx = math.max(PREVIEW_X, PREVIEW_LEFT + (r - l) / 2)
+			c.x += cx - (l + r) / 2
 			c.y += PREVIEW_FEET - b
 		end
 		c.zIndex = 1

@@ -1421,8 +1421,9 @@ function SonicExe:connectClicks()
 		if not screen then
 			return
 		end
-		local inset = game:GetService("GuiService"):GetGuiInset()
-		local p = Vector2.new(input.Position.X, input.Position.Y) + inset
+		-- a click's Position and the screen's AbsolutePosition both leave out Roblox's top bar, so
+		-- they are compared as they are (adding the top bar's height put every click that much lower)
+		local p = Vector2.new(input.Position.X, input.Position.Y)
 		local ap, as = screen.AbsolutePosition, screen.AbsoluteSize
 		if as.X <= 0 or as.Y <= 0 then
 			return

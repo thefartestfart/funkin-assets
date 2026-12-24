@@ -67,8 +67,9 @@ local function toGame(pos: Vector2): Vector2?
 	if not screen then
 		return nil
 	end
-	local inset = guiInset()
-	local p = Vector2.new(pos.X + inset.X, pos.Y + inset.Y)
+	-- a touch's Position and the screen's AbsolutePosition both leave out Roblox's top bar, so they
+	-- are compared as they are (adding the top bar's height put every touch that much lower)
+	local p = Vector2.new(pos.X, pos.Y)
 	local ap, as = screen.AbsolutePosition, screen.AbsoluteSize
 	if typeof(as) ~= "Vector2" or typeof(ap) ~= "Vector2" or as.X <= 0 or as.Y <= 0 then
 		return p -- (no size yet: the screen is taken as the game screen itself)
@@ -101,17 +102,46 @@ local function refreshGlow()
 	end
 end
 
+-- every finger gets a number of its own: tostring() of a touch's InputObject is just "InputObject",
+-- so with that as its name every finger counted as one, and a second finger was ignored while the
+-- first was down
+local fingerNames: { [any]: string } = setmetatable({}, { __mode = "k" }) :: any
+local nextFinger = 0
+local function fingerName(id: any): string
+	local n = fingerNames[id]
+	if not n then
+		nextFinger += 1
+		n = "touch" .. nextFinger
+		fingerNames[id] = n
+	end
+	return n
+end
+
+-- how many fingers hold each lane, so one finger leaving a lane another still holds doesn't let go
+local function holders(lane: number): number
+	local n = 0
+	for _, l in state.fingers do
+		if l == lane then
+			n += 1
+		end
+	end
+	return n
+end
+
 local function setFinger(id: any, lane: number?)
 	local old = state.fingers[id]
 	if old == lane then
 		return
 	end
-	if old then
-		Controls.virtual(NOTE_ACTIONS[old], false, "touch" .. tostring(id))
-	end
+	local name = fingerName(id)
 	state.fingers[id] = lane
+	if old then
+		-- this finger's own press ends (a key event of its own), and the lane's held state only
+		-- when no other finger is still on it
+		Controls.virtual(NOTE_ACTIONS[old], false, name, holders(old) > 0)
+	end
 	if lane then
-		Controls.virtual(NOTE_ACTIONS[lane], true, "touch" .. tostring(id))
+		Controls.virtual(NOTE_ACTIONS[lane], true, name)
 	end
 	refreshGlow()
 end

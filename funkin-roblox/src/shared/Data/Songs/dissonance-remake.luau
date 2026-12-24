@@ -43,7 +43,7 @@ return {
 		},
 		playData = {
 			songVariations = {},
-			difficulties = { "hard", "maniac" },
+			difficulties = { "hard", "harder" },
 			characters = {
 				player = "shadow",
 				opponent = "sonic",
@@ -53,7 +53,7 @@ return {
 			noteStyle = "dissonance",
 			ratings = {
 				hard = 0,
-				maniac = 0,
+				harder = 0,
 			},
 			previewStart = 0,
 			previewEnd = 15000,

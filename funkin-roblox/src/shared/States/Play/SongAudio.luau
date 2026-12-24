@@ -13,6 +13,10 @@ local Names = require(Funkin.Engine.Names)
 -- songs longer than Roblox takes (7 minutes), cut into parts by tools/split_long_sounds.py
 local SoundParts = require(Funkin.Data.SoundParts) :: { [string]: { { key: string, start: number, switch: number } } }
 
+-- songs whose instrumental now has the vocals mixed in (the user's own censored mix): an old vocals
+-- file that an earlier upload left in AssetIds must not play over it
+local MIXED_IN: { [string]: boolean } = { twisted = true }
+
 -- Keeping the vocals with the instrumental. Funkin seeks the vocals whenever they drift 40 ms
 -- (PlayState.RESYNC_THRESHOLD), but Roblox reports a sound's TimePosition only roughly, and
 -- every seek makes a short gap in the sound. Seeking that often made the vocals cut in and out.
@@ -106,7 +110,7 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	local opponentChar = (chars.opponentVocals and chars.opponentVocals[1]) or chars.opponent
 	local pKey = if isMix then nil else voiceKey(songId, playerChar, suffix)
 	local oKey = if isMix then nil else voiceKey(songId, opponentChar, suffix)
-	if not isMix and not pKey and not oKey and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix) then
+	if not isMix and not pKey and not oKey and not MIXED_IN[songId] and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix) then
 		pKey = "songs_" .. songId .. "_Voices" .. suffix -- one vocals file for both
 	end
 	self.voices = {} :: { Sound }

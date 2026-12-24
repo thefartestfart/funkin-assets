@@ -28,6 +28,7 @@ local Blazin = require(script.Parent.Blazin)
 local Garcello = require(script.Parent.Garcello)
 local Tricky = require(script.Parent.Tricky)
 local SonicExe = require(script.Parent.SonicExe)
+local LyricsEvent = require(script.Parent.LyricsEvent)
 local BaseStages = require(script.Parent.BaseStages)
 
 local GAME_W = 1280
@@ -218,6 +219,11 @@ function Scripts.attach(play: any): any
 		if play.songId == "soulless" or play.songId == "final-escape" then
 			self.skipCountdown = true
 		end
+	end
+
+	-- the "Lyrics" event of songs from other mods (Nerves, Too Slow, Prey, Final Escape)
+	if LyricsEvent.wants(play, self.rerun ~= nil) then
+		table.insert(self.extra, LyricsEvent.new(play))
 	end
 
 	-- pico-speaker.hxc

@@ -12,6 +12,7 @@
 --   s:play("idle")
 
 local Assets = require(script.Parent.Assets)
+local Warm = require(script.Parent.Warm)
 local Canvas = require(script.Parent.Canvas)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
@@ -420,6 +421,9 @@ function AnimateSprite:render(camera)
 		local replaced = self._replaced[cmd[1]]
 		local id = if replaced then replaced.id else self._pageIds[tile.page]
 		local shown = getSet(label, "Image")
+		if shown ~= id then
+			Warm.add(id) -- a page coming into use stays drawn while it's among the recent ones
+		end
 		if shown == nil or shown == "" then
 			put(label, "Image", id)
 		elseif shown ~= id then

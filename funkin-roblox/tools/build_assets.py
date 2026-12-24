@@ -59,6 +59,7 @@ except ImportError:
 
 MAX_PAGE = 1024  # Roblox's biggest image size
 PADDING = 2      # empty pixels between frames so they don't bleed into each other
+SLANT_BAKE = {"images/characters/skyManifest"}  # atlases whose slanted pieces are baked (see build_animate)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
@@ -700,6 +701,51 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
                         sprites[wname] = white
                     out[i] = (wname, m, alpha, rgb, tinted)
 
+    # Roblox can turn and stretch a picture but not slant it, so a piece drawn slanted (a skewed
+    # matrix) came out at the wrong shape, its parts out of place (Sky (Manifest)). The slant is
+    # baked into a copy of the picture instead, and the piece keeps only its turn and stretch, which
+    # AnimateSprite draws exactly (it reads a matrix as turn + stretch along the piece's own axes).
+    # Only for the atlases listed: a baked copy is made from the source picture, so it would skip any
+    # censored page from tools/overrides; and these copies go on pages of their own after the old ones,
+    # so the pages already uploaded (and the user's edits of them) keep the same content and names.
+    skew_made = 0
+    for out in (raw_frames if rel in SLANT_BAKE else []):
+        for i, entry in enumerate(out):
+            name, m = entry[0], entry[1]
+            img = sprites.get(name)
+            if img is None:
+                continue
+            a, b, c, d = m[0], m[1], m[2], m[3]
+            sx_ = math.hypot(a, b)
+            if sx_ < 1e-9:
+                continue
+            k = (a * c + b * d) / sx_  # the slant left over once the turn is taken out
+            sy_ = (a * d - b * c) / sx_
+            if abs(sy_) < 1e-9:
+                continue
+            hsh = k / sx_  # x moves by hsh for each pixel down the picture
+            lc = math.hypot(c, d)
+            if lc < 1e-9 or abs(k) / lc < 0.02:
+                continue  # not slanted enough to see
+            hsh = round(hsh, 2)
+            if hsh == 0:
+                continue
+            vname = f"{name}#slant{hsh:+.2f}"
+            W0, H0 = img.size
+            ox = -hsh * H0 if hsh < 0 else 0.0
+            if vname not in sprites:
+                nw = int(math.ceil(W0 + abs(hsh) * H0))
+                # output (u, v) shows source (u - hsh*v - ox, v)
+                sprites[vname] = img.transform((nw, H0), Image.Transform.AFFINE,
+                                               (1, -hsh, -ox, 0, 1, 0), resample=Image.Resampling.BICUBIC)
+                skew_made += 1
+            cs, sn = a / sx_, b / sx_
+            qa, qb, qc, qd = cs * sx_, sn * sx_, -sn * sy_, cs * sy_
+            tx, ty = m[4] - qa * ox, m[5] - qb * ox
+            out[i] = (vname, [qa, qb, qc, qd, tx, ty], *entry[2:])
+    if skew_made:
+        print(f"   note: {rel}: {skew_made} slanted piece(s) baked into their own pictures (Roblox can't slant)")
+
     # cut every picture into tiles that fit on a Roblox image
     limit = MAX_PAGE - PADDING
     crops = []
@@ -717,7 +763,12 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
                 crops.append(img.crop((x0, y0, x1, y1)))
         sprite_tiles[name] = tiles
 
-    places, page_count = shelf_pack([c.size for c in crops], MAX_PAGE)
+    first_slant = next((sprite_tiles[n][0][0] for n in sprite_tiles if "#slant" in n), len(crops))
+    places, page_count = shelf_pack([c.size for c in crops[:first_slant]], MAX_PAGE)
+    if first_slant < len(crops):
+        more, more_count = shelf_pack([c.size for c in crops[first_slant:]], MAX_PAGE)
+        places = list(places) + [(pg + page_count, x, y) for pg, x, y in more]
+        page_count += more_count
     key = key_for(rel)
     page_keys = save_pages(key, crops, places, page_count, ids_needed)
 

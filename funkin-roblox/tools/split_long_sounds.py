@@ -20,7 +20,7 @@ PART = 400.0  # how much new music each part brings
 OVERLAP = 2.0  # seconds each later part repeats from the end of the one before
 QUALITY = "6"
 RECORD_NAME = ".split_sounds.json"
-BIG = 1024 * 1024  # a 7 minute song is bigger than this even at low quality, so only those are measured
+BIG = 0  # measure every sound: a long stretch of silence (Triple Trouble's Voices-boy) can make a 10 minute file small
 
 
 def duration(path):

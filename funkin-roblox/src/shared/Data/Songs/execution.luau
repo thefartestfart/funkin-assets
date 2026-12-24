@@ -8,7 +8,7 @@ return {
 		charter = "MarStarBro",
 		playData = {
 			album = "exeOST",
-			difficulties = { "extra" },
+			difficulties = { "hard" },
 			characters = {
 				player = "boy",
 				girl = "",
@@ -20,7 +20,7 @@ return {
 			stage = "hillX",
 			noteStyle = "exe25",
 			ratings = {
-				extra = 8,
+				hard = 8,
 			},
 			previewStart = 0,
 			previewEnd = 15000,

@@ -7,7 +7,7 @@ return {
 		artist = "MarStarBro",
 		charter = "MarStarBro",
 		playData = {
-			difficulties = { "extra" },
+			difficulties = { "hard" },
 			characters = {
 				player = "boy-endless",
 				opponent = "majin_new",
@@ -15,7 +15,7 @@ return {
 			stage = "majinForest",
 			noteStyle = "exeSemi",
 			ratings = {
-				extra = 8,
+				hard = 8,
 			},
 			album = "exeOST",
 			previewStart = 0,

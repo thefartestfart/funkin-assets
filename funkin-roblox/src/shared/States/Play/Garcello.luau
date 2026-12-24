@@ -18,6 +18,7 @@
 -- shaders on the characters and the smoke's added light.
 
 local Funkin = script.Parent.Parent.Parent
+local BitmapText = require(Funkin.Engine.BitmapText)
 local Sprite = require(Funkin.Engine.Sprite)
 local Assets = require(Funkin.Engine.Assets)
 local Audio = require(Funkin.Engine.Audio)
@@ -127,15 +128,16 @@ function Garcello.new(play: any): any
 	local subs = if self.song == "release" then SUBTITLES[self.variation] else nil
 	if subs and Preferences.subtitles ~= false then
 		self.subs = subs
-		local box = Instance.new("TextLabel")
+		-- drawn with VCR OSD Mono's own letters (tools/build_fonts.py), like Subtitles.hx
+		local box = BitmapText.label("vcr")
 		box.Name = "Subtitles"
 		box.BackgroundColor3 = BLACK
 		box.BackgroundTransparency = 0.5
 		box.BorderSizePixel = 0
 		box.TextColor3 = WHITE
-		box.Font = Enum.Font.Code
-		box.TextScaled = true
-		box.AutomaticSize = Enum.AutomaticSize.None
+		box.TextSize = 30
+		box.TextXAlignment = Enum.TextXAlignment.Center
+		box.TextYAlignment = Enum.TextYAlignment.Center
 		box.ZIndex = 1999970
 		box.Visible = false
 		box.Parent = play.overlayLayer
@@ -441,8 +443,10 @@ function Garcello:update(dt: number, songPos: number)
 		if text then
 			if box.Text ~= text then
 				box.Text = text
-				-- 30 px VCR: about 18 px a letter
-				local w, h = #text * 18 + 8, 36
+				-- the box hugs the line (30 px VCR), with a little room around it
+				local bounds = box.TextBounds
+				local tw = if typeof(bounds) == "Vector2" and bounds.X > 0 then bounds.X else #text * 18
+				local w, h = tw + 8, 36
 				local y = if Preferences.downscroll then 139 else GAME_H - h - 139
 				box.Size = UDim2.fromScale(w / GAME_W, h / GAME_H)
 				box.Position = UDim2.fromScale((GAME_W - w) / 2 / GAME_W, y / GAME_H)

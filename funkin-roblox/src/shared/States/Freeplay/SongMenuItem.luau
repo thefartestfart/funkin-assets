@@ -800,7 +800,25 @@ function SongMenuItem:confirm()
 	end
 end
 
+-- off the screen and staying there: Freeplay has a capsule for every song (over 80), and updating
+-- and drawing them all each frame made the menu lag, so one this far out only moves along
+local OFF_TOP, OFF_BOTTOM = -350, 1070
+function SongMenuItem:isFar(): boolean
+	if self.doJumpIn or self.doJumpOut or (self.burst and self.burst.visible) then
+		return false
+	end
+	local y, ty = self.y, self.targetY or self.y
+	return (y < OFF_TOP and ty < OFF_TOP) or (y > OFF_BOTTOM and ty > OFF_BOTTOM)
+end
+
 function SongMenuItem:update(dt: number)
+	if self:isFar() then
+		if self.doLerp then
+			self.x = smoothLerpPrecision(self.x, self.targetX, dt, 0.256)
+			self.y = smoothLerpPrecision(self.y, self.targetY, dt, 0.192)
+		end
+		return
+	end
 	local capsule = self.capsule
 	if self.doJumpIn then
 		self.frameInTicker += dt
@@ -848,8 +866,11 @@ end
 
 function SongMenuItem:render(cam)
 	local frame = self.gui
-	frame.Visible = self.visible
-	if not self.visible then
+	local show = self.visible and not self:isFar()
+	if frame.Visible ~= show then
+		frame.Visible = show
+	end
+	if not show then
 		return
 	end
 	local x, y = self.x, self.y

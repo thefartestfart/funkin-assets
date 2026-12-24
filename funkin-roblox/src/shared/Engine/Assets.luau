@@ -127,7 +127,7 @@ function Assets.imageId(key: string): string?
 	local id = AssetIds.Images[Names.clean(key)]
 	if isRealId(id) then
 		want(id, "image")
-		Warm.add(id)
+		Warm.add(id) -- kept drawn while a song is on (Warm keeps only the most recently used)
 		return id
 	end
 	return nil
@@ -163,10 +163,24 @@ function Assets.prefetchSound(key: string)
 	end
 end
 
--- Every sound that isn't a song (menu music and sound effects), for the first loading screen
+-- long music that only one screen plays (results, game over, ringtones, loops): fetched by the
+-- screen that plays it (Assets.getSound asks the loading screen for it), not at the start
+local function isLongMusic(key: string): boolean
+	local k = string.lower(key)
+	return string.find(k, "^results") ~= nil
+		or string.find(k, "gameover") ~= nil
+		or string.find(k, "ringtone") ~= nil
+		or string.find(k, "loop") ~= nil
+		or string.find(k, "freeplayrandom") ~= nil
+		or string.find(k, "stayfunky") ~= nil
+		or string.find(k, "^cutscene") ~= nil
+end
+
+-- The menu sounds and short effects (not songs or long music), for the first loading screen, so
+-- none plays late. Long music stayed loaded the whole game when it was all fetched here.
 function Assets.prefetchAllEffects()
 	for key, id in AssetIds.Sounds do
-		if isRealId(id) and string.sub(key, 1, 6) ~= "songs_" then
+		if isRealId(id) and string.sub(key, 1, 6) ~= "songs_" and not isLongMusic(key) then
 			want(id, "sound")
 		end
 	end
