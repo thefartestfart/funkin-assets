@@ -577,7 +577,17 @@ function ChartConverter.convert(data: any, opts: Options?): (Chart?, string?)
 		end
 		return a.time < b.time
 	end)
+	-- (Haxe's sort keeps events at the same time in the chart's order, and some charts count on it,
+	-- like a ChangeStage just before the ChangeCharacters that move the new characters; Lua's
+	-- sort doesn't keep it by itself)
+	local order = {}
+	for i, e in chart.events do
+		order[e] = i
+	end
 	table.sort(chart.events, function(a, b)
+		if a.time == b.time then
+			return order[a] < order[b]
+		end
 		return a.time < b.time
 	end)
 	return chart, nil
