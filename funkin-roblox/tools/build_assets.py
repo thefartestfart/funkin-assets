@@ -40,6 +40,7 @@ After uploading each file to Roblox, put its ID in AssetIds.luau, like
 
 import glob
 import json
+import copy
 import math
 import os
 import re
@@ -622,6 +623,9 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
         return False
 
     symbols = {s["SN"]: s for s in anim.get("SD", {}).get("S", [])}
+    # flixel-animate measures the sprite's box when the atlas loads, before a results script scales
+    # its flash symbols up (PicoGreatResults.scaleFlashes), so the box is measured unscaled
+    bounds_symbols = copy.deepcopy(symbols) if element_scales else symbols
     for sym_name, (scale, offset) in (element_scales or {}).items():
         sym = symbols.get(sym_name)
         if not sym:
@@ -668,7 +672,14 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
         # whole bounds over every frame (what flixel-animate uses for the sprite's box)
         bx0 = by0 = math.inf
         bx1 = by1 = -math.inf
-        for out in raw_frames[g0:]:
+        measured = raw_frames[g0:]
+        if bounds_symbols is not symbols:
+            measured = []
+            for i in range(glen):
+                mo = []
+                flatten_timeline(gtl, i, bounds_symbols, [1, 0, 0, 1, 0, 0], 1.0, (1.0, 1.0, 1.0), mo, set(), tint_layers)
+                measured.append(mo)
+        for out in measured:
             for name, m, *_ in out:
                 img = sprites.get(name)
                 if img is None:

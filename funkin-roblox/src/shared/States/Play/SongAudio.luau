@@ -85,6 +85,23 @@ local function makeSound(folder: Instance, key: string?): (Sound, boolean)
 end
 
 -- meta: the variation's metadata. fallbackLengthMs: how long the song is when there's no audio.
+-- Reports a song file that won't play, once per file. Roblox gives a turned-down sound no error of
+-- its own, so without this the song would just be quiet.
+local reported: { [string]: boolean } = {}
+local function warnSkipped(songName: string, key: string, part: string, why: string)
+	key = Names.clean(key)
+	if reported[key] then
+		return
+	end
+	reported[key] = true
+	warn(string.format("[Funkin] %s: the %s won't play (%s). File: %s", tostring(songName), part, why, key))
+end
+local function reportMissing(songName: string, key: string?, part: string)
+	if key and Assets.hasSoundKey(key) and not Assets.hasRealSound(key) then
+		warnSkipped(songName, key, part, "Roblox turned it down, or it isn't uploaded yet")
+	end
+end
+
 function SongAudio.new(songId: string, variation: string, meta: any, fallbackLengthMs: number)
 	local self = setmetatable({}, SongAudio)
 	self.args = { songId, variation, meta, fallbackLengthMs }
@@ -197,6 +214,17 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	end
 	self:_refreshVoices()
 
+	-- one clear line in the output for each part of this song that won't play because its file
+	-- has no working ID (Roblox turned it down, or it isn't uploaded yet), so a silent song says why
+	local songName = (meta and meta.songName) or songId
+	reportMissing(songName, instKey, if isMix then "music and vocals (one file)" else "music")
+	if pKey then
+		reportMissing(songName, pKey, if oKey then "player's vocals" else "vocals")
+	end
+	if oKey then
+		reportMissing(songName, oKey, "opponent's vocals")
+	end
+
 	self.fallbackLength = fallbackLengthMs
 	self.silentTime = 0
 	self.playing = false
@@ -246,6 +274,9 @@ function SongAudio:_checkInst()
 			return
 		end
 		Assets.markSoundFailed(key)
+		local meta = o.args and o.args[3]
+		warnSkipped((meta and meta.songName) or (o.args and o.args[1]) or "this song", key,
+			if o.isMix then "music and vocals (one file)" else "music", "Roblox wouldn't send it")
 		if o.isMix then
 			o:_rebuild()
 		end

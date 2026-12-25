@@ -1414,8 +1414,9 @@ function SonicExe:setupStage()
 	local play = self.play
 	local id = self.stageId
 	local layer = play.overlayLayer
-	if id == "hillAct2" or id == "finalZoneErect" then
-		local s = image(layer, P .. (if id == "hillAct2" then "RedVG" else "RedderVG"), 1999100)
+	if id == "hillAct2" or id == "finalZoneHarder" then
+		-- (finalZoneErect.hxc puts its vignette at zIndex 1000, over the 500 overlay of step 2335)
+		local s = image(layer, P .. (if id == "hillAct2" then "RedVG" else "RedderVG"), if id == "hillAct2" then 1999100 else 2000000)
 		if s then
 			s:setGraphicSize(GAME_W, GAME_H)
 			s:updateHitbox()
@@ -1512,7 +1513,7 @@ function SonicExe:setupStage()
 		self:connectClicks()
 	elseif id == "eggLab" then
 		self:setupFear()
-	elseif id == "finalZoneErect" then
+	elseif id == "finalZoneHarder" then
 		self:setupFinalZone()
 	elseif id == "marbleZone" and self.song == "round-a-bout" then
 		self:setupSarah()
@@ -1522,7 +1523,7 @@ function SonicExe:setupStage()
 	-- contrast 7 (his legs too), the opponent brightness -10 hue -10 contrast 15
 	local tints = if id == "spotlightX"
 		then { boy = Color3.fromRGB(215, 215, 215), dad = Color3.fromRGB(215, 215, 215) }
-		elseif id == "finalZoneErect" then {
+		elseif id == "finalZoneHarder" then {
 			boy = Color3.fromRGB(228, 230, 220),
 			dad = Color3.fromRGB(240, 236, 246),
 		}
@@ -1701,14 +1702,15 @@ function SonicExe:setupFinalZone()
 		end
 		return s
 	end
-	self.feCircle = overPic(P .. "songIntros/circle-default", 1999302)
-	self.feText = overPic(P .. "songIntros/text-default", 1999302)
+	self.feCircle = overPic(P .. "songIntros/circle-default", 2002002)
+	self.feText = overPic(P .. "songIntros/text-default", 2002002)
 	local sj = overPic(P .. "events/jumpscares/Sonic", 1999303)
 	if sj then
 		sj:screenCenter()
 		self.feJump = sj
 	end
-	local g = atlas(layer, P .. "events/xenoAnims/getaway", 1999301)
+	-- the mod's zIndex 3001 sits over its black overlay at 3000 (overlays are 1999000 + their zIndex)
+	local g = atlas(layer, P .. "events/xenoAnims/getaway", 2002001)
 	if g then
 		g.x, g.y = -150, -300
 		g:addByPrefix("go", "no", 24, false)
@@ -1903,6 +1905,10 @@ function SonicExe:prefetch()
 	for _, k in { STAT, JUMP_ANIM, HIT_STATIC } do
 		Assets.prefetch("Atlases", k)
 	end
+	-- Triple Trouble's glitch over the scene, made the first time it comes
+	if self.stageId == "hillAct3" then
+		Assets.prefetch("Atlases", GLITCH)
+	end
 	if self.ring then
 		Assets.prefetch("Images", RING_COUNTER)
 	end
@@ -2043,7 +2049,7 @@ function SonicExe:countdownStart()
 		if dad then
 			dad.alpha = 0
 		end
-	elseif id == "finalZoneErect" then
+	elseif id == "finalZoneHarder" then
 		play.hudAlpha = 0
 		play.opponentStrumline.hidden = true
 	elseif id == "stardustSpeedway" and song == "prey" then
@@ -2212,7 +2218,7 @@ function SonicExe:resetStage()
 				p.zIndex = v
 			end
 		end
-	elseif id == "finalZoneErect" then
+	elseif id == "finalZoneHarder" then
 		for _, s in { self.legs1, self.legs3, self.feJump, self.getaway } do
 			s.visible = false
 		end
@@ -2652,7 +2658,7 @@ function SonicExe:stepHit(step: number)
 		self:preyStep(step, dad)
 	elseif id == "launchbase" then
 		self:fatalStep(step)
-	elseif id == "finalZoneErect" then
+	elseif id == "finalZoneHarder" then
 		self:finalStep(step, dad, boy)
 	end
 end
@@ -2975,7 +2981,7 @@ function SonicExe:opponentNoteHit(n: any)
 		play.camGame:shake(0.01, secs)
 	end
 	-- finalZoneErect: the camera shakes with the opponent's notes
-	if self.stageId == "finalZoneErect" and self.noteShake then
+	if self.stageId == "finalZoneHarder" and self.noteShake then
 		play.camGame:shake(0.005, secs)
 	end
 	-- Sunshine: the player's arrows flash up and fade away (between steps 588 and 860)
@@ -3250,7 +3256,7 @@ function SonicExe:update(dt: number, _songPos: number)
 			end
 		end
 	end
-	if self.stageId == "finalZoneErect" and self.floatOn and dad then
+	if self.stageId == "finalZoneHarder" and self.floatOn and dad then
 		dad.y += wave -- (the camera point bobs along, as in Funkin)
 	end
 	-- Round-a-bout: Sarah sings along with the opponent

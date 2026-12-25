@@ -567,6 +567,11 @@ end
 function Strumline:setKindStyle(kind: string, opts: any)
 	opts.styleData = NoteStyles.get(opts.style)
 	opts.pool = {}
+	-- its pictures are fetched with the song, not the first time one of these notes comes
+	local atlas = opts.styleData and opts.styleData.note and opts.styleData.note.atlas
+	if type(atlas) == "string" then
+		Assets.prefetch("Atlases", atlas)
+	end
 	self.kindStyles[kind] = opts
 end
 

@@ -43,6 +43,14 @@ local function iconPath(charId: string): string?
 	return nil
 end
 
+-- asks for a character's health icon ahead of time (a character a song swaps in mid-song)
+function Hud.prefetchIcon(charId: string)
+	local path = iconPath(charId)
+	if path then
+		Assets.prefetch("Atlases", path)
+	end
+end
+
 local function newIcon(parent: Instance, charId: string, isPlayer: boolean)
 	local path = iconPath(charId) or ("icons/icon-" .. charId)
 	local s = Sprite.atlas(parent, path, string.upper(string.sub(charId, 1, 3)), Vector2.new(ICON_SIZE, ICON_SIZE))

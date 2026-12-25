@@ -304,8 +304,11 @@ function Play:create(layer: Frame)
 	-- (it waited for Roblox to fetch the letter pictures before)
 	Assets.prefetch("Atlases", "fonts/bold")
 	BitmapText.isReady("vcr")
-	Warm.endPinning()
+	-- what the song shows only later (note styles it swaps to, special notes, swapped-in characters'
+	-- icons, the scripts' event pictures) is fetched by the loading screen and stays ready all song
+	-- too, so none of it is blank the first time it comes up
 	self:prefetch()
+	Warm.endPinning()
 
 	-- the song's length when there's no audio yet: the last note plus two seconds
 	local lastMs = 0
@@ -484,17 +487,57 @@ end
 -- Ask for the pictures and sounds that only show up later in the song (splashes, hold
 -- covers, rating popups, the countdown, miss sounds, game over), so the loading screen
 -- fetches them before the song starts.
+-- every picture of one note style: notes, arrows, holds, splashes, hold covers, rating popups
+local function prefetchStyle(ns: any)
+	for _, part in { ns.note, ns.strum, ns.splash } do
+		if part and type(part.atlas) == "string" then
+			Assets.prefetch("Atlases", part.atlas)
+		end
+	end
+	if ns.hold and type(ns.hold.grid) == "string" then
+		Assets.prefetch("Images", ns.hold.grid)
+		Assets.prefetch("Atlases", ns.hold.grid)
+	end
+	if ns.cover and type(ns.cover.atlas) == "function" then
+		for _, color in { "Purple", "Blue", "Green", "Red" } do
+			Assets.prefetch("Atlases", ns.cover.atlas(color))
+		end
+	end
+	if ns.judgement then
+		for _, rating in { "sick", "good", "bad", "shit" } do
+			Assets.prefetch("Images", ns.judgement.path .. rating)
+		end
+	end
+	if ns.combo then
+		for digit = 0, 9 do
+			Assets.prefetch("Images", ns.combo.path .. digit)
+		end
+	end
+end
+
 function Play:prefetch()
 	local ns = self.noteStyle
-	Assets.prefetch("Atlases", ns.splash.atlas)
-	for _, color in { "Purple", "Blue", "Green", "Red" } do
-		Assets.prefetch("Atlases", ns.cover.atlas(color))
+	prefetchStyle(ns)
+	-- note styles the chart switches to (NoteSwapEvent: Final Escape's pixel part and others)
+	local seen = { [ns.id] = true }
+	for _, e in (self.chart and self.chart.events) or {} do
+		local v = e.value
+		if e.kind == "NoteSwapEvent" and type(v) == "table" and v.notestyle then
+			local id = Names.clean(tostring(v.notestyle))
+			if not seen[id] then
+				seen[id] = true
+				local other = NoteStyles.get(id)
+				if other then
+					prefetchStyle(other)
+				end
+			end
+		end
 	end
-	for _, rating in { "sick", "good", "bad", "shit" } do
-		Assets.prefetch("Images", ns.judgement.path .. rating)
-	end
-	for digit = 0, 9 do
-		Assets.prefetch("Images", ns.combo.path .. digit)
+	-- the health icons of characters the song swaps in
+	for _, cache in (self.stage and self.stage.charCache) or {} do
+		for id in cache do
+			Hud.prefetchIcon(id)
+		end
 	end
 	if not ns.countdown.hidden then
 		for _, name in { "ready", "set", "go" } do
