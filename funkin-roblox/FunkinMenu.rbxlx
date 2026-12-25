@@ -174373,6 +174373,9 @@ function Play:applyMiddlescroll()
 	if self.arrowControls then
 		return -- (the arrow buttons have their own layout)
 	end
+	if self.vs then
+		return -- (a match keeps each player's arrows on their own side, so both can be seen)
+	end
 	if not Preferences.middlescroll then
 		if self.middlescrolled then
 			self.middlescrolled = false
@@ -197922,6 +197925,7 @@ local BitmapText = require(Engine.BitmapText)
 local Canvas = require(Engine.Canvas)
 local Controls = require(Engine.Controls)
 local Sprite = require(Engine.Sprite)
+local Preferences = require(Engine.Preferences)
 local Conductor = require(Engine.Conductor)
 local AtlasText = require(Engine.AtlasText)
 local VersusConfig = require(Funkin.Versus.Config)
@@ -198581,24 +198585,14 @@ function Versus:render()
 	local play = self.play
 	local cam = play.camGame
 	local z = cam.zoom or 1
-	for _, pair in { { "boy", self.myTag }, { "dad", self.theirTag } } do
-		local c = play.stage:getCharacter(pair[1])
-		local tag = pair[2]
-		if c and c.x then
-			local rel = self.tagRel[pair[1]] or { (c.width or 0) / 2, 0 }
-			local x = c.x + rel[1] - (cam.scrollX or 0) * (c.scrollX or 1)
-			local y = c.y + rel[2] - 20 - (cam.scrollY or 0) * (c.scrollY or 1)
-			-- keep the tag on screen when the character's head is above it
-			local top = (40 - GAME_H / 2) / z + GAME_H / 2
-			Sprite.place(tag, cam, x, math.max(y, top), 0, 0)
-			tag.Visible = true
-			tag.TextSize = math.max(12, 24 * math.sqrt(z))
-		else
-			tag.Visible = false
-		end
-	end
-	local hud = play.hud
-	Sprite.place(self.theirScoreText, play.camHUD, hud.scoreX, hud.scoreY + 20, 0, 0)
+	-- the names go with the score lines (a tag over a big character's head ended up mid-screen)
+	self.myTag.Visible = false
+	self.theirTag.Visible = false
+	-- their line sits by their own arrows (under them, or over them with downscroll), so it never
+	-- runs into mine under the health bar or behind the icons
+	local o = play.opponentStrumline
+	local ty = if Preferences.downscroll then o.y - 30 else o.y + 140
+	Sprite.place(self.theirScoreText, play.camHUD, o.x + 6, ty, 0, 0)
 	if self.banner then
 		self.banner:render(nil)
 	end
@@ -204404,10 +204398,35 @@ Placement.REF = {
 		boy = { l = 1215.0, t = -506.0, r = 1701.0, b = 8.0, fx = 1300.0, fy = -429.5 }, -- boy-sunkeh
 		dad = { l = 133.0, t = -548.0, r = 795.0, b = -112.0, fx = 770.0, fy = -439.5 }, -- sunky
 	},
+	dancefloorOG = {
+		unit = 1.000,
+		boy = { l = 1201.0, t = -346.0, r = 1607.0, b = 48.0, fx = 1299.0, fy = -256.9 }, -- boy
+		dad = { l = 506.0, t = -431.0, r = 974.0, b = 19.0, fx = 890.0, fy = -267.0 }, -- sunky-og
+	},
 	darkness = {
 		unit = 1.000,
 		boy = { l = 781.0, t = -621.0, r = 1187.0, b = -227.0, fx = 1239.0, fy = -761.9 }, -- boy
-		dad = { l = 674.0, t = -1241.0, r = 1798.0, b = -151.0, fx = 1245.0, fy = -835.2 }, -- p2doll
+		dad = { l = 674.0, t = -1241.0, r = 1796.0, b = -125.0, fx = 1245.0, fy = -835.2 }, -- p2doll
+	},
+	diablofinal = {
+		unit = 1.000,
+		boy = { l = -299.0, t = -546.0, r = 107.0, b = -152.0, fx = -51.0, fy = -456.9 }, -- boy
+		dad = { l = -235.0, t = -1161.0, r = 189.0, b = -393.0, fx = -1.0, fy = -906.7 }, -- dad
+	},
+	diabloforest = {
+		unit = 1.000,
+		boy = { l = 201.0, t = -696.0, r = 607.0, b = -302.0, fx = 199.0, fy = -606.9 }, -- boy
+		dad = { l = -855.0, t = -1241.0, r = -431.0, b = -473.0, fx = -71.0, fy = -786.7 }, -- dad
+	},
+	diablopraia = {
+		unit = 1.000,
+		boy = { l = -299.0, t = -646.0, r = 107.0, b = -252.0, fx = 99.0, fy = -556.9 }, -- boy
+		dad = { l = 415.0, t = -1241.0, r = 839.0, b = -473.0, fx = 499.0, fy = -786.7 }, -- dad
+	},
+	diablopraiaburns = {
+		unit = 1.000,
+		boy = { l = -299.0, t = -646.0, r = 107.0, b = -252.0, fx = 99.0, fy = -556.9 }, -- boy
+		dad = { l = 415.0, t = -1241.0, r = 839.0, b = -473.0, fx = 499.0, fy = -786.7 }, -- dad
 	},
 	dpz_kapiArcade = {
 		unit = 1.000,
@@ -204424,10 +204443,20 @@ Placement.REF = {
 		boy = { l = 751.0, t = 484.0, r = 1157.0, b = 878.0, fx = 829.0, fy = 573.1 }, -- boy
 		dad = { l = -73.0, t = 316.0, r = 493.0, b = 904.0, fx = 490.0, fy = 500.0 }, -- dpz_kapi-new
 	},
+	dpz_kapiArcadeReallyClosed = {
+		unit = 1.000,
+		boy = { l = 751.0, t = 464.0, r = 1157.0, b = 858.0, fx = 829.0, fy = 553.1 }, -- dpz_kapi_boy
+		dad = { l = -85.0, t = 334.0, r = 501.0, b = 892.0, fx = 490.0, fy = 500.0 }, -- dpz_kapi-angry
+	},
 	dpz_kapiArcadeSunset = {
 		unit = 1.000,
 		boy = { l = 742.0, t = 398.0, r = 1176.0, b = 858.0, fx = 830.0, fy = 521.9 }, -- dpz_kapi_pico
 		dad = { l = -85.0, t = 334.0, r = 501.0, b = 892.0, fx = 490.0, fy = 500.0 }, -- dpz_kapi-angry
+	},
+	dpz_kapiGNWZone = {
+		unit = 1.000,
+		boy = { l = 601.0, t = 474.0, r = 1007.0, b = 868.0, fx = 679.0, fy = 563.1 }, -- boy
+		dad = { l = 29.0, t = 488.0, r = 349.0, b = 848.0, fx = 350.0, fy = 490.0 }, -- dpz_kapi_gnw
 	},
 	eggLab = {
 		unit = 1.000,
@@ -204444,6 +204473,11 @@ Placement.REF = {
 		boy = { l = 526.0, t = 214.0, r = 932.0, b = 608.0, fx = 114.0, fy = 53.1 }, -- boy
 		dad = { l = -260.0, t = 34.0, r = 164.0, b = 802.0, fx = 124.0, fy = 288.3 }, -- dad
 	},
+	finalZoneHarder = {
+		unit = 1.000,
+		boy = { l = -51.0, t = 254.0, r = 181.0, b = 610.0, fx = 115.0, fy = 82.5 }, -- bffrontxeno
+		dad = { l = -981.0, t = -1188.0, r = 1149.0, b = 100.0, fx = 100.0, fy = -268.5 }, -- introxeno
+	},
 	hill = {
 		unit = 1.000,
 		boy = { l = -443.0, t = -460.0, r = -27.0, b = 20.0, fx = -295.0, fy = -288.5 }, -- boy-encore
@@ -204452,7 +204486,7 @@ Placement.REF = {
 	hillAct2 = {
 		unit = 1.000,
 		boy = { l = -213.0, t = -410.0, r = 203.0, b = 70.0, fx = -65.0, fy = -238.5 }, -- boy-encore
-		dad = { l = -938.0, t = -684.0, r = -426.0, b = 34.0, fx = -630.0, fy = -309.0 }, -- sonicexep2
+		dad = { l = -936.0, t = -684.0, r = -426.0, b = 52.0, fx = -630.0, fy = -309.0 }, -- sonicexep2
 	},
 	hillAct3 = {
 		unit = 1.000,
@@ -204469,10 +204503,35 @@ Placement.REF = {
 		boy = { l = 924.0, t = -357.0, r = 1292.0, b = 209.0, fx = 1020.0, fy = -174.0 }, -- sonic_exenew
 		dad = { l = -76.0, t = -742.0, r = 716.0, b = 290.0, fx = 330.0, fy = -336.5 }, -- exeCHRISTMAS
 	},
+	["last-chance-eggman"] = {
+		unit = 1.000,
+		boy = { l = -175.0, t = 242.0, r = 231.0, b = 636.0, fx = 23.0, fy = 431.1 }, -- boy
+		dad = { l = 6.0, t = -131.0, r = 430.0, b = 637.0, fx = 240.0, fy = 210.3 }, -- dad
+	},
+	["last-chance-final"] = {
+		unit = 1.000,
+		boy = { l = 104.0, t = 151.0, r = 510.0, b = 545.0, fx = 302.0, fy = 332.1 }, -- boy
+		dad = { l = 32.0, t = -91.0, r = 456.0, b = 677.0, fx = 266.0, fy = 250.3 }, -- dad
+	},
+	["last-chance-pixel"] = {
+		unit = 1.000,
+		boy = { l = 2.0, t = 568.0, r = 26.0, b = 598.0, fx = 24.0, fy = 568.0 }, -- sunshinesonic
+		dad = { l = 191.0, t = 574.0, r = 213.0, b = 598.0, fx = 203.0, fy = 573.0 }, -- fakerzalgotails
+	},
+	["last-chance-pixel-mad"] = {
+		unit = 1.000,
+		boy = { l = -175.0, t = 242.0, r = 231.0, b = 636.0, fx = 23.0, fy = 401.1 }, -- boy
+		dad = { l = 6.0, t = -147.0, r = 430.0, b = 621.0, fx = 240.0, fy = 194.3 }, -- dad
+	},
+	["last-chance-sonic-mad"] = {
+		unit = 1.000,
+		boy = { l = -196.0, t = 221.0, r = 210.0, b = 615.0, fx = 2.0, fy = 402.1 }, -- boy
+		dad = { l = 19.0, t = -144.0, r = 443.0, b = 624.0, fx = 253.0, fy = 197.3 }, -- dad
+	},
 	launchbase = {
 		unit = 1.000,
 		boy = { l = 610.0, t = -158.0, r = 858.0, b = 82.0, fx = 600.0, fy = -258.0 }, -- boy-fatal
-		dad = { l = -854.0, t = -796.0, r = 226.0, b = 98.0, fx = -130.0, fy = -558.0 }, -- fatal-sonic
+		dad = { l = -854.0, t = -797.0, r = 225.0, b = 97.0, fx = -130.0, fy = -558.0 }, -- fatal-sonic
 	},
 	limoRide = {
 		unit = 1.000,
@@ -204514,6 +204573,11 @@ Placement.REF = {
 		boy = { l = 417.0, t = -366.0, r = 677.0, b = 90.0, fx = 450.0, fy = -340.5 }, -- boy-needle
 		dad = { l = -705.0, t = -540.0, r = -351.0, b = 6.0, fx = -350.0, fy = -464.8 }, -- Needlemouse
 	},
+	nes = {
+		unit = 1.000,
+		boy = { l = 32.0, t = -342.0, r = 522.0, b = 8.0, fx = 331.0, fy = -411.0 }, -- bfnes
+		dad = { l = 865.0, t = -577.0, r = 1049.0, b = -313.0, fx = 707.0, fy = -529.0 }, -- nes
+	},
 	nevada = {
 		unit = 1.000,
 		boy = { l = 2078.0, t = 836.0, r = 2484.0, b = 1228.0, fx = 2099.0, fy = 944.0 }, -- bftricky
@@ -204527,7 +204591,7 @@ Placement.REF = {
 	nevadaSpook = {
 		unit = 1.000,
 		boy = { l = 2060.0, t = 848.0, r = 2466.0, b = 1240.0, fx = 2010.0, fy = 674.0 }, -- bfhell
-		dad = { l = -345.0, t = -837.0, r = 1343.0, b = 603.0, fx = 1350.0, fy = 353.0 }, -- trickyH
+		dad = { l = -525.0, t = -1299.0, r = 1357.0, b = 1236.0, fx = 1350.0, fy = 353.0 }, -- trickyH
 	},
 	phillyStreets = {
 		unit = 1.000,
@@ -204548,6 +204612,16 @@ Placement.REF = {
 		unit = 1.000,
 		boy = { l = 813.0, t = 423.0, r = 1247.0, b = 883.0, fx = 820.5, fy = 546.9 }, -- pico-playable
 		dad = { l = 234.0, t = 423.0, r = 668.0, b = 883.0, fx = 668.0, fy = 542.9 }, -- pico
+	},
+	piracy = {
+		unit = 1.000,
+		boy = { l = 692.0, t = 971.0, r = 784.0, b = 1059.0, fx = 582.4, fy = 1153.7 }, -- piracy-boy
+		dad = { l = 602.0, t = 205.0, r = 1070.0, b = 869.0, fx = 785.0, fy = 521.5 }, -- piracy-sonic
+	},
+	powerjack = {
+		unit = 1.000,
+		boy = { l = 1698.0, t = 535.0, r = 2330.0, b = 1423.0, fx = 1580.0, fy = 719.3 }, -- sonicPJ
+		dad = { l = 1156.0, t = 274.0, r = 1584.0, b = 914.0, fx = 1415.0, fy = 650.0 }, -- fleatway
 	},
 	school = {
 		unit = 0.858,
@@ -204612,22 +204686,22 @@ Placement.REF = {
 	strangeAlleyHarderStorming = {
 		unit = 1.000,
 		boy = { l = 822.0, t = 458.0, r = 1256.0, b = 918.0, fx = 930.0, fy = 601.9 }, -- pico-playable
-		dad = { l = 133.0, t = 300.0, r = 467.0, b = 942.0, fx = 437.8, fy = 497.2 }, -- garcellodead
+		dad = { l = 147.0, t = 300.0, r = 467.0, b = 942.0, fx = 437.8, fy = 497.2 }, -- garcellodead
 	},
 	strangeAlleyHarderSunset = {
 		unit = 1.000,
 		boy = { l = 822.0, t = 458.0, r = 1256.0, b = 918.0, fx = 930.0, fy = 601.9 }, -- pico-playable
-		dad = { l = 133.0, t = 302.0, r = 465.0, b = 942.0, fx = 437.8, fy = 497.2 }, -- garcelloghosty
+		dad = { l = 147.0, t = 302.0, r = 465.0, b = 942.0, fx = 437.8, fy = 497.2 }, -- garcelloghosty
 	},
 	strangeAlleyMorning = {
 		unit = 1.000,
 		boy = { l = 760.0, t = 455.0, r = 1166.0, b = 849.0, fx = 858.5, fy = 564.1 }, -- boy
-		dad = { l = 159.0, t = 208.0, r = 491.0, b = 848.0, fx = 463.8, fy = 403.2 }, -- garcelloghosty
+		dad = { l = 173.0, t = 208.0, r = 491.0, b = 848.0, fx = 463.8, fy = 403.2 }, -- garcelloghosty
 	},
 	strangeAlleySmokey = {
 		unit = 1.000,
 		boy = { l = 921.0, t = 524.0, r = 1327.0, b = 918.0, fx = 1019.0, fy = 633.1 }, -- boy
-		dad = { l = 283.0, t = 290.0, r = 617.0, b = 932.0, fx = 587.8, fy = 487.2 }, -- garcellodead
+		dad = { l = 297.0, t = 290.0, r = 617.0, b = 932.0, fx = 587.8, fy = 487.2 }, -- garcellodead
 	},
 	sunky = {
 		unit = 1.000,
@@ -204654,20 +204728,55 @@ Placement.REF = {
 		boy = { l = 937.0, t = 506.0, r = 1343.0, b = 900.0, fx = 1035.5, fy = 595.1 }, -- boy
 		dad = { l = 146.0, t = 324.0, r = 508.0, b = 898.0, fx = 485.0, fy = 554.1 }, -- skyanxious
 	},
+	theShiftDarkHarder = {
+		unit = 1.000,
+		boy = { l = 929.0, t = 440.0, r = 1363.0, b = 900.0, fx = 1036.5, fy = 563.9 }, -- pico-playable
+		dad = { l = 146.0, t = 324.0, r = 508.0, b = 898.0, fx = 485.0, fy = 554.1 }, -- skyanxious
+	},
 	theShiftHarder = {
 		unit = 1.000,
 		boy = { l = 929.0, t = 440.0, r = 1363.0, b = 900.0, fx = 1036.5, fy = 563.9 }, -- pico-playable
 		dad = { l = 133.0, t = 330.0, r = 495.0, b = 904.0, fx = 472.0, fy = 560.1 }, -- sky
+	},
+	theShiftManifest = {
+		unit = 1.000,
+		boy = { l = 937.0, t = 506.0, r = 1345.0, b = 900.0, fx = 1036.5, fy = 606.0 }, -- boy-car
+		dad = { l = 101.0, t = 289.0, r = 653.0, b = 883.0, fx = 474.0, fy = 485.9 }, -- skymanifest
+	},
+	theShiftManifestHarder = {
+		unit = 1.000,
+		boy = { l = 929.0, t = 440.0, r = 1363.0, b = 900.0, fx = 1036.5, fy = 563.9 }, -- pico-playable
+		dad = { l = 101.0, t = 309.0, r = 653.0, b = 903.0, fx = 385.0, fy = 505.9 }, -- skymanifest-wet
 	},
 	theShiftScenecore = {
 		unit = 1.000,
 		boy = { l = 782.0, t = 423.0, r = 1216.0, b = 883.0, fx = 889.5, fy = 596.9 }, -- pico-playable
 		dad = { l = 57.0, t = 249.0, r = 547.0, b = 877.0, fx = 485.0, fy = 510.1 }, -- scenecoresky
 	},
+	twist2 = {
+		unit = 1.000,
+		boy = { l = 394.0, t = 751.0, r = 760.0, b = 1107.0, fx = 948.7, fy = 905.6 }, -- boy
+		dad = { l = 1553.0, t = 471.0, r = 1933.0, b = 1163.0, fx = 1531.7, fy = 790.5 }, -- dad
+	},
+	twisted = {
+		unit = 1.000,
+		boy = { l = -547.0, t = -1730.0, r = 639.0, b = -75.0, fx = 509.2, fy = -1194.2 }, -- boy-sh
+		dad = { l = 1286.0, t = -2003.0, r = 2727.0, b = -817.0, fx = 1402.8, fy = -1415.2 }, -- ct
+	},
 	whittyAlley = {
 		unit = 1.000,
 		boy = { l = 1006.0, t = 464.0, r = 1412.0, b = 858.0, fx = 1054.0, fy = 553.1 }, -- boy
 		dad = { l = 238.0, t = 92.0, r = 650.0, b = 856.0, fx = 580.0, fy = 346.8 }, -- whitty
+	},
+	whittyAlleyBallistic = {
+		unit = 1.000,
+		boy = { l = 1006.0, t = 464.0, r = 1412.0, b = 858.0, fx = 1054.0, fy = 553.1 }, -- boy
+		dad = { l = 131.0, t = 123.0, r = 731.0, b = 865.0, fx = 579.0, fy = 367.2 }, -- whitty-ballistic
+	},
+	whittyAlleyHarder = {
+		unit = 1.000,
+		boy = { l = 1592.0, t = 588.0, r = 2026.0, b = 1048.0, fx = 1600.0, fy = 661.9 }, -- pico-whitty
+		dad = { l = 538.0, t = 267.0, r = 950.0, b = 1031.0, fx = 930.0, fy = 521.8 }, -- whitty
 	},
 	woods = {
 		unit = 1.000,
@@ -204694,10 +204803,6 @@ Placement.BOX = {
 	["pico-playable"] = {
 		boy = { l = 153.25, t = 79.56, r = 587.25, b = 539.56 },
 		dad = { l = 210.65, t = 79.56, r = 644.65, b = 539.56 },
-	},
-	["girl"] = {
-		boy = { l = -10.35, t = 43.27, r = 689.65, b = 677.27 },
-		dad = { l = 35.15, t = 43.27, r = 735.15, b = 677.27 },
 	},
 	["dad"] = {
 		boy = { l = 108.18, t = 72.23, r = 532.17, b = 840.23 },
@@ -204783,10 +204888,6 @@ Placement.BOX = {
 		boy = { l = 327.14, t = 168.90, r = 927.14, b = 910.90 },
 		dad = { l = 130.01, t = 168.90, r = 730.01, b = 910.90 },
 	},
-	["pico-whitty"] = {
-		boy = { l = 153.25, t = 79.56, r = 587.25, b = 539.56 },
-		dad = { l = 210.65, t = 79.56, r = 644.65, b = 539.56 },
-	},
 	["dpz_kapi-angry"] = {
 		boy = { l = 136.50, t = 374.50, r = 722.50, b = 932.50 },
 		dad = { l = -147.50, t = 374.50, r = 438.50, b = 932.50 },
@@ -204804,32 +204905,16 @@ Placement.BOX = {
 		dad = { l = 161.14, t = 92.38, r = 523.14, b = 666.38 },
 	},
 	["skymanifest"] = {
-		boy = { l = 149.68, t = 222.62, r = 691.68, b = 660.62 },
-		dad = { l = 623.75, t = 222.62, r = 1165.75, b = 660.62 },
+		boy = { l = 139.68, t = 222.62, r = 691.68, b = 816.62 },
+		dad = { l = 623.75, t = 222.62, r = 1175.75, b = 816.62 },
 	},
 	["scenecoresky"] = {
 		boy = { l = 139.69, t = 53.26, r = 629.69, b = 681.26 },
 		dad = { l = 73.33, t = 53.26, r = 563.33, b = 681.26 },
 	},
 	["skymanifest-wet"] = {
-		boy = { l = 149.68, t = 222.62, r = 691.68, b = 660.62 },
-		dad = { l = 623.75, t = 222.62, r = 1165.75, b = 660.62 },
-	},
-	["tankman-bloody"] = {
-		boy = { l = 112.41, t = 40.26, r = 538.41, b = 584.26 },
-		dad = { l = 102.15, t = 40.26, r = 528.15, b = 584.26 },
-	},
-	["boy-whitty"] = {
-		boy = { l = 32.07, t = 103.43, r = 438.07, b = 497.43 },
-		dad = { l = 92.85, t = 103.43, r = 498.85, b = 497.43 },
-	},
-	["dpz_kapi_boy"] = {
-		boy = { l = 32.07, t = 103.43, r = 438.07, b = 497.43 },
-		dad = { l = 92.85, t = 103.43, r = 498.85, b = 497.43 },
-	},
-	["dpz_kapi_pico"] = {
-		boy = { l = 153.25, t = 79.56, r = 587.25, b = 539.56 },
-		dad = { l = 210.65, t = 79.56, r = 644.65, b = 539.56 },
+		boy = { l = 139.68, t = 222.62, r = 691.68, b = 816.62 },
+		dad = { l = 623.75, t = 222.62, r = 1175.75, b = 816.62 },
 	},
 	["BFrerunEXE"] = {
 		boy = { l = 140.45, t = 227.18, r = 522.27, b = 669.00 },
@@ -204923,14 +205008,6 @@ Placement.BOX = {
 		boy = { l = 478.34, t = 148.21, r = 845.71, b = 659.79 },
 		dad = { l = 445.34, t = 148.21, r = 812.71, b = 659.79 },
 	},
-	["ct-crazy"] = {
-		boy = { l = 207.00, t = 181.00, r = 693.67, b = 545.00 },
-		dad = { l = 199.00, t = 181.00, r = 685.67, b = 545.00 },
-	},
-	["sonic-rerun"] = {
-		boy = { l = 329.18, t = 130.45, r = 772.82, b = 719.55 },
-		dad = { l = 305.18, t = 130.45, r = 748.82, b = 719.55 },
-	},
 	["diabloreverse"] = {
 		boy = { l = 254.44, t = 207.22, r = 685.56, b = 922.78 },
 		dad = { l = 239.44, t = 207.22, r = 670.56, b = 922.78 },
@@ -204956,8 +205033,8 @@ Placement.BOX = {
 		dad = { l = 34.90, t = 31.82, r = 457.75, b = 946.10 },
 	},
 	["garcelloghosty"] = {
-		boy = { l = 333.75, t = 125.25, r = 665.75, b = 765.25 },
-		dad = { l = 129.75, t = 125.25, r = 461.75, b = 765.25 },
+		boy = { l = 333.75, t = 125.25, r = 651.75, b = 765.25 },
+		dad = { l = 143.75, t = 125.25, r = 461.75, b = 765.25 },
 	},
 	["tricky"] = {
 		boy = { l = 31.50, t = 111.50, r = 651.50, b = 759.50 },
@@ -204968,28 +205045,24 @@ Placement.BOX = {
 		dad = { l = 0.50, t = 157.50, r = 608.50, b = 773.50 },
 	},
 	["trickyH"] = {
-		boy = { l = -268.50, t = 637.00, r = 1419.50, b = 2077.00 },
-		dad = { l = -120.50, t = 637.00, r = 1567.50, b = 2077.00 },
+		boy = { l = -278.49, t = 175.12, r = 1603.76, b = 2709.59 },
+		dad = { l = -300.38, t = 175.12, r = 1581.87, b = 2709.59 },
 	},
 	["exTricky"] = {
 		boy = { l = 95.00, t = 21.00, r = 867.00, b = 823.00 },
 		dad = { l = 151.00, t = 21.00, r = 923.00, b = 823.00 },
-	},
-	["bftricky"] = {
-		boy = { l = 17.00, t = 34.00, r = 423.00, b = 426.00 },
-		dad = { l = 20.00, t = 34.00, r = 426.00, b = 426.00 },
 	},
 	["bfhell"] = {
 		boy = { l = 5.00, t = 20.00, r = 411.00, b = 412.00 },
 		dad = { l = 8.00, t = 20.00, r = 414.00, b = 412.00 },
 	},
 	["sonicexe"] = {
-		boy = { l = 84.00, t = 85.00, r = 514.00, b = 747.00 },
-		dad = { l = 63.00, t = 85.00, r = 493.00, b = 747.00 },
+		boy = { l = 88.00, t = 89.00, r = 512.00, b = 745.00 },
+		dad = { l = 65.00, t = 89.00, r = 489.00, b = 745.00 },
 	},
 	["sonicexep2"] = {
-		boy = { l = 18.00, t = 44.00, r = 530.00, b = 762.00 },
-		dad = { l = 18.00, t = 44.00, r = 530.00, b = 762.00 },
+		boy = { l = 18.00, t = 44.00, r = 528.00, b = 780.00 },
+		dad = { l = 20.00, t = 44.00, r = 530.00, b = 780.00 },
 	},
 	["tails"] = {
 		boy = { l = 2.17, t = 239.33, r = 258.83, b = 651.00 },
@@ -205000,8 +205073,8 @@ Placement.BOX = {
 		dad = { l = 350.23, t = 268.18, r = 644.77, b = 711.82 },
 	},
 	["eggy"] = {
-		boy = { l = -7.00, t = 305.50, r = 497.00, b = 823.50 },
-		dad = { l = -10.00, t = 305.50, r = 494.00, b = 823.50 },
+		boy = { l = -7.00, t = 305.50, r = 497.00, b = 833.50 },
+		dad = { l = -10.00, t = 305.50, r = 494.00, b = 833.50 },
 	},
 	["lordx"] = {
 		boy = { l = -16.77, t = -119.36, r = 539.59, b = 535.18 },
@@ -205040,20 +205113,112 @@ Placement.BOX = {
 		dad = { l = 192.67, t = 291.33, r = 487.67, b = 746.33 },
 	},
 	["fatal-sonic"] = {
-		boy = { l = 282.50, t = -5.00, r = 552.50, b = 218.50 },
-		dad = { l = 258.50, t = -5.00, r = 528.50, b = 218.50 },
+		boy = { l = 282.14, t = -5.30, r = 551.95, b = 218.34 },
+		dad = { l = 258.39, t = -5.30, r = 528.20, b = 218.34 },
 	},
 	["sunky"] = {
 		boy = { l = 53.00, t = 290.50, r = 715.00, b = 726.50 },
 		dad = { l = -129.00, t = 290.50, r = 533.00, b = 726.50 },
 	},
 	["xenofinal"] = {
-		boy = { l = -323.00, t = -221.50, r = 653.00, b = 468.50 },
-		dad = { l = -323.00, t = -221.50, r = 653.00, b = 468.50 },
+		boy = { l = -307.60, t = -222.82, r = 614.99, b = 418.25 },
+		dad = { l = -286.12, t = -222.82, r = 636.47, b = 418.25 },
 	},
 	["exeCHRISTMAS"] = {
 		boy = { l = 24.50, t = -278.50, r = 816.50, b = 753.50 },
 		dad = { l = 23.50, t = -278.50, r = 815.50, b = 753.50 },
+	},
+	["sonic-beast"] = {
+		boy = { l = -49.50, t = 284.00, r = 488.50, b = 1198.00 },
+		dad = { l = -29.50, t = 284.00, r = 508.50, b = 1198.00 },
+	},
+	["sonic_exenew"] = {
+		boy = { l = -20.00, t = 231.00, r = 348.00, b = 797.00 },
+		dad = { l = -17.00, t = 231.00, r = 351.00, b = 797.00 },
+	},
+	["sonicexefake"] = {
+		boy = { l = -57.00, t = -1.00, r = 381.00, b = 599.00 },
+		dad = { l = -61.00, t = -1.00, r = 377.00, b = 599.00 },
+	},
+	["lordxold"] = {
+		boy = { l = -235.79, t = -148.93, r = 212.79, b = 493.93 },
+		dad = { l = -235.79, t = -148.93, r = 212.79, b = 493.93 },
+	},
+	["p2doll"] = {
+		boy = { l = 654.67, t = 113.98, r = 1723.24, b = 1176.83 },
+		dad = { l = 652.76, t = 113.98, r = 1721.33, b = 1176.83 },
+	},
+	["needlemouse-corrupted"] = {
+		boy = { l = 220.00, t = 369.00, r = 572.00, b = 905.00 },
+		dad = { l = 220.00, t = 369.00, r = 572.00, b = 905.00 },
+	},
+	["sunky-og"] = {
+		boy = { l = -64.50, t = 273.00, r = 403.50, b = 723.00 },
+		dad = { l = -84.50, t = 273.00, r = 383.50, b = 723.00 },
+	},
+	["garcellodead"] = {
+		boy = { l = 331.75, t = 123.25, r = 651.75, b = 765.25 },
+		dad = { l = 143.75, t = 123.25, r = 463.75, b = 765.25 },
+	},
+	["bfsaturn"] = {
+		boy = { l = 19.00, t = 318.00, r = 359.00, b = 774.00 },
+		dad = { l = 19.00, t = 318.00, r = 359.00, b = 774.00 },
+	},
+	["boy-encore"] = {
+		boy = { l = 89.00, t = 36.50, r = 505.00, b = 516.50 },
+		dad = { l = 447.00, t = 36.50, r = 863.00, b = 516.50 },
+	},
+	["boy-endless"] = {
+		boy = { l = 5.00, t = 20.00, r = 411.00, b = 412.00 },
+		dad = { l = 8.00, t = 20.00, r = 414.00, b = 412.00 },
+	},
+	["boy-fatal"] = {
+		boy = { l = 28.50, t = 34.50, r = 90.50, b = 94.50 },
+		dad = { l = 23.50, t = 34.50, r = 85.50, b = 94.50 },
+	},
+	["boy-needle"] = {
+		boy = { l = 27.50, t = 29.50, r = 547.50, b = 941.50 },
+		dad = { l = 39.50, t = 29.50, r = 559.50, b = 941.50 },
+	},
+	["boy-sunkeh"] = {
+		boy = { l = 3.00, t = 253.00, r = 489.00, b = 767.00 },
+		dad = { l = 5.00, t = 253.00, r = 491.00, b = 767.00 },
+	},
+	["girl"] = {
+		boy = { l = -10.35, t = 43.27, r = 689.65, b = 677.27 },
+		dad = { l = 35.15, t = 43.27, r = 735.15, b = 677.27 },
+	},
+	["pico-whitty"] = {
+		boy = { l = 153.25, t = 79.56, r = 587.25, b = 539.56 },
+		dad = { l = 210.65, t = 79.56, r = 644.65, b = 539.56 },
+	},
+	["tankman-bloody"] = {
+		boy = { l = 112.41, t = 40.26, r = 538.41, b = 584.26 },
+		dad = { l = 102.15, t = 40.26, r = 528.15, b = 584.26 },
+	},
+	["boy-whitty"] = {
+		boy = { l = 32.07, t = 103.43, r = 438.07, b = 497.43 },
+		dad = { l = 92.85, t = 103.43, r = 498.85, b = 497.43 },
+	},
+	["dpz_kapi_boy"] = {
+		boy = { l = 32.07, t = 103.43, r = 438.07, b = 497.43 },
+		dad = { l = 92.85, t = 103.43, r = 498.85, b = 497.43 },
+	},
+	["dpz_kapi_pico"] = {
+		boy = { l = 153.25, t = 79.56, r = 587.25, b = 539.56 },
+		dad = { l = 210.65, t = 79.56, r = 644.65, b = 539.56 },
+	},
+	["ct-crazy"] = {
+		boy = { l = 207.00, t = 181.00, r = 693.67, b = 545.00 },
+		dad = { l = 199.00, t = 181.00, r = 685.67, b = 545.00 },
+	},
+	["sonic-rerun"] = {
+		boy = { l = 329.18, t = 130.45, r = 772.82, b = 719.55 },
+		dad = { l = 305.18, t = 130.45, r = 748.82, b = 719.55 },
+	},
+	["bftricky"] = {
+		boy = { l = 17.00, t = 34.00, r = 423.00, b = 426.00 },
+		dad = { l = 20.00, t = 34.00, r = 426.00, b = 426.00 },
 	},
 	["sonicprey"] = {
 		boy = { l = 22.00, t = 71.50, r = 53.33, b = 107.17 },

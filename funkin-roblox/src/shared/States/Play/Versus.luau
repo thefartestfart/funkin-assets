@@ -20,6 +20,7 @@ local BitmapText = require(Engine.BitmapText)
 local Canvas = require(Engine.Canvas)
 local Controls = require(Engine.Controls)
 local Sprite = require(Engine.Sprite)
+local Preferences = require(Engine.Preferences)
 local Conductor = require(Engine.Conductor)
 local AtlasText = require(Engine.AtlasText)
 local VersusConfig = require(Funkin.Versus.Config)
@@ -679,24 +680,14 @@ function Versus:render()
 	local play = self.play
 	local cam = play.camGame
 	local z = cam.zoom or 1
-	for _, pair in { { "boy", self.myTag }, { "dad", self.theirTag } } do
-		local c = play.stage:getCharacter(pair[1])
-		local tag = pair[2]
-		if c and c.x then
-			local rel = self.tagRel[pair[1]] or { (c.width or 0) / 2, 0 }
-			local x = c.x + rel[1] - (cam.scrollX or 0) * (c.scrollX or 1)
-			local y = c.y + rel[2] - 20 - (cam.scrollY or 0) * (c.scrollY or 1)
-			-- keep the tag on screen when the character's head is above it
-			local top = (40 - GAME_H / 2) / z + GAME_H / 2
-			Sprite.place(tag, cam, x, math.max(y, top), 0, 0)
-			tag.Visible = true
-			tag.TextSize = math.max(12, 24 * math.sqrt(z))
-		else
-			tag.Visible = false
-		end
-	end
-	local hud = play.hud
-	Sprite.place(self.theirScoreText, play.camHUD, hud.scoreX, hud.scoreY + 20, 0, 0)
+	-- the names go with the score lines (a tag over a big character's head ended up mid-screen)
+	self.myTag.Visible = false
+	self.theirTag.Visible = false
+	-- their line sits by their own arrows (under them, or over them with downscroll), so it never
+	-- runs into mine under the health bar or behind the icons
+	local o = play.opponentStrumline
+	local ty = if Preferences.downscroll then o.y - 30 else o.y + 140
+	Sprite.place(self.theirScoreText, play.camHUD, o.x + 6, ty, 0, 0)
 	if self.banner then
 		self.banner:render(nil)
 	end

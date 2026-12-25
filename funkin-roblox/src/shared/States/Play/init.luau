@@ -353,6 +353,9 @@ function Play:applyMiddlescroll()
 	if self.arrowControls then
 		return -- (the arrow buttons have their own layout)
 	end
+	if self.vs then
+		return -- (a match keeps each player's arrows on their own side, so both can be seen)
+	end
 	if not Preferences.middlescroll then
 		if self.middlescrolled then
 			self.middlescrolled = false
