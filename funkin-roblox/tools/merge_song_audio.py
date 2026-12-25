@@ -41,7 +41,7 @@ MERGE_NEVER = {"dissonance-remake", "twisted",
                # Roblox rejected these songs' mixed files (2026-12-25); their separate music and vocals
                # were accepted, so they stay separate (rejected files are never altered or sent again)
                "chaos", "cycles", "darnell", "dpz_beathoven", "dpz_hairball", "hide-and-seek-v5",
-               "improbable-outset", "milf", "too-slow", "triple-trouble"}  # (Twisted: the user's own one-file mix stays as it is)
+               "improbable-outset", "milf", "too-slow", "triple-trouble", "smoke-and-mirrors"}  # (Twisted: the user's own one-file mix stays as it is)
 AUDIO_EXTS = (".ogg", ".mp3", ".wav")
 QUALITY = "6"  # libvorbis -q:a, about 190 kbps for stereo
 
