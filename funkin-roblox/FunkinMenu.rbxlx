@@ -197940,13 +197940,11 @@ local HIT_WINDOW_MS = 160
 local DELAY = VersusConfig.REMOTE_DISPLAY_DELAY_MS
 -- how long a note of theirs waits for their message after it reaches the receptors
 local GRACE_MS = 900
--- the drawn heights a pick is kept between (Boyfriend is 394 tall, Daddy Dearest 768)
-local MIN_HEIGHT, MAX_HEIGHT = 380, 780
 -- how far past the usual spot's edge a wide pick may reach toward the middle before it leans away
 local WIDE_ROOM = 80
--- a very wide pick (two characters in one, a big coat) is shrunk to this width, or to the width of
--- the background's own character when that is wider
-local MAX_WIDTH = 640
+-- the biggest a pick is drawn (Boyfriend is 394 tall, Daddy Dearest 768): what fits on screen at
+-- the camera's widest view (MIN_FIT_ZOOM), next to another pick
+local MAX_TALL, MAX_WIDE = 1300, 1150
 -- how far apart the background's own two may stand and still share one ground line
 local GROUND_SNAP = 80
 
@@ -198464,13 +198462,19 @@ function Versus:placeCharacter(slot: string)
 	if bh <= 0 then
 		return
 	end
+	-- every pick keeps its own size, as in its own songs (Hellclown towers over Sonic.exe), only
+	-- scaled to how big a Boyfriend-sized character is on this background; the camera zooms out
+	-- to fit both (fitCamera) instead of shrinking anyone
 	local base = c.baseScale or 1
-	local natural = math.clamp(bh * base, MIN_HEIGHT, MAX_HEIGHT)
-	local s = natural * stageRef.unit / bh
+	local s = base * stageRef.unit
+	-- only a giant past what the camera can show with the background still filling the screen
+	-- (Hellclown is 2500 tall) is brought down to that, and still towers over everyone else
 	local bw = box.r - box.l
-	local room = math.max(MAX_WIDTH * stageRef.unit, ref.r - ref.l)
-	if bw > 0 and bw * s > room then
-		s = room / bw
+	if bh * s > MAX_TALL * stageRef.unit then
+		s = MAX_TALL * stageRef.unit / bh
+	end
+	if bw > 0 and bw * s > MAX_WIDE * stageRef.unit then
+		s = MAX_WIDE * stageRef.unit / bw
 	end
 	c:setScale(s)
 	-- feet on the ground line, middle on the same spot
@@ -198512,10 +198516,47 @@ end
 -- room kept around the two players on screen (sing poses reach a little past the idle pose)
 local FIT_SIDE, FIT_TOP, FIT_BOTTOM = 70, 50, 30
 -- the camera never zooms out past this, so a background still fills the screen
-local MIN_FIT_ZOOM = 0.6
+local MIN_FIT_ZOOM = 0.45
 
 -- one camera for the whole match: it looks at the middle of both players, zoomed out just enough
 -- (never in past the background's own zoom) that both are seen whole from start to end
+-- the widest view (lowest zoom, from z0 up to zMax) at which the background's pictures, all but the
+-- farthest one (fitCamera makes that one bigger when needed), still cover the whole screen around
+-- (cx, cy). A background drawn mostly by that farthest picture gives z0: nothing else to cover.
+function Versus:sceneZoom(cx: number, cy: number, z0: number, zMax: number): number
+	local props = {}
+	local back = nil
+	for _, p in self.play.stage.props or {} do
+		if p.visible ~= false and (p.alpha or 1) > 0 and (p.width or 0) > 0 and (p.height or 0) > 0 then
+			table.insert(props, p)
+			if back == nil or (p.zIndex or 0) < (back.zIndex or 0) then
+				back = p
+			end
+		end
+	end
+	local function covers(z: number): boolean
+		local L, T, R, B = math.huge, math.huge, -math.huge, -math.huge
+		for _, p in props do
+			if p ~= back then
+				local fx, fy = p.scrollX or 1, p.scrollY or 1
+				local sx = (p.x - (cx - GAME_W / 2) * fx - GAME_W / 2) * z + GAME_W / 2
+				local sy = (p.y - (cy - GAME_H / 2) * fy - GAME_H / 2) * z + GAME_H / 2
+				L, T = math.min(L, sx), math.min(T, sy)
+				R, B = math.max(R, sx + p.width * z), math.max(B, sy + p.height * z)
+			end
+		end
+		return L <= 0 and T <= 0 and R >= GAME_W and B >= GAME_H
+	end
+	if not covers(zMax) then
+		return z0
+	end
+	local z = z0
+	while z < zMax and not covers(z) do
+		z += 0.01
+	end
+	return math.min(z, zMax)
+end
+
 function Versus:fitCamera()
 	local play = self.play
 	local l, t, r, b = math.huge, math.huge, -math.huge, -math.huge
@@ -198538,7 +198579,36 @@ function Versus:fitCamera()
 	end
 	local w, h = r - l, b - t
 	local zoom = play.stage.cameraZoom or 1
+	local stageZoom = zoom
 	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
+	-- the background's own pictures must still fill the screen: when a giant would need the camera
+	-- further out than that, both players are made smaller together (they keep their sizes next to
+	-- each other) and the camera stops where the background still fills the screen
+	local floor = math.max(MIN_FIT_ZOOM, self:sceneZoom((l + r) / 2, (t + b) / 2, zoom, stageZoom))
+	if zoom < floor then
+		local k = zoom / floor
+		-- (around the middle of the two, so the room between them shrinks too)
+		local midX = (l + r) / 2
+		l, t, r, b = math.huge, math.huge, -math.huge, -math.huge
+		for _, slot in { "boy", "dad" } do
+			local d = self.drawn[slot]
+			local c = play.stage:getCharacter(slot)
+			if d and c and c.setScale then
+				local fx, ground = (d[1] + d[3]) / 2, d[4]
+				local nfx = midX + (fx - midX) * k
+				local ox, oy = c.x, c.y -- (setScale can move the character itself)
+				c:setScale((c.scale or 1) * k)
+				c.x = nfx - (fx - ox) * k
+				c.y = ground - (ground - oy) * k
+				c.originalX, c.originalY = c.x, c.y
+				d = { nfx - (fx - d[1]) * k, ground - (ground - d[2]) * k, nfx + (d[3] - fx) * k, ground }
+				self.drawn[slot] = d
+				l, t = math.min(l, d[1]), math.min(t, d[2])
+				r, b = math.max(r, d[3]), math.max(b, d[4])
+			end
+		end
+		zoom = floor
+	end
 	zoom = math.max(zoom, MIN_FIT_ZOOM)
 	-- the middle of the two, a little low so the bottom room is what's left at the top
 	local cx = (l + r) / 2
