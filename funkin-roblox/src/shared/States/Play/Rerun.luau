@@ -2757,6 +2757,36 @@ function Rerun:setupEnterprise()
 		self.entBubble = bubble
 		table.insert(self.overSprites, bubble)
 	end
+	-- mortisShader (vcrsi.frag) on camGame and camHUD: dark edges and moving scan lines over the stage
+	-- and the HUD, under the cutscene camera (the intro video, the black fade, the bubble)
+	local vig = hudImage(play.overlayLayer, "shared/rerun/vcrVignette", 90000, "vcrVignette")
+	if vig then
+		vig:setGraphicSize(GAME_W, GAME_H)
+		vig:updateHitbox()
+		vig.x, vig.y = 0, 0
+		table.insert(self.overSprites, vig)
+	end
+	local lines = hudImage(play.overlayLayer, "shared/rerun/vcrLines", 90001, "vcrLines")
+	if lines then
+		lines:setGraphicSize(GAME_W, lines.frameHeight)
+		lines:updateHitbox()
+		lines.x, lines.y = 0, 0
+		self.entLines = lines
+		self.entLinesTime = 0
+		table.insert(self.overSprites, lines)
+	end
+end
+
+-- vcrsi.frag: col *= 0.9 + 0.1 * sin(10 * iTime + uv.y * 700), so the lines drift down the screen
+local VCR_PERIOD = GAME_H * 2 * math.pi / 700
+function Rerun:updateEnterpriseLines(dt: number)
+	local s = self.entLines
+	if not s then
+		return
+	end
+	self.entLinesTime += dt
+	local shift = (self.entLinesTime * 10 / 700 * GAME_H) % VCR_PERIOD
+	s.y = shift - VCR_PERIOD
 end
 
 function Rerun:renderEnterpriseBar(camera: any)
@@ -4302,6 +4332,8 @@ function Rerun:update(dt: number, _songPos: number)
 	end
 	if self.song == "smoke-and-mirrors" then
 		self:updateScrimboRun(dt)
+	elseif self.song == "enterprise" then
+		self:updateEnterpriseLines(dt)
 	end
 	local play = self.play
 	self.gameFx:update(dt)
