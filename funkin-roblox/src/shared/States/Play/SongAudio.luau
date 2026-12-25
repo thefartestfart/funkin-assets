@@ -6,6 +6,7 @@
 -- plays as a silent clock, so the song can still be played and tested.
 
 local SoundService = game:GetService("SoundService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local Funkin = script.Parent.Parent.Parent
 local Assets = require(Funkin.Engine.Assets)
@@ -63,6 +64,10 @@ end
 -- meta: the variation's metadata. fallbackLengthMs: how long the song is when there's no audio.
 function SongAudio.new(songId: string, variation: string, meta: any, fallbackLengthMs: number)
 	local self = setmetatable({}, SongAudio)
+	self.args = { songId, variation, meta, fallbackLengthMs }
+	-- the object these sounds belong to (a rebuild moves them into the one the game holds)
+	local ref = { obj = self }
+	self.ref = ref
 	local folder = Instance.new("Folder")
 	folder.Name = "FunkinSong"
 	folder.Parent = SoundService
@@ -97,6 +102,7 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 		instKey = mixKey
 	end
 	self.isMix = isMix
+	self.instKey = instKey
 
 	self.inst, self.hasInst = makeSound(folder, if Assets.hasSoundKey(instKey) then instKey else nil)
 	-- a song too long for one Roblox sound plays its parts back to back; each part starts a little
@@ -175,10 +181,11 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	if self.hasInst then
 		local function ended(sound: Sound)
 			sound.Ended:Connect(function()
+				local o = ref.obj
 				-- only the last part ending ends the song; an earlier one ends after the switch
-				if self.playing and sound == self.inst and self.part >= math.max(#self.parts, 1) then
-					self.playing = false
-					self.finished = true
+				if o.playing and sound == o.inst and o.part >= math.max(#o.parts, 1) then
+					o.playing = false
+					o.finished = true
 				end
 			end)
 		end
@@ -189,8 +196,66 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 				ended(sound)
 			end
 		end
+		self:_checkInst()
 	end
 	return self
+end
+
+-- Asks Roblox for the instrumental (or one-file audio) right away. A file Roblox won't give (still
+-- in review, removed, or not allowed) is marked as failed; a one-file audio then gives way to the
+-- song's separate music and vocals. Until a file has loaded, the song runs on its own clock, so
+-- the notes keep moving and the music joins in at the right spot once it's there.
+function SongAudio:_checkInst()
+	local sound, key, folder, ref = self.inst, self.instKey, self.folder, self.ref
+	task.spawn(function()
+		local failed = false
+		pcall(function()
+			ContentProvider:PreloadAsync({ sound }, function(_: string, status: Enum.AssetFetchStatus)
+				if status == Enum.AssetFetchStatus.Failure then
+					failed = true
+				end
+			end)
+		end)
+		local o = ref.obj
+		if not failed or o.folder ~= folder or o.destroyed then
+			return
+		end
+		Assets.markSoundFailed(key)
+		if o.isMix then
+			o:_rebuild()
+		end
+	end)
+end
+
+-- builds the song's audio again (now without the files that failed) and carries on where it was
+function SongAudio:_rebuild()
+	local wasPlaying, started, finished = self.playing, self.started, self.finished
+	local t = self:getTime()
+	local onComplete = self.onComplete
+	local args = self.args
+	local fresh = SongAudio.new(args[1], args[2], args[3], args[4])
+	fresh.ref.obj = self
+	local oldFolder = self.folder
+	for k in pairs(self) do
+		self[k] = nil
+	end
+	for k, v in pairs(fresh) do
+		self[k] = v
+	end
+	oldFolder:Destroy()
+	self.onComplete = onComplete
+	self.started, self.finished = started, finished
+	self.silentTime = t
+	if wasPlaying then
+		self:play(t)
+	else
+		self:setTime(t)
+	end
+end
+
+-- true while the instrumental hasn't loaded yet (or won't): the song's own clock runs meanwhile
+function SongAudio:_waiting(): boolean
+	return self.hasInst and not self.partSilent and not self.inst.IsLoaded
 end
 
 -- self.voices, playerVoice and opponentVoice from the parts each vocal slot plays now
@@ -308,7 +373,7 @@ end
 
 -- position in ms
 function SongAudio:getTime(): number
-	if self.hasInst and not self.partSilent then
+	if self.hasInst and not self.partSilent and not self:_waiting() then
 		return (self.inst.TimePosition + self.partOffset) * 1000
 	end
 	return self.silentTime
@@ -418,6 +483,25 @@ function SongAudio:update(dt: number)
 	if not self.playing then
 		return
 	end
+	if self:_waiting() then
+		self.wasWaiting = true
+		self.silentTime += dt * 1000
+		if self.silentTime >= self.fallbackLength then
+			self.playing = false
+			self.finished = true
+			return
+		end
+		self:_syncVoices(self.silentTime / 1000)
+		return
+	elseif self.wasWaiting then
+		-- the music loaded late: it joins in where the song is now
+		self.wasWaiting = false
+		self.inst.TimePosition = math.max(0, self.silentTime / 1000 - self.partOffset)
+		if not self.inst.IsPlaying then
+			self.inst:Play()
+			self.inst.TimePosition = math.max(0, self.silentTime / 1000 - self.partOffset)
+		end
+	end
 	if not self.hasInst or self.partSilent then
 		self.silentTime += dt * 1000
 		if self.partSilent and self.part < #self.parts then
@@ -499,6 +583,7 @@ end
 
 function SongAudio:destroy()
 	self.playing = false
+	self.destroyed = true
 	self.folder:Destroy()
 end
 

@@ -376,15 +376,23 @@ function Assets.hasSoundKey(key: string): boolean
 	return AssetIds.Sounds[Names.clean(key)] ~= nil
 end
 
+-- sounds Roblox wouldn't give this session (still in review, removed, or not allowed): the song
+-- audio then plays from its other files (see SongAudio), and these are treated as having no ID
+local failedSounds: { [string]: boolean } = {}
+function Assets.markSoundFailed(key: string)
+	failedSounds[Names.clean(key)] = true
+end
+
 -- true when the sound has a working asset ID (not a missing or 0 one, as a rejected upload gets)
 function Assets.hasRealSound(key: string): boolean
-	return isRealId(AssetIds.Sounds[Names.clean(key)])
+	key = Names.clean(key)
+	return isRealId(AssetIds.Sounds[key]) and not failedSounds[key]
 end
 
 function Assets.getSound(key: string): string?
 	key = Names.clean(key)
 	local id = AssetIds.Sounds[key]
-	if isRealId(id) then
+	if isRealId(id) and not failedSounds[key] then
 		want(id, "sound")
 		return id
 	end

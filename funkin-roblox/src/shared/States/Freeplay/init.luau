@@ -1441,7 +1441,8 @@ function Freeplay:playCurSongPreview(capsule: any?)
 	local base = "songs_" .. song.data.id .. "_"
 	local suffix = if song:curVariation() ~= DEFAULT_VARIATION then "-" .. song:curVariation() else ""
 	local key = base .. "Inst"
-	for _, candidate in { base .. "Mix" .. suffix, base .. "Inst" .. suffix } do
+	-- the separate instrumental comes first: those files are older and already approved
+	for _, candidate in { base .. "Inst" .. suffix, base .. "Mix" .. suffix } do
 		if hasSoundId(candidate) then
 			key = candidate
 			break
