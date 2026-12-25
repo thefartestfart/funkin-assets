@@ -40,6 +40,8 @@ local WIDE_ROOM = 80
 -- the biggest a pick is drawn (Boyfriend is 394 tall, Daddy Dearest 768): what fits on screen at
 -- the camera's widest view (MIN_FIT_ZOOM), next to another pick
 local MAX_TALL, MAX_WIDE = 1300, 1150
+local BOY_TALL = 394
+local TINY = 250
 -- how far apart the background's own two may stand and still share one ground line
 local GROUND_SNAP = 80
 
@@ -561,7 +563,36 @@ function Versus:placeCharacter(slot: string)
 	-- scaled to how big a Boyfriend-sized character is on this background; the camera zooms out
 	-- to fit both (fitCamera) instead of shrinking anyone
 	local base = c.baseScale or 1
-	local s = base * stageRef.unit
+	-- how tall it is drawn in its own song, measured against the character on the other side there
+	-- as if that one were Boyfriend-sized (pixel characters drawn small for a zoomed-in pixel stage
+	-- come out the size they look there, and a giant stays as much bigger as it is there)
+	local tall = bh * base
+	local home = VersusConfig.CHAR_HOME[c.charId]
+	if home then
+		local pslot = if home.slot == "boy" then "dad" else "boy"
+		local pboxes = Placement.BOX[home.partner]
+		local pbox = pboxes and pboxes[pslot]
+		local sdata = Assets.getData("Stages/" .. home.stage)
+		local pdata = Assets.getData("CharacterData/" .. home.partner)
+		if pbox and sdata and sdata.characters then
+			local mine = (sdata.characters[home.slot] or {}).scale or 1
+			local theirs = (sdata.characters[pslot] or {}).scale or 1
+			local partnerTall = (pbox.b - pbox.t) * ((pdata and pdata.scale) or 1) * theirs
+			local native = bh * base * mine
+			-- an opponent is measured against the player of its song; a player only when it's drawn
+			-- small for a pixel stage (a player's rival can be a giant, and that says nothing)
+			if partnerTall > 0 and (home.slot == "dad" or native < TINY) then
+				tall = BOY_TALL * native / partnerTall
+			else
+				tall = native
+			end
+		end
+	end
+	-- a pixel character with no song of its own (swapped in mid-song) is drawn Boyfriend-sized
+	if tall < TINY then
+		tall = BOY_TALL
+	end
+	local s = tall * stageRef.unit / bh
 	-- only a giant past what the camera can show with the background still filling the screen
 	-- (Hellclown is 2500 tall) is brought down to that, and still towers over everyone else
 	local bw = box.r - box.l
@@ -609,7 +640,15 @@ function Versus:placeCharacter(slot: string)
 end
 
 -- room kept around the two players on screen (sing poses reach a little past the idle pose)
-local FIT_SIDE, FIT_TOP, FIT_BOTTOM = 70, 50, 30
+-- (the arrows and the score lines take the top 180 of the screen, or the bottom with downscroll,
+-- so both players stay below them, whole)
+local FIT_SIDE = 70
+local function fitRoom(): (number, number)
+	if Preferences.downscroll then
+		return 40, 190
+	end
+	return 185, 30
+end
 -- the camera never zooms out past this, so a background still fills the screen
 local MIN_FIT_ZOOM = 0.45
 
@@ -675,6 +714,7 @@ function Versus:fitCamera()
 	local w, h = r - l, b - t
 	local zoom = play.stage.cameraZoom or 1
 	local stageZoom = zoom
+	local FIT_TOP, FIT_BOTTOM = fitRoom()
 	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
 	-- the background's own pictures must still fill the screen: when a giant would need the camera
 	-- further out than that, both players are made smaller together (they keep their sizes next to

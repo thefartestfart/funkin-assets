@@ -56,6 +56,9 @@ local VARIATION_NAMES = { pico = "Pico Mix", harder = "Harder", bf = "Boy Mix" }
 -- STAGE_HOME[stage]: the player and opponent of the first song that uses that background, so a
 -- background the placement table has no measurements for can be measured with its own pair
 Config.STAGE_HOME = {} :: { [string]: { boy: string, dad: string } }
+-- CHAR_HOME[character]: the first song it sings in: that song's background, its side there and the
+-- character on the other side, so a pick can be as big next to its rival as it is in its own song
+Config.CHAR_HOME = {} :: { [string]: { stage: string, slot: string, partner: string } }
 
 local function buildSongs(): { any }
 	local Data = script.Parent.Parent:FindFirstChild("Data")
@@ -126,6 +129,15 @@ local function buildSongs(): { any }
 						and type(ch.opponent) == "string"
 					then
 						Config.STAGE_HOME[pd.stage] = { boy = ch.player, dad = ch.opponent }
+					end
+					-- (each character's first song: how big it is there next to the other one)
+					if type(ch.player) == "string" and type(ch.opponent) == "string" then
+						if not Config.CHAR_HOME[ch.opponent] then
+							Config.CHAR_HOME[ch.opponent] = { stage = pd.stage, slot = "dad", partner = ch.player }
+						end
+						if not Config.CHAR_HOME[ch.player] then
+							Config.CHAR_HOME[ch.player] = { stage = pd.stage, slot = "boy", partner = ch.opponent }
+						end
 					end
 				end
 			end
