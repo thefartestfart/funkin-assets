@@ -198548,14 +198548,16 @@ end
 -- (the arrows and the score lines take the top 180 of the screen, or the bottom with downscroll,
 -- so both players stay below them, whole)
 local FIT_SIDE = 70
+local FILL = 0.85
 local function fitRoom(): (number, number)
 	if Preferences.downscroll then
-		return 40, 190
+		return 40, 225
 	end
-	return 185, 30
+	return 220, 30
 end
 -- the camera never zooms out past this, so a background still fills the screen
 local MIN_FIT_ZOOM = 0.45
+local MAX_FIT_ZOOM = 0.85
 
 -- one camera for the whole match: it looks at the middle of both players, zoomed out just enough
 -- (never in past the background's own zoom) that both are seen whole from start to end
@@ -198618,9 +198620,12 @@ function Versus:fitCamera()
 	end
 	local w, h = r - l, b - t
 	local zoom = play.stage.cameraZoom or 1
+	-- (never closer than MAX_FIT_ZOOM, so the two are seen with the background around them)
 	local stageZoom = zoom
+	zoom = math.min(zoom, MAX_FIT_ZOOM)
 	local FIT_TOP, FIT_BOTTOM = fitRoom()
-	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
+	-- (the taller of the two fills at most FILL of the room, so a match never looks crammed in)
+	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), FILL * (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
 	-- the background's own pictures must still fill the screen: when a giant would need the camera
 	-- further out than that, both players are made smaller together (they keep their sizes next to
 	-- each other) and the camera stops where the background still fills the screen
