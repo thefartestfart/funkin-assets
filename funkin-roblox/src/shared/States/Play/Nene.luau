@@ -51,7 +51,11 @@ local KIND = {
 	dpz_kapi_nene = "normal",
 	-- Sky Reborn's Wife Forever (Pico mix): Nene on her usual A-Bot speaker
 	["nene-wifeforever"] = "normal",
+	-- otis-speaker.hxc (Stress Pico mix): Otis sits on the same A-Bot, tinted like nene-tankmen, and
+	-- shoots in time with the picospeaker chart (Play/Scripts) with a muzzle flash
+	["otis-speaker"] = "otis",
 }
+local FLASH = "shared/characters/otis/muzzle-flashes/otis_flashes"
 
 -- NeneState
 local DEFAULT, PRE_RAISE, RAISE, READY, LOWER = 0, 1, 2, 3, 4
@@ -88,8 +92,42 @@ function Nene.new(play: any): any
 		self:makeAbot()
 	end
 
-	-- NeneBaseCharacter.dance / NenePixelCharacter.dance take the place of the usual dance
 	local nene = self
+	if self.kind == "otis" then
+		-- OtisSpeakerCharacter.dance: his own dance, and the A-Bot bops from frame 1
+		local dance0 = girl.dance
+		girl.dance = function(c: any, force: boolean?)
+			dance0(c, force)
+			if nene.abot then
+				nene.abot:play("bop", true, false, 1)
+			end
+		end
+		-- playPicoAnimation: the flash that goes with each of the four shots
+		if Assets.hasData("Atlases", FLASH) then
+			local f = Sprite.atlas(self.parent, FLASH, "otisFlash")
+			f:addByPrefix("shoot1", "shoot back0", 24, false)
+			f:addByPrefix("shoot2", "shoot back low0", 24, false)
+			f:addByPrefix("shoot3", "shoot forward0", 24, false)
+			f:addByPrefix("shoot4", "shoot forward low0", 24, false)
+			f.visible = false
+			self.flash = f
+		end
+		local FLASH_AT = { { 950, 0 }, { 950, -50 }, { -350, -50 }, { -350, -100 } }
+		local play0 = girl.playAnimation
+		girl.playAnimation = function(c: any, name: string, restart: boolean?, ignoreOther: boolean?, reversed: boolean?)
+			play0(c, name, restart, ignoreOther, reversed)
+			local n = tonumber(string.match(name, "^shoot(%d)$"))
+			local fl = nene.flash
+			if n and fl and FLASH_AT[n] then
+				fl.x, fl.y = c.x + FLASH_AT[n][1], c.y + FLASH_AT[n][2]
+				fl.zIndex = (c.zIndex or 100) - 1
+				fl.visible = true
+				fl:play("shoot" .. n, true)
+			end
+		end
+		return self
+	end
+	-- NeneBaseCharacter.dance / NenePixelCharacter.dance take the place of the usual dance
 	girl.dance = function(c: any, force: boolean?)
 		nene:dance(c, force == true)
 	end
@@ -157,7 +195,7 @@ function Nene:makeAbot()
 	local vizTint: Color3? = nil
 	if dark then
 		vizTint = rgb(150, 160, 190) -- AdjustColor brightness -12, hue -26, saturation -45
-	elseif self.kind == "tankmen" then
+	elseif self.kind == "tankmen" or self.kind == "otis" then
 		tint = rgb(150, 135, 140) -- AdjustColor hue -40, saturation -20, brightness -40, contrast -25
 		vizTint = rgb(215, 200, 205) -- brightness -12, hue -30, saturation -10
 	end
@@ -279,8 +317,10 @@ function Nene:setup()
 			end
 		end
 	else
-		local ax = gx - 95 + off[1] * sc
-		local ay = gy + 384 + off[2] * sc
+		-- otis-speaker.hxc setupAbot: x + 170, y + 455; NeneBaseCharacter: x - 95, y + 384
+		local otis = self.kind == "otis"
+		local ax = gx + (if otis then 170 else -95) + off[1] * sc
+		local ay = gy + (if otis then 455 else 384) + off[2] * sc
 		local az = z - 10
 		if self.abot then
 			self.abot.x, self.abot.y, self.abot.zIndex = ax, ay, az
@@ -349,6 +389,9 @@ end
 
 -- shouldTransitionState: not while Pico is in his Blazin fight
 function Nene:shouldTransition(): boolean
+	if self.kind == "otis" then
+		return false
+	end
 	local boy = self.play.stage:getCharacter("boy")
 	return not (boy and boy.charId == "pico-blazin")
 end
@@ -483,6 +526,14 @@ function Nene:update(dt: number, songPos: number)
 			s:update(dt)
 		end
 	end
+	local fl = self.flash
+	if fl and fl.visible then
+		fl:update(dt)
+		-- updateMuzzle: shown until its animation ends (ADD for the first two frames: drawn normally)
+		if fl.finished then
+			fl.visible = false
+		end
+	end
 	local p = self.pupil
 	if p then
 		p:update(dt)
@@ -562,10 +613,13 @@ function Nene:render(camera: any)
 	if self.heart then
 		self.heart:render(camera)
 	end
+	if self.flash then
+		self.flash:render(camera)
+	end
 end
 
 function Nene:setVisible(on: boolean)
-	for _, s in { self.back, self.speaker, self.head, self.stereo, self.eyeWhites, self.pupil, self.abot, self.heart } do
+	for _, s in { self.back, self.speaker, self.head, self.stereo, self.eyeWhites, self.pupil, self.abot, self.heart, self.flash } do
 		if s and s.gui then
 			s.gui.Visible = on and s.visible
 		end
@@ -588,7 +642,7 @@ function Nene:reset()
 end
 
 function Nene:destroy()
-	for _, s in { self.back, self.speaker, self.head, self.stereo, self.eyeWhites, self.pupil, self.abot, self.heart } do
+	for _, s in { self.back, self.speaker, self.head, self.stereo, self.eyeWhites, self.pupil, self.abot, self.heart, self.flash } do
 		if s then
 			s:destroy()
 		end

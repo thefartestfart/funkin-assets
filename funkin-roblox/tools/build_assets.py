@@ -1478,6 +1478,8 @@ CHARACTER_SCRIPT_SPRITES = {
     "dpz_kapi_nene": _ABOT,  # Vs Kapi: dpz_kapi_nene.hxc is a NeneBaseCharacter
     "nene-dark": _ABOT + [("shared", "characters/abot/dark/abotSystem", "animate")],
     "nene-tankmen": _ABOT + [("shared", "characters/Nene_comboHeart")],
+    # otis-speaker.hxc (Stress Pico mix): Otis on the A-Bot, with his muzzle flashes
+    "otis-speaker": _ABOT + [("shared", "characters/otis/muzzle-flashes/otis_flashes")],
     # nene-pixel.hxc: the pixel A-Bot, drawn 6 times bigger
     "nene-pixel": [("shared", "characters/abotPixel/abotHead"), ("shared", "characters/abotPixel/aBotPixelBody"),
                    ("shared", "characters/abotPixel/aBotPixelSpeaker"), ("shared", "characters/abotPixel/aBotPixelBack", "image"),

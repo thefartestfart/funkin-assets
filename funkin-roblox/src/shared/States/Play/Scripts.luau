@@ -233,6 +233,17 @@ function Scripts.attach(play: any): any
 		self.picoNotes = picoNotes(play)
 		girl:playAnimation("idle", true, true)
 	end
+	-- otis-speaker.hxc: the same picospeaker chart, each note's own direction (no random step)
+	if girl and girl.charId == "otis-speaker" and girl.playAnimation then
+		self.pico = girl
+		self.picoExact = true
+		self.picoNotes = picoNotes(play)
+		girl.ignoreExclusionPref = girl.ignoreExclusionPref or {}
+		for i = 1, 4 do
+			table.insert(girl.ignoreExclusionPref, "shoot" .. i)
+		end
+		girl:playAnimation("idle", true, true)
+	end
 
 	-- stress.hxc: the running tankmen (not in "minimal mode"; this port has none)
 	if play.songId == "stress" and stageId == "tankmanBattlefield" and Assets.isReady("Atlases", TANKMAN_SHEET) then
@@ -639,7 +650,9 @@ function Scripts:update(dt: number, songPos: number)
 			local n = self.picoQueue[self.picoIndex]
 			self.picoIndex += 1
 			local dir = n.data
-			if dir == 3 then
+			if self.picoExact then
+				dir = math.clamp(dir, 0, 3)
+			elseif dir == 3 then
 				dir -= math.random(0, 1)
 			else
 				dir += math.random(0, 1)
