@@ -3,7 +3,7 @@
 -- its checkboxes (CheckboxPreferenceItem), the percentage slider
 -- (NumberPreferenceItem) and the description box at the bottom.
 --
--- Kept: Naughtyness, Downscroll, Strumline Background, Flashing Lights,
+-- Kept: Downscroll, Strumline Background, Flashing Lights,
 -- Camera Zooms, Subtitles, Pause on Unfocus.
 -- Debug Display shows the FPS counter (Engine/FpsCounter.luau).
 -- Left out because Roblox decides them: Launch in Fullscreen,
@@ -227,14 +227,6 @@ function PreferencesMenu.new(state)
 end
 
 function PreferencesMenu:createPrefItems()
-	self:createPrefItemCheckbox(
-		"Naughtyness",
-		"When enabled, raunchy content (such as swearing, etc.) is displayed.",
-		function(value)
-			Preferences.naughtyness = value
-		end,
-		Preferences.naughtyness
-	)
 	self:createPrefItemCheckbox(
 		"Downscroll",
 		"When enabled, notes move downwards toward the strumline at the bottom of the screen.",

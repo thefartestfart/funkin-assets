@@ -219,6 +219,9 @@ function AtlasText:render(camera)
 			UDim2.fromScale((self.x - camX * self.scrollX) / GAME_W, (self.y - camY * self.scrollY) / GAME_H)
 		label.Size = UDim2.fromScale(size.X / GAME_W, size.Y / GAME_H)
 		label.TextTransparency = 1 - self.alpha
+		if self.color then
+			label.TextColor3 = self.color
+		end
 		return
 	end
 	for _, c in self.chars do
@@ -229,6 +232,11 @@ function AtlasText:render(camera)
 		s.visible = self.visible
 		s.zIndex = self.zIndex
 		s.scrollX, s.scrollY = self.scrollX, self.scrollY
+		-- color: multiplies the letters, like FlxSprite.color (a white letter takes it, its black
+		-- outline stays black)
+		if self.color then
+			s.color = self.color
+		end
 		s:render(camera)
 	end
 end

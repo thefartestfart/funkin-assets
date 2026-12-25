@@ -7,7 +7,6 @@
 local Config = require(script.Parent.Parent.Config)
 
 local DEFAULTS = {
-	naughtyness = true,
 	downscroll = false,
 	strumlineBackgroundOpacity = 0,
 	flashingLights = Config.FLASHING_LIGHTS,
@@ -22,7 +21,8 @@ local DEFAULTS = {
 }
 
 local Preferences = {
-	-- swearing and the like (FEATURE_NAUGHTYNESS)
+	-- swearing and the like (FEATURE_NAUGHTYNESS): always on, the menu no longer has it (the game's
+	-- own pictures and sounds are the censored ones), and an old save can't turn it off
 	naughtyness = true,
 	-- notes move down toward a strumline at the bottom
 	downscroll = false,

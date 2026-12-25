@@ -156,7 +156,25 @@ function Bot:onSend(action: string, data: any?)
 end
 
 -- the song asks the bot for its hits as the other side's notes come up (see Play's versus code)
+-- the bot's fair score, out of 1,000,000 like the players' (Play/Versus.luau): points out of the
+-- best its side's chart allows
+local BOT_NO_POINTS = { phantomnote = true, trickyhell = true, trickydeath = true, ringnote = true }
+local BOT_POINTS = { sick = 500, good = 300, bad = 100 }
+local function botNotePoints(n: any): number
+	if n.kind and BOT_NO_POINTS[n.kind] then
+		return 0
+	end
+	return 500 + 250 * math.max(0, n.length or 0) / 1000
+end
+
 function Bot:play(notes: { any }, songPos: number, sent: { [any]: boolean })
+	if not self.maxPoints then
+		self.maxPoints = 0
+		for _, n in notes do
+			self.maxPoints += botNotePoints(n)
+		end
+	end
+	self.points = self.points or 0
 	self.cpuScore = self.cpuScore or 0
 	self.cpuMisses = self.cpuMisses or 0
 	self.hits = self.hits or 0
@@ -181,7 +199,14 @@ function Bot:play(notes: { any }, songPos: number, sent: { [any]: boolean })
 				if r ~= "bad" then
 					self.goodHits = (self.goodHits or 0) + 1
 				end
-				self.cpuScore += if r == "sick" then 350 elseif r == "good" then 200 else 100
+				if botNotePoints(n) > 0 then
+					-- the note's timing points, and its hold held to the end
+					self.points += BOT_POINTS[r] + 250 * math.max(0, n.length or 0) / 1000
+				end
+				local maxP = self.maxPoints :: number
+				self.cpuScore = if maxP > 0
+					then math.clamp(math.floor(1000000 * self.points / maxP + 0.5), 0, 1000000)
+					else 1000000
 				dispatch("remote", { kind = "hit", data = { t = n.time, d = n.data % 4, r = r } })
 			end
 		end

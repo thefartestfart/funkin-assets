@@ -220,7 +220,6 @@ Config.CHARACTERS = {
 	{ id = "monster-christmas", name = "Monster (Christmas)" },
 	{ id = "senpai-angry", name = "Angry Senpai" },
 	{ id = "whitty-ballistic", name = "Whitty (Ballistic)" },
-	{ id = "pico-whitty", name = "Pico (Whitty)" },
 	{ id = "dpz_kapi-angry", name = "Kapi (Angry)" },
 	{ id = "dpz_kapi-new", name = "Kapi (Week 2)" },
 	{ id = "dpz_kapi_gnw", name = "Game & Watch" },
@@ -290,16 +289,12 @@ Config.CHARACTERS = {
 	{ id = "needlemouse-corrupted", name = "Needlem0use (Act 3)" },
 	{ id = "sunky-og", name = "Sunky.MPEG (OG)" },
 	{ id = "garcellodead", name = "Garcello (Dead)" },
-	{ id = "bffrontxeno", name = "Boy (Final Escape)" },
 	{ id = "bfsaturn", name = "Boy (Sega Saturn)" },
 	{ id = "boy-encore", name = "Boy (Encore)" },
 	{ id = "boy-endless", name = "Boy (Endless)" },
 	{ id = "boy-fatal", name = "Boy (Fatality)" },
 	{ id = "boy-needle", name = "Boy (Needlem0use)" },
 	{ id = "boy-sunkeh", name = "Boy (Milk)" },
-	{ id = "boy-zzz", name = "Boy (Drop and Roll)" },
-	{ id = "boy-candy", name = "Boy (Wife Forever)" },
-	{ id = "piracy-boy", name = "Boy (Third Party)" },
 }
 
 -- backgrounds (only the player who picked it sees it)
@@ -382,7 +377,6 @@ Config.STAGES = {
 	{ id = "diablopraia", name = "Diablo (Beach)" },
 	{ id = "diablopraiaburns", name = "Diablo (Burning Beach)" },
 	{ id = "diablofinal", name = "Diablo (Final)" },
-	{ id = "boo", name = "Boo" },
 	{ id = "hide and seek", name = "Hide and Seek" },
 	{ id = "last-chance-sonic-mad", name = "Last Chance (Sonic)" },
 	{ id = "last-chance-pixel-mad", name = "Last Chance (Angry)" },

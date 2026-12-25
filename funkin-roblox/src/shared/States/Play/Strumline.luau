@@ -98,6 +98,9 @@ function Trail:setup(note: any, direction: number, scrollSpeed: number)
 	self.hitNote = false
 	self.missedNote = false
 	self.handledMiss = false
+	-- (a pooled trail starts its hold afresh: a match's held time and fair-score count)
+	self.heldMs = 0
+	self.fairCounted = false
 	self.visible = true
 	self.alpha = 1
 	self.cover = nil
@@ -900,6 +903,9 @@ function Strumline:update(dt: number, songPos: number)
 			self:killHold(h)
 		elseif h.hitNote and h.sustainLength <= 0 then
 			-- finished
+			if self.onHoldFinished and not h.missedNote then
+				self.onHoldFinished(h)
+			end
 			if self:isKeyHeld(dir) then
 				self:playPress(dir)
 			else
@@ -1009,15 +1015,6 @@ end
 ------------------------------------------------------------------------
 
 function Strumline:render(camera: any)
-	-- background: 4 receptors wide plus padding, the full screen tall, pinned to the top
-	local bgAlpha = Preferences.strumlineBackgroundOpacity / 100 * self.alpha
-	local bg = self.background
-	bg.Visible = bgAlpha > 0
-	if bg.Visible then
-		bg.BackgroundTransparency = 1 - bgAlpha
-		bg.ZIndex = Z_BACKGROUND
-		Sprite.place(bg, camera, self.x - BACKGROUND_PAD, 0, 4 * NOTE_SPACING + BACKGROUND_PAD * 2, GAME_H)
-	end
 	-- laneOffsets (a song script's per-lane shift, e.g. Fiddle Riddle's scrambled receptors):
 	-- the receptor, its notes, holds and hold covers move with it; splashes stay put
 	local offs = self.laneOffsets
@@ -1025,6 +1022,32 @@ function Strumline:render(camera: any)
 	-- notes grow or shrink around their middles, and the lanes spread with the width
 	local msx, msy = self.modScaleX or 1, self.modScaleY or 1
 	local modScaled = msx ~= 1 or msy ~= 1
+	-- background (Options > Strumline Background): only behind your own receptors, never the
+	-- opponent's; as wide as your lanes really are (4 as usual, wider when a song adds a key, like
+	-- Triple Trouble's ring in the middle, or spreads the lanes) plus the same padding either side,
+	-- the full screen tall, pinned to the top
+	local bgAlpha = if self.isPlayer then Preferences.strumlineBackgroundOpacity / 100 * self.alpha else 0
+	local bg = self.background
+	bg.Visible = bgAlpha > 0
+	if bg.Visible then
+		local left, right = math.huge, -math.huge
+		for d = 0, #self.strums - 1 do
+			local o = offs and offs[d]
+			local lx = self.x + d * NOTE_SPACING * msx + (if o then o.x else 0)
+			left = math.min(left, lx)
+			right = math.max(right, lx + NOTE_SPACING * msx)
+		end
+		-- keys a song adds outside the four lanes (extraKeys: sprites with x and width)
+		for _, k in self.extraKeys or {} do
+			if k.x and k.width and k.visible ~= false then
+				left = math.min(left, k.x)
+				right = math.max(right, k.x + k.width)
+			end
+		end
+		bg.BackgroundTransparency = 1 - bgAlpha
+		bg.ZIndex = Z_BACKGROUND
+		Sprite.place(bg, camera, left - BACKGROUND_PAD, 0, right - left + BACKGROUND_PAD * 2, GAME_H)
+	end
 	local function shifted(obj: any, dir: number?, draw: () -> (), scaleIt: boolean?)
 		local o = offs and dir and offs[dir]
 		local ox, oy = 0, 0

@@ -7,6 +7,12 @@
 -- song (Config.REMOTE_DISPLAY_DELAY_MS) and are hit, missed and let go as their messages arrive,
 -- with their own note skin and splashes. The health bar is a tug of war: your hits pull it your
 -- way, theirs pull it back. Nobody dies; the higher score wins.
+--
+-- The score is fair between the two sides, whose charts can have very different note counts: each
+-- player's score is out of 1,000,000, the share of the best their own side allows (every note hit
+-- dead on, every hold held to the end). Two perfect runs tie at 1,000,000 exactly, and the same
+-- accuracy on either side gives the same score. Misses, dropped holds and stray presses cost a
+-- share of your own side too.
 
 local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
@@ -77,6 +83,37 @@ local function accuracyText(a: number?): string
 	return string.format("%.2f%%", math.clamp(a, 0, 1) * 100)
 end
 
+-- the fair score's parts (Play's own scoring: a note is worth up to 500, a held hold 250 a second,
+-- a stray press costs 10)
+local FAIR_MAX = 1000000
+local NOTE_POINTS = 500
+local HOLD_POINTS_PER_SECOND = 250
+local GHOST_POINTS = 10
+
+-- notes that score nothing when played right (left alone, or taken by another key)
+local NO_POINTS = { phantomnote = true, trickyhell = true, trickydeath = true, ringnote = true }
+
+-- the best a side's chart allows
+local function maxPointsOf(notes: { any }?): number
+	local total = 0
+	for _, n in notes or {} do
+		if n.kind and NO_POINTS[n.kind] then
+			continue
+		end
+		total += NOTE_POINTS + HOLD_POINTS_PER_SECOND * math.max(0, n.length or 0) / 1000
+	end
+	return total
+end
+
+local function fairOf(points: number, maxPoints: number): number
+	if maxPoints <= 0 then
+		return FAIR_MAX
+	end
+	return math.clamp(math.floor(FAIR_MAX * points / maxPoints + 0.5), 0, FAIR_MAX)
+end
+Versus.fairOf = fairOf
+Versus.maxPointsOf = maxPointsOf
+
 function Versus.new(play: any): any
 	local self = setmetatable({}, Versus) :: any
 	local v = play.versus
@@ -89,6 +126,16 @@ function Versus.new(play: any): any
 	self.theirAccuracy = nil :: number?
 	self.lastScoreSent = -1
 	self.scoreTimer = 0
+	-- the fair score: my points so far out of the best my own side's chart allows
+	self.fairPoints = 0
+	self.maxPoints = maxPointsOf(play.playerStrumline and play.playerStrumline.noteData)
+	if play.playerStrumline then
+		play.playerStrumline.onHoldFinished = function(h: any)
+			if h.scoreable then
+				self:fairHold(h, true)
+			end
+		end
+	end
 	self.leaveTimer = 0
 	self.handles = {} :: { () -> () }
 
@@ -147,8 +194,7 @@ function Versus.new(play: any): any
 	table.insert(
 		self.handles,
 		Net.on("opponentLeft", function()
-			self.opponentLeft = true
-			self:showBanner(string.upper(v.them.name) .. " LEFT")
+			self:onOpponentLeft()
 		end)
 	)
 	table.insert(
@@ -209,6 +255,30 @@ end
 
 function Versus:localDrop(h: any)
 	Net.send("drop", { t = h.strumTime, d = h.direction })
+end
+
+-- fair score: a hit's timing points (a late or early hit never takes points away), a hold's held
+-- time (all of it once held to the end), a stray press
+function Versus:fairHit(score: number)
+	self.fairPoints += math.max(0, score)
+end
+
+function Versus:fairHold(h: any, finished: boolean)
+	if h.fairCounted then
+		return
+	end
+	h.fairCounted = true
+	local full = math.max(0, h.fullSustainLength or 0)
+	local held = if finished then full else math.clamp(h.heldMs or 0, 0, full)
+	self.fairPoints += HOLD_POINTS_PER_SECOND * held / 1000
+end
+
+function Versus:fairGhost()
+	self.fairPoints -= GHOST_POINTS
+end
+
+function Versus:fairScore(): number
+	return fairOf(self.fairPoints, self.maxPoints)
 end
 
 function Versus:ghost(direction: number)
@@ -331,9 +401,12 @@ end
 
 function Versus:update(dt: number)
 	local play = self.play
+	if self.leftText then
+		self.leftText:update(dt)
+	end
 	-- my score, now and then, so their screen can show it
 	self.scoreTimer += dt
-	local score = math.floor(play.songScore)
+	local score = self:fairScore()
 	local misses = play.tallies.missed
 	local acc = accuracyOf(play.tallies)
 	if self.scoreTimer >= 0.5 and (score ~= self.lastScoreSent or misses ~= self.lastMissesSent) then
@@ -620,6 +693,9 @@ function Versus:render()
 	if self.banner then
 		self.banner:render(nil)
 	end
+	if self.leftText then
+		self.leftText:render(nil)
+	end
 end
 
 ------------------------------------------------------------------------
@@ -645,11 +721,44 @@ function Versus:hideBanner()
 	end
 end
 
+-- the other player left (quit, or lost their connection): the song stops, a red line in the
+-- game's own lettering says so, and the match is mine (the results come from the server, or right
+-- here when it doesn't answer); ACCEPT goes back to the lobby
+function Versus:onOpponentLeft()
+	if self.opponentLeft then
+		return
+	end
+	self.opponentLeft = true
+	local play = self.play
+	if not play.songEnded then
+		play.songEnded = true
+		if play.songAudio then
+			play.songAudio:pause()
+		end
+	end
+	local t = AtlasText.new(play.overlayLayer, 0, 110, "OPPONENT HAS LEFT THE MATCH", "bold")
+	t.color = Color3.fromRGB(255, 40, 40)
+	t.zIndex = 9500
+	t:screenCenterX()
+	self.leftText = t
+	task.delay(3, function()
+		if not self.resultsShown and not self.leaving then
+			local mine = tostring(self.v.me.name)
+			self:showResults({
+				reason = "left",
+				results = {
+					me = { name = mine, score = self:fairScore(), misses = play.tallies.missed, accuracy = accuracyOf(play.tallies) or 1 },
+				},
+			})
+		end
+	end)
+end
+
 function Versus:finish()
 	local play = self.play
 	local t = play.tallies
 	Net.send("finish", {
-		score = math.floor(play.songScore),
+		score = self:fairScore(),
 		misses = t.missed,
 		accuracy = accuracyOf(t) or 1,
 	})
@@ -677,7 +786,7 @@ function Versus:showResults(msg: any)
 		then "TIE"
 		elseif top and top.name == self.v.me.name then "YOU WIN"
 		else string.upper(top and top.name or "") .. " WINS"
-	if msg.reason == "left" and not self.play.songEnded then
+	if msg.reason == "left" and (self.opponentLeft or not self.play.songEnded) then
 		title = "YOU WIN"
 	end
 	local b = AtlasText.new(self.play.overlayLayer, 0, GAME_H / 2 - 120, title, "bold")
@@ -696,6 +805,7 @@ function Versus:showResults(msg: any)
 			)
 		)
 	end
+	table.insert(lines, "Each score is out of 1000000 for that side's own notes")
 	table.insert(lines, "")
 	table.insert(lines, "Press " .. Controls.buttonName("ACCEPT") .. " to go back")
 	local label = Instance.new("TextLabel")
@@ -728,6 +838,10 @@ function Versus:destroy()
 		off()
 	end
 	self:hideBanner()
+	if self.leftText then
+		self.leftText:destroy()
+		self.leftText = nil
+	end
 	self.myTag:Destroy()
 	self.theirTag:Destroy()
 	self.theirScoreText:Destroy()

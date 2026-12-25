@@ -760,6 +760,8 @@ function SonicExe:setupRing()
 	strum.scrollX, strum.scrollY = 0, 0
 	strum.zIndex = 5
 	r.strum = strum
+	-- the Strumline Background takes the ring receptor in too, like a fifth key
+	line.extraKeys = { strum }
 	-- alignIncomingNotes: the ring notes ride the middle of the ring receptor
 	local ks = line.kindStyles and line.kindStyles.ringnote
 	if ks then

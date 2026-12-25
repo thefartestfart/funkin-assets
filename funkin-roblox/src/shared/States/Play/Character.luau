@@ -22,6 +22,8 @@ local DIRECTIONS = { "LEFT", "DOWN", "UP", "RIGHT" }
 local Character = {}
 Character.__index = Character
 
+local DEATH_LABELS = { ["Death Intro"] = true, ["Death Loop"] = true, ["Death Confirm"] = true }
+
 local function startsWith(s: string, prefix: string): boolean
 	return string.sub(s, 1, #prefix) == prefix
 end
@@ -125,6 +127,18 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 			if kind == "sparrow" then
 				lastSheet = { kind = kind, path = path }
 			end
+		elseif
+			a.prefix
+			and DEATH_LABELS[a.prefix]
+			and mainKind == "animate"
+			and mainPath == "characters/boy"
+			and main
+			and main.data
+			and not main:_findLabel(a.prefix, false)
+		then
+			-- Boy's death lives in its own atlas (characters/boy-death); a costume made for an older
+			-- base game (Boy in Wife Forever) still looks for it in the main one, where it no longer is
+			kind, path = "animate", "characters/boy-death"
 		elseif
 			a.prefix
 			and lastSheet

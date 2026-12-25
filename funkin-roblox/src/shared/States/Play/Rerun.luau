@@ -191,12 +191,15 @@ local function stepSeconds(steps: number): number
 end
 
 local function findProp(stage: any, name: string): any?
+	-- (Stage.namedProps keeps the last prop of a name: Powerjack lists "skyp3" twice, and the first
+	-- one's picture isn't in the mod)
+	local found = nil
 	for _, p in stage.props do
 		if p.propName == name then
-			return p
+			found = p
 		end
 	end
-	return nil
+	return found
 end
 
 local function slotOf(name: any): string?

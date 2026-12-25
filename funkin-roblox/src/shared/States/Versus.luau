@@ -20,6 +20,7 @@ local Controls = require(Engine.Controls)
 local MobileControls = require(Engine.MobileControls)
 local Sprite = require(Engine.Sprite)
 local VersusConfig = require(Funkin.Versus.Config)
+local PreviewFit = require(Funkin.Versus.PreviewFit)
 local Net = require(Funkin.Versus.Net)
 local FreeplayFolder = script.Parent:FindFirstChild("Freeplay") :: Instance
 local Parts = require(FreeplayFolder:FindFirstChild("Parts") :: ModuleScript) :: any
@@ -54,9 +55,9 @@ local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
 
 local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
-	{ id = "cpu", text = "Vs CPU", label = "PRACTICE" },
+	{ id = "cpu", text = "Vs Bot", label = "PRACTICE" },
 	{ id = "character", label = "CHARACTER", list = VersusConfig.CHARACTERS },
-	{ id = "cpuCharacter", label = "CPU CHARACTER", list = VersusConfig.CPU_CHARACTERS },
+	{ id = "cpuCharacter", label = "BOT CHARACTER", list = VersusConfig.CPU_CHARACTERS },
 	{ id = "stage", label = "BACKGROUND", list = VersusConfig.STAGES },
 	{ id = "noteskin", label = "NOTE SKIN", list = VersusConfig.NOTESKINS },
 	{ id = "splash", label = "NOTE SPLASH", list = VersusConfig.SPLASHES },
@@ -662,8 +663,17 @@ function Versus:buildPreview()
 				c:setScale(c.scale * k)
 				l, t, r, b = c:visualBox()
 			end
-			c.x += PREVIEW_X - (l + r) / 2
-			c.y += PREVIEW_FEET - b
+			-- PreviewFit: what each pick's drawn body measured (its frame box can be mostly empty space),
+			-- so every body comes out the same height on the card
+			local fit = PreviewFit[self.loadout.character]
+			local dx, db = 0, 0
+			if fit then
+				c:setScale(c.scale * fit.k)
+				l, t, r, b = c:visualBox()
+				dx, db = fit.dx * c.scale, fit.db * c.scale
+			end
+			c.x += PREVIEW_X - (l + r) / 2 - dx
+			c.y += PREVIEW_FEET - b - db
 		end
 		c.zIndex = 1
 		self.char = c
@@ -705,7 +715,7 @@ function Versus:pick()
 			if id == "quick" then
 				self:startSearching("LOOKING FOR AN OPPONENT", true)
 			else
-				self:startSearching("GETTING THE CPU READY", false)
+				self:startSearching("GETTING THE BOT READY", false)
 				local cpuId = self.loadout.cpuCharacter
 				if not cpuId or cpuId == "random" then
 					cpuId = VersusConfig.CHARACTERS[math.random(1, #VersusConfig.CHARACTERS)].id
@@ -713,7 +723,7 @@ function Versus:pick()
 				local cpuChar = { id = cpuId }
 				local skin = VersusConfig.NOTESKINS[math.random(1, #VersusConfig.NOTESKINS)]
 				Net.bot(self.loadout, {
-					name = "CPU",
+					name = "Bot",
 					character = cpuChar.id,
 					noteskin = skin.id,
 					splash = VersusConfig.SPLASHES[math.random(1, #VersusConfig.SPLASHES)].id,

@@ -90187,6 +90187,11 @@ Config.SCREENS = {
 -- for the original rule.
 Config.UNLOCK_ALL_CHARACTERS = true
 
+-- Warnings in the output for animations a character's or prop's data lists but its pictures don't
+-- have. Most come from the mods' own data (leftover entries that never had art), so they stay off;
+-- turn this on to see them while porting.
+Config.DEBUG_ANIMATION_WARNINGS = false
+
 return Config
 ]]></string>
         </Properties>
@@ -141382,6 +141387,7 @@ trending--only on x
 local Assets = require(script.Parent.Assets)
 local Warm = require(script.Parent.Warm)
 local Canvas = require(script.Parent.Canvas)
+local Config = require(script.Parent.Parent.Config)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 
@@ -141507,7 +141513,7 @@ function AnimateSprite:addByFrameLabel(name: string, label: string, fps: number?
 				table.insert(anim.frames, i)
 			end
 		end
-		if #anim.frames == 0 then
+		if #anim.frames == 0 and Config.DEBUG_ANIMATION_WARNINGS then
 			warn(
 				"[Funkin] No "
 					.. (if symbol then "symbol" else "frame label")
@@ -141547,7 +141553,7 @@ function AnimateSprite:addByFrameLabelIndices(
 				end
 			end
 		end
-		if #anim.frames == 0 then
+		if #anim.frames == 0 and Config.DEBUG_ANIMATION_WARNINGS then
 			warn("[Funkin] No frames for '" .. label .. "' with those numbers in " .. self.gui.Name)
 		end
 	else
@@ -142512,6 +142518,9 @@ function AtlasText:render(camera)
 			UDim2.fromScale((self.x - camX * self.scrollX) / GAME_W, (self.y - camY * self.scrollY) / GAME_H)
 		label.Size = UDim2.fromScale(size.X / GAME_W, size.Y / GAME_H)
 		label.TextTransparency = 1 - self.alpha
+		if self.color then
+			label.TextColor3 = self.color
+		end
 		return
 	end
 	for _, c in self.chars do
@@ -142522,6 +142531,11 @@ function AtlasText:render(camera)
 		s.visible = self.visible
 		s.zIndex = self.zIndex
 		s.scrollX, s.scrollY = self.scrollX, self.scrollY
+		-- color: multiplies the letters, like FlxSprite.color (a white letter takes it, its black
+		-- outline stays black)
+		if self.color then
+			s.color = self.color
+		end
 		s:render(camera)
 	end
 end
@@ -146192,7 +146206,6 @@ return Persist
 local Config = require(script.Parent.Parent.Config)
 
 local DEFAULTS = {
-	naughtyness = true,
 	downscroll = false,
 	strumlineBackgroundOpacity = 0,
 	flashingLights = Config.FLASHING_LIGHTS,
@@ -146207,7 +146220,8 @@ local DEFAULTS = {
 }
 
 local Preferences = {
-	-- swearing and the like (FEATURE_NAUGHTYNESS)
+	-- swearing and the like (FEATURE_NAUGHTYNESS): always on, the menu no longer has it (the game's
+	-- own pictures and sounds are the censored ones), and an old save can't turn it off
 	naughtyness = true,
 	-- notes move down toward a strumline at the bottom
 	downscroll = false,
@@ -146614,6 +146628,7 @@ return ScreenFx
 local Assets = require(script.Parent.Assets)
 local Warm = require(script.Parent.Warm)
 local Canvas = require(script.Parent.Canvas)
+local Config = require(script.Parent.Parent.Config)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 
@@ -146883,7 +146898,9 @@ function Sprite:addByPrefix(name: string, prefix: string, fps: number?, looped: 
 		end)
 		anim.frames = found
 		if #found == 0 then
-			warn("[Funkin] No frames start with '" .. prefix .. "' in " .. tostring(self.gui.Name))
+			if Config.DEBUG_ANIMATION_WARNINGS then
+				warn("[Funkin] No frames start with '" .. prefix .. "' in " .. tostring(self.gui.Name))
+			end
 		end
 	else
 		anim.frames = self:_fakeFrames(name, prefix, 1)
@@ -146955,7 +146972,9 @@ function Sprite:addByIndices(
 			end
 		end
 		if #anim.frames == 0 then
-			warn("[Funkin] No frames for '" .. prefix .. "' with those numbers in " .. tostring(self.gui.Name))
+			if Config.DEBUG_ANIMATION_WARNINGS then
+				warn("[Funkin] No frames for '" .. prefix .. "' with those numbers in " .. tostring(self.gui.Name))
+			end
 		end
 	else
 		anim.frames = self:_fakeFrames(name, prefix, #indices)
@@ -173223,7 +173242,7 @@ return Page
 -- its checkboxes (CheckboxPreferenceItem), the percentage slider
 -- (NumberPreferenceItem) and the description box at the bottom.
 --
--- Kept: Naughtyness, Downscroll, Strumline Background, Flashing Lights,
+-- Kept: Downscroll, Strumline Background, Flashing Lights,
 -- Camera Zooms, Subtitles, Pause on Unfocus.
 -- Debug Display shows the FPS counter (Engine/FpsCounter.luau).
 -- Left out because Roblox decides them: Launch in Fullscreen,
@@ -173447,14 +173466,6 @@ function PreferencesMenu.new(state)
 end
 
 function PreferencesMenu:createPrefItems()
-	self:createPrefItemCheckbox(
-		"Naughtyness",
-		"When enabled, raunchy content (such as swearing, etc.) is displayed.",
-		function(value)
-			Preferences.naughtyness = value
-		end,
-		Preferences.naughtyness
-	)
 	self:createPrefItemCheckbox(
 		"Downscroll",
 		"When enabled, notes move downwards toward the strumline at the bottom of the screen.",
@@ -174905,6 +174916,9 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	self.scripts:playerNoteHit(n)
 	if n.scoreable then
 		self.tallies.totalNotesHit += 1
+		if self.vs then
+			self.vs:fairHit(score)
+		end
 		self:applyScore(score, judgement, healthChange, isComboBreak)
 		self:popUpScore(judgement)
 	end
@@ -175026,6 +175040,9 @@ function Play:ghostNoteMiss(direction: number)
 	end
 	self.health += HEALTH_GHOST_MISS_PENALTY
 	self.songScore += SCORE_GHOST_MISS_PENALTY
+	if self.vs then
+		self.vs:fairGhost()
+	end
 	self:myVoices(0)
 	Audio.playOnce("missnote" .. math.random(1, 3), 0.1 + math.random() * 0.1)
 	if self.vs then
@@ -175119,7 +175136,7 @@ function Play:botPlay(songPos: number)
 		line:pressKey(dir, "bot")
 		self:goodNoteHit(n, now)
 		line:playConfirm(dir)
-		local hold = (n.sustainLength or n.length or (n.noteData and n.noteData.l) or 0)
+		local hold = (n.noteData and n.noteData.length) or 0
 		self.botHeld[dir] = n.strumTime + math.max(hold, 0) + 90
 	end
 	for dir, untilMs in self.botHeld do
@@ -175206,6 +175223,8 @@ function Play:processNotes(dt: number)
 			if h.scoreable then
 				self.health += HEALTH_HOLD_BONUS_PER_SECOND * dt
 				self.songScore += SCORE_HOLD_BONUS_PER_SECOND * dt
+				-- (a match counts how long each hold was held, for its fair score)
+				h.heldMs = (h.heldMs or 0) + dt * 1000
 			end
 			-- a stand-in keeps singing while the note is held (real characters check the keys)
 			local boy = self.stage:getCharacter("boy")
@@ -175218,6 +175237,9 @@ function Play:processNotes(dt: number)
 			h.handledMiss = true
 			if self.vs and h.hitNote then
 				self.vs:localDrop(h)
+				if h.scoreable then
+					self.vs:fairHold(h, false)
+				end
 			end
 			-- (onNoteHoldDrop cancelled: VS Sonic.exe 2.5's rings take the drop)
 			if
@@ -178540,6 +178562,8 @@ local DIRECTIONS = { "LEFT", "DOWN", "UP", "RIGHT" }
 local Character = {}
 Character.__index = Character
 
+local DEATH_LABELS = { ["Death Intro"] = true, ["Death Loop"] = true, ["Death Confirm"] = true }
+
 local function startsWith(s: string, prefix: string): boolean
 	return string.sub(s, 1, #prefix) == prefix
 end
@@ -178643,6 +178667,18 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 			if kind == "sparrow" then
 				lastSheet = { kind = kind, path = path }
 			end
+		elseif
+			a.prefix
+			and DEATH_LABELS[a.prefix]
+			and mainKind == "animate"
+			and mainPath == "characters/boy"
+			and main
+			and main.data
+			and not main:_findLabel(a.prefix, false)
+		then
+			-- Boy's death lives in its own atlas (characters/boy-death); a costume made for an older
+			-- base game (Boy in Wife Forever) still looks for it in the main one, where it no longer is
+			kind, path = "animate", "characters/boy-death"
 		elseif
 			a.prefix
 			and lastSheet
@@ -184861,12 +184897,15 @@ local function stepSeconds(steps: number): number
 end
 
 local function findProp(stage: any, name: string): any?
+	-- (Stage.namedProps keeps the last prop of a name: Powerjack lists "skyp3" twice, and the first
+	-- one's picture isn't in the mod)
+	local found = nil
 	for _, p in stage.props do
 		if p.propName == name then
-			return p
+			found = p
 		end
 	end
-	return nil
+	return found
 end
 
 local function slotOf(name: any): string?
@@ -191126,7 +191165,7 @@ local MixLengths = require(Funkin.Data.MixLengths) :: { [string]: number }
 -- file that an earlier upload left in AssetIds must not play over it
 local MIXED_IN: { [string]: boolean } = { twisted = true }
 -- (Hellclown: the user asked for its separate music and vocals back, 2026-12-25)
-local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true, twisted = true, hellclown = true }
+local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true, twisted = true, hellclown = true, hijinx = true }
 -- one-file audios made without a singer (the encore boy's vocals have no variation ending, so the
 -- mixing tool missed them): these play from their separate files instead
 local BAD_MIX: { [string]: boolean } = {
@@ -192497,6 +192536,8 @@ function SonicExe:setupRing()
 	strum.scrollX, strum.scrollY = 0, 0
 	strum.zIndex = 5
 	r.strum = strum
+	-- the Strumline Background takes the ring receptor in too, like a fifth key
+	line.extraKeys = { strum }
 	-- alignIncomingNotes: the ring notes ride the middle of the ring receptor
 	local ks = line.kindStyles and line.kindStyles.ringnote
 	if ks then
@@ -195214,6 +195255,11 @@ local function makeProp(parent: Instance, lib: string, prop: any)
 			-- draws animated instead): nothing to show as a still picture
 			s = Sprite.solid(parent, Color3.new(0, 0, 0), 1, 1, prop.name)
 			scale = { 0, 0 }
+		elseif not Assets.hasData("Images", path) and not Assets.hasData("Atlases", path) and not string.find(asset, "/", 1, true) then
+			-- a picture the mod itself doesn't have (Powerjack's first "skyp3" and "fog" name files called
+			-- image6 and image7 that were never shipped): it draws nothing there either
+			s = Sprite.solid(parent, Color3.new(0, 0, 0), 1, 1, prop.name)
+			scale = { 0, 0 }
 		else
 			s = Sprite.image(parent, path, Color3.fromRGB(40, 40, 50), Vector2.new(1280, 720), prop.name)
 		end
@@ -195776,6 +195822,9 @@ function Trail:setup(note: any, direction: number, scrollSpeed: number)
 	self.hitNote = false
 	self.missedNote = false
 	self.handledMiss = false
+	-- (a pooled trail starts its hold afresh: a match's held time and fair-score count)
+	self.heldMs = 0
+	self.fairCounted = false
 	self.visible = true
 	self.alpha = 1
 	self.cover = nil
@@ -196578,6 +196627,9 @@ function Strumline:update(dt: number, songPos: number)
 			self:killHold(h)
 		elseif h.hitNote and h.sustainLength <= 0 then
 			-- finished
+			if self.onHoldFinished and not h.missedNote then
+				self.onHoldFinished(h)
+			end
 			if self:isKeyHeld(dir) then
 				self:playPress(dir)
 			else
@@ -196687,15 +196739,6 @@ end
 ------------------------------------------------------------------------
 
 function Strumline:render(camera: any)
-	-- background: 4 receptors wide plus padding, the full screen tall, pinned to the top
-	local bgAlpha = Preferences.strumlineBackgroundOpacity / 100 * self.alpha
-	local bg = self.background
-	bg.Visible = bgAlpha > 0
-	if bg.Visible then
-		bg.BackgroundTransparency = 1 - bgAlpha
-		bg.ZIndex = Z_BACKGROUND
-		Sprite.place(bg, camera, self.x - BACKGROUND_PAD, 0, 4 * NOTE_SPACING + BACKGROUND_PAD * 2, GAME_H)
-	end
 	-- laneOffsets (a song script's per-lane shift, e.g. Fiddle Riddle's scrambled receptors):
 	-- the receptor, its notes, holds and hold covers move with it; splashes stay put
 	local offs = self.laneOffsets
@@ -196703,6 +196746,32 @@ function Strumline:render(camera: any)
 	-- notes grow or shrink around their middles, and the lanes spread with the width
 	local msx, msy = self.modScaleX or 1, self.modScaleY or 1
 	local modScaled = msx ~= 1 or msy ~= 1
+	-- background (Options > Strumline Background): only behind your own receptors, never the
+	-- opponent's; as wide as your lanes really are (4 as usual, wider when a song adds a key, like
+	-- Triple Trouble's ring in the middle, or spreads the lanes) plus the same padding either side,
+	-- the full screen tall, pinned to the top
+	local bgAlpha = if self.isPlayer then Preferences.strumlineBackgroundOpacity / 100 * self.alpha else 0
+	local bg = self.background
+	bg.Visible = bgAlpha > 0
+	if bg.Visible then
+		local left, right = math.huge, -math.huge
+		for d = 0, #self.strums - 1 do
+			local o = offs and offs[d]
+			local lx = self.x + d * NOTE_SPACING * msx + (if o then o.x else 0)
+			left = math.min(left, lx)
+			right = math.max(right, lx + NOTE_SPACING * msx)
+		end
+		-- keys a song adds outside the four lanes (extraKeys: sprites with x and width)
+		for _, k in self.extraKeys or {} do
+			if k.x and k.width and k.visible ~= false then
+				left = math.min(left, k.x)
+				right = math.max(right, k.x + k.width)
+			end
+		end
+		bg.BackgroundTransparency = 1 - bgAlpha
+		bg.ZIndex = Z_BACKGROUND
+		Sprite.place(bg, camera, left - BACKGROUND_PAD, 0, right - left + BACKGROUND_PAD * 2, GAME_H)
+	end
 	local function shifted(obj: any, dir: number?, draw: () -> (), scaleIt: boolean?)
 		local o = offs and dir and offs[dir]
 		local ox, oy = 0, 0
@@ -197606,6 +197675,12 @@ return Tricky
 -- song (Config.REMOTE_DISPLAY_DELAY_MS) and are hit, missed and let go as their messages arrive,
 -- with their own note skin and splashes. The health bar is a tug of war: your hits pull it your
 -- way, theirs pull it back. Nobody dies; the higher score wins.
+--
+-- The score is fair between the two sides, whose charts can have very different note counts: each
+-- player's score is out of 1,000,000, the share of the best their own side allows (every note hit
+-- dead on, every hold held to the end). Two perfect runs tie at 1,000,000 exactly, and the same
+-- accuracy on either side gives the same score. Misses, dropped holds and stray presses cost a
+-- share of your own side too.
 
 local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
@@ -197676,6 +197751,37 @@ local function accuracyText(a: number?): string
 	return string.format("%.2f%%", math.clamp(a, 0, 1) * 100)
 end
 
+-- the fair score's parts (Play's own scoring: a note is worth up to 500, a held hold 250 a second,
+-- a stray press costs 10)
+local FAIR_MAX = 1000000
+local NOTE_POINTS = 500
+local HOLD_POINTS_PER_SECOND = 250
+local GHOST_POINTS = 10
+
+-- notes that score nothing when played right (left alone, or taken by another key)
+local NO_POINTS = { phantomnote = true, trickyhell = true, trickydeath = true, ringnote = true }
+
+-- the best a side's chart allows
+local function maxPointsOf(notes: { any }?): number
+	local total = 0
+	for _, n in notes or {} do
+		if n.kind and NO_POINTS[n.kind] then
+			continue
+		end
+		total += NOTE_POINTS + HOLD_POINTS_PER_SECOND * math.max(0, n.length or 0) / 1000
+	end
+	return total
+end
+
+local function fairOf(points: number, maxPoints: number): number
+	if maxPoints <= 0 then
+		return FAIR_MAX
+	end
+	return math.clamp(math.floor(FAIR_MAX * points / maxPoints + 0.5), 0, FAIR_MAX)
+end
+Versus.fairOf = fairOf
+Versus.maxPointsOf = maxPointsOf
+
 function Versus.new(play: any): any
 	local self = setmetatable({}, Versus) :: any
 	local v = play.versus
@@ -197688,6 +197794,16 @@ function Versus.new(play: any): any
 	self.theirAccuracy = nil :: number?
 	self.lastScoreSent = -1
 	self.scoreTimer = 0
+	-- the fair score: my points so far out of the best my own side's chart allows
+	self.fairPoints = 0
+	self.maxPoints = maxPointsOf(play.playerStrumline and play.playerStrumline.noteData)
+	if play.playerStrumline then
+		play.playerStrumline.onHoldFinished = function(h: any)
+			if h.scoreable then
+				self:fairHold(h, true)
+			end
+		end
+	end
 	self.leaveTimer = 0
 	self.handles = {} :: { () -> () }
 
@@ -197746,8 +197862,7 @@ function Versus.new(play: any): any
 	table.insert(
 		self.handles,
 		Net.on("opponentLeft", function()
-			self.opponentLeft = true
-			self:showBanner(string.upper(v.them.name) .. " LEFT")
+			self:onOpponentLeft()
 		end)
 	)
 	table.insert(
@@ -197808,6 +197923,30 @@ end
 
 function Versus:localDrop(h: any)
 	Net.send("drop", { t = h.strumTime, d = h.direction })
+end
+
+-- fair score: a hit's timing points (a late or early hit never takes points away), a hold's held
+-- time (all of it once held to the end), a stray press
+function Versus:fairHit(score: number)
+	self.fairPoints += math.max(0, score)
+end
+
+function Versus:fairHold(h: any, finished: boolean)
+	if h.fairCounted then
+		return
+	end
+	h.fairCounted = true
+	local full = math.max(0, h.fullSustainLength or 0)
+	local held = if finished then full else math.clamp(h.heldMs or 0, 0, full)
+	self.fairPoints += HOLD_POINTS_PER_SECOND * held / 1000
+end
+
+function Versus:fairGhost()
+	self.fairPoints -= GHOST_POINTS
+end
+
+function Versus:fairScore(): number
+	return fairOf(self.fairPoints, self.maxPoints)
 end
 
 function Versus:ghost(direction: number)
@@ -197930,9 +198069,12 @@ end
 
 function Versus:update(dt: number)
 	local play = self.play
+	if self.leftText then
+		self.leftText:update(dt)
+	end
 	-- my score, now and then, so their screen can show it
 	self.scoreTimer += dt
-	local score = math.floor(play.songScore)
+	local score = self:fairScore()
 	local misses = play.tallies.missed
 	local acc = accuracyOf(play.tallies)
 	if self.scoreTimer >= 0.5 and (score ~= self.lastScoreSent or misses ~= self.lastMissesSent) then
@@ -198219,6 +198361,9 @@ function Versus:render()
 	if self.banner then
 		self.banner:render(nil)
 	end
+	if self.leftText then
+		self.leftText:render(nil)
+	end
 end
 
 ------------------------------------------------------------------------
@@ -198244,11 +198389,44 @@ function Versus:hideBanner()
 	end
 end
 
+-- the other player left (quit, or lost their connection): the song stops, a red line in the
+-- game's own lettering says so, and the match is mine (the results come from the server, or right
+-- here when it doesn't answer); ACCEPT goes back to the lobby
+function Versus:onOpponentLeft()
+	if self.opponentLeft then
+		return
+	end
+	self.opponentLeft = true
+	local play = self.play
+	if not play.songEnded then
+		play.songEnded = true
+		if play.songAudio then
+			play.songAudio:pause()
+		end
+	end
+	local t = AtlasText.new(play.overlayLayer, 0, 110, "OPPONENT HAS LEFT THE MATCH", "bold")
+	t.color = Color3.fromRGB(255, 40, 40)
+	t.zIndex = 9500
+	t:screenCenterX()
+	self.leftText = t
+	task.delay(3, function()
+		if not self.resultsShown and not self.leaving then
+			local mine = tostring(self.v.me.name)
+			self:showResults({
+				reason = "left",
+				results = {
+					me = { name = mine, score = self:fairScore(), misses = play.tallies.missed, accuracy = accuracyOf(play.tallies) or 1 },
+				},
+			})
+		end
+	end)
+end
+
 function Versus:finish()
 	local play = self.play
 	local t = play.tallies
 	Net.send("finish", {
-		score = math.floor(play.songScore),
+		score = self:fairScore(),
 		misses = t.missed,
 		accuracy = accuracyOf(t) or 1,
 	})
@@ -198276,7 +198454,7 @@ function Versus:showResults(msg: any)
 		then "TIE"
 		elseif top and top.name == self.v.me.name then "YOU WIN"
 		else string.upper(top and top.name or "") .. " WINS"
-	if msg.reason == "left" and not self.play.songEnded then
+	if msg.reason == "left" and (self.opponentLeft or not self.play.songEnded) then
 		title = "YOU WIN"
 	end
 	local b = AtlasText.new(self.play.overlayLayer, 0, GAME_H / 2 - 120, title, "bold")
@@ -198295,6 +198473,7 @@ function Versus:showResults(msg: any)
 			)
 		)
 	end
+	table.insert(lines, "Each score is out of 1000000 for that side's own notes")
 	table.insert(lines, "")
 	table.insert(lines, "Press " .. Controls.buttonName("ACCEPT") .. " to go back")
 	local label = Instance.new("TextLabel")
@@ -198327,6 +198506,10 @@ function Versus:destroy()
 		off()
 	end
 	self:hideBanner()
+	if self.leftText then
+		self.leftText:destroy()
+		self.leftText = nil
+	end
 	self.myTag:Destroy()
 	self.theirTag:Destroy()
 	self.theirScoreText:Destroy()
@@ -202162,6 +202345,7 @@ local Controls = require(Engine.Controls)
 local MobileControls = require(Engine.MobileControls)
 local Sprite = require(Engine.Sprite)
 local VersusConfig = require(Funkin.Versus.Config)
+local PreviewFit = require(Funkin.Versus.PreviewFit)
 local Net = require(Funkin.Versus.Net)
 local FreeplayFolder = script.Parent:FindFirstChild("Freeplay") :: Instance
 local Parts = require(FreeplayFolder:FindFirstChild("Parts") :: ModuleScript) :: any
@@ -202196,9 +202380,9 @@ local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
 
 local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
-	{ id = "cpu", text = "Vs CPU", label = "PRACTICE" },
+	{ id = "cpu", text = "Vs Bot", label = "PRACTICE" },
 	{ id = "character", label = "CHARACTER", list = VersusConfig.CHARACTERS },
-	{ id = "cpuCharacter", label = "CPU CHARACTER", list = VersusConfig.CPU_CHARACTERS },
+	{ id = "cpuCharacter", label = "BOT CHARACTER", list = VersusConfig.CPU_CHARACTERS },
 	{ id = "stage", label = "BACKGROUND", list = VersusConfig.STAGES },
 	{ id = "noteskin", label = "NOTE SKIN", list = VersusConfig.NOTESKINS },
 	{ id = "splash", label = "NOTE SPLASH", list = VersusConfig.SPLASHES },
@@ -202804,8 +202988,17 @@ function Versus:buildPreview()
 				c:setScale(c.scale * k)
 				l, t, r, b = c:visualBox()
 			end
-			c.x += PREVIEW_X - (l + r) / 2
-			c.y += PREVIEW_FEET - b
+			-- PreviewFit: what each pick's drawn body measured (its frame box can be mostly empty space),
+			-- so every body comes out the same height on the card
+			local fit = PreviewFit[self.loadout.character]
+			local dx, db = 0, 0
+			if fit then
+				c:setScale(c.scale * fit.k)
+				l, t, r, b = c:visualBox()
+				dx, db = fit.dx * c.scale, fit.db * c.scale
+			end
+			c.x += PREVIEW_X - (l + r) / 2 - dx
+			c.y += PREVIEW_FEET - b - db
 		end
 		c.zIndex = 1
 		self.char = c
@@ -202847,7 +203040,7 @@ function Versus:pick()
 			if id == "quick" then
 				self:startSearching("LOOKING FOR AN OPPONENT", true)
 			else
-				self:startSearching("GETTING THE CPU READY", false)
+				self:startSearching("GETTING THE BOT READY", false)
 				local cpuId = self.loadout.cpuCharacter
 				if not cpuId or cpuId == "random" then
 					cpuId = VersusConfig.CHARACTERS[math.random(1, #VersusConfig.CHARACTERS)].id
@@ -202855,7 +203048,7 @@ function Versus:pick()
 				local cpuChar = { id = cpuId }
 				local skin = VersusConfig.NOTESKINS[math.random(1, #VersusConfig.NOTESKINS)]
 				Net.bot(self.loadout, {
-					name = "CPU",
+					name = "Bot",
 					character = cpuChar.id,
 					noteskin = skin.id,
 					splash = VersusConfig.SPLASHES[math.random(1, #VersusConfig.SPLASHES)].id,
@@ -203415,7 +203608,6 @@ Config.CHARACTERS = {
 	{ id = "monster-christmas", name = "Monster (Christmas)" },
 	{ id = "senpai-angry", name = "Angry Senpai" },
 	{ id = "whitty-ballistic", name = "Whitty (Ballistic)" },
-	{ id = "pico-whitty", name = "Pico (Whitty)" },
 	{ id = "dpz_kapi-angry", name = "Kapi (Angry)" },
 	{ id = "dpz_kapi-new", name = "Kapi (Week 2)" },
 	{ id = "dpz_kapi_gnw", name = "Game & Watch" },
@@ -203485,16 +203677,12 @@ Config.CHARACTERS = {
 	{ id = "needlemouse-corrupted", name = "Needlem0use (Act 3)" },
 	{ id = "sunky-og", name = "Sunky.MPEG (OG)" },
 	{ id = "garcellodead", name = "Garcello (Dead)" },
-	{ id = "bffrontxeno", name = "Boy (Final Escape)" },
 	{ id = "bfsaturn", name = "Boy (Sega Saturn)" },
 	{ id = "boy-encore", name = "Boy (Encore)" },
 	{ id = "boy-endless", name = "Boy (Endless)" },
 	{ id = "boy-fatal", name = "Boy (Fatality)" },
 	{ id = "boy-needle", name = "Boy (Needlem0use)" },
 	{ id = "boy-sunkeh", name = "Boy (Milk)" },
-	{ id = "boy-zzz", name = "Boy (Drop and Roll)" },
-	{ id = "boy-candy", name = "Boy (Wife Forever)" },
-	{ id = "piracy-boy", name = "Boy (Third Party)" },
 }
 
 -- backgrounds (only the player who picked it sees it)
@@ -203577,7 +203765,6 @@ Config.STAGES = {
 	{ id = "diablopraia", name = "Diablo (Beach)" },
 	{ id = "diablopraiaburns", name = "Diablo (Burning Beach)" },
 	{ id = "diablofinal", name = "Diablo (Final)" },
-	{ id = "boo", name = "Boo" },
 	{ id = "hide and seek", name = "Hide and Seek" },
 	{ id = "last-chance-sonic-mad", name = "Last Chance (Sonic)" },
 	{ id = "last-chance-pixel-mad", name = "Last Chance (Angry)" },
@@ -203855,7 +204042,25 @@ function Bot:onSend(action: string, data: any?)
 end
 
 -- the song asks the bot for its hits as the other side's notes come up (see Play's versus code)
+-- the bot's fair score, out of 1,000,000 like the players' (Play/Versus.luau): points out of the
+-- best its side's chart allows
+local BOT_NO_POINTS = { phantomnote = true, trickyhell = true, trickydeath = true, ringnote = true }
+local BOT_POINTS = { sick = 500, good = 300, bad = 100 }
+local function botNotePoints(n: any): number
+	if n.kind and BOT_NO_POINTS[n.kind] then
+		return 0
+	end
+	return 500 + 250 * math.max(0, n.length or 0) / 1000
+end
+
 function Bot:play(notes: { any }, songPos: number, sent: { [any]: boolean })
+	if not self.maxPoints then
+		self.maxPoints = 0
+		for _, n in notes do
+			self.maxPoints += botNotePoints(n)
+		end
+	end
+	self.points = self.points or 0
 	self.cpuScore = self.cpuScore or 0
 	self.cpuMisses = self.cpuMisses or 0
 	self.hits = self.hits or 0
@@ -203880,7 +204085,14 @@ function Bot:play(notes: { any }, songPos: number, sent: { [any]: boolean })
 				if r ~= "bad" then
 					self.goodHits = (self.goodHits or 0) + 1
 				end
-				self.cpuScore += if r == "sick" then 350 elseif r == "good" then 200 else 100
+				if botNotePoints(n) > 0 then
+					-- the note's timing points, and its hold held to the end
+					self.points += BOT_POINTS[r] + 250 * math.max(0, n.length or 0) / 1000
+				end
+				local maxP = self.maxPoints :: number
+				self.cpuScore = if maxP > 0
+					then math.clamp(math.floor(1000000 * self.points / maxP + 0.5), 0, 1000000)
+					else 1000000
 				dispatch("remote", { kind = "hit", data = { t = n.time, d = n.data % 4, r = r } })
 			end
 		end
@@ -204589,18 +204801,129 @@ return Placement
 ]]></string>
           </Properties>
         </Item>
+        <Item class="ModuleScript" referent="3146">
+          <Properties>
+            <string name="Name">PreviewFit</string>
+            <string name="Source"><![CDATA[--!strict
+-- Generated by tools/make_preview_fit.py from the multiplayer previews as drawn. Don't edit by hand.
+-- Per character: k multiplies the fitted scale, so the drawn body (not its frame box, which can
+-- be mostly empty) comes out 400 px tall, or 410 px wide when it is wide; dx and db move the
+-- drawn middle and feet onto the card's spot (per unit of the character's scale).
+return {
+	["boy"] = { k = 1.0309, dx = 0.00, db = 0.00 },
+	["pico-playable"] = { k = 1.0101, dx = 10.18, db = -1.98 },
+	["girl"] = { k = 1.0199, dx = 0.00, db = -0.19 },
+	["dad"] = { k = 0.9412, dx = 5.30, db = 0.23 },
+	["spooky"] = { k = 0.9756, dx = -0.03, db = -0.10 },
+	["monster"] = { k = 0.9547, dx = 1.04, db = -0.35 },
+	["senpai"] = { k = 1.3115, dx = 1.71, db = -15.92 },
+	["spirit"] = { k = 1.1834, dx = -0.48, db = -8.96 },
+	["tankman"] = { k = 0.9547, dx = 3.38, db = -2.94 },
+	["darnell"] = { k = 0.9569, dx = 5.10, db = -1.15 },
+	["whitty"] = { k = 0.9390, dx = 1.32, db = -0.21 },
+	["dpz_kapi"] = { k = 1.3712, dx = 6.87, db = -37.28 },
+	["sky"] = { k = 0.9479, dx = -0.47, db = -1.33 },
+	["boy-pixel"] = { k = 1.2202, dx = -4.93, db = 0.00 },
+	["boy-christmas"] = { k = 1.0224, dx = 0.51, db = -1.00 },
+	["boy-car"] = { k = 1.0677, dx = 0.98, db = -1.38 },
+	["pico"] = { k = 1.0101, dx = 10.18, db = -1.98 },
+	["pico-christmas"] = { k = 1.0050, dx = 10.18, db = -0.81 },
+	["pico-pixel"] = { k = 1.9900, dx = -12.75, db = -4.76 },
+	["mom-car"] = { k = 0.9501, dx = 2.41, db = -0.47 },
+	["parents-christmas"] = { k = 1.0327, dx = -2.21, db = -2.30 },
+	["monster-christmas"] = { k = 0.9112, dx = 1.02, db = -0.44 },
+	["senpai-angry"] = { k = 1.3559, dx = 2.10, db = -16.78 },
+	["whitty-ballistic"] = { k = 0.9804, dx = -0.81, db = 0.16 },
+	["dpz_kapi-angry"] = { k = 1.3712, dx = 6.87, db = -37.28 },
+	["dpz_kapi-new"] = { k = 1.3514, dx = 4.91, db = -25.51 },
+	["dpz_kapi_gnw"] = { k = 3.1008, dx = -20.93, db = -622.38 },
+	["skyanxious"] = { k = 0.9479, dx = -0.46, db = -1.50 },
+	["skymanifest"] = { k = 0.9901, dx = -11.41, db = -0.22 },
+	["scenecoresky"] = { k = 0.9709, dx = -3.10, db = -0.07 },
+	["skymanifest-wet"] = { k = 0.9901, dx = -11.41, db = -0.22 },
+	["BFrerunEXE"] = { k = 1.4440, dx = -1.60, db = -19.20 },
+	["sunky1"] = { k = 1.1080, dx = -0.46, db = 0.00 },
+	["bfsunky"] = { k = 1.1111, dx = 0.00, db = 0.00 },
+	["stranger"] = { k = 1.0101, dx = -0.50, db = 0.00 },
+	["pump"] = { k = 1.1594, dx = 0.64, db = 0.00 },
+	["ct"] = { k = 1.3183, dx = -71.20, db = -8.00 },
+	["sonicexePerspective"] = { k = 0.9412, dx = 1.95, db = -0.97 },
+	["piracy-sonic"] = { k = 0.9732, dx = 9.19, db = -14.61 },
+	["danger"] = { k = 1.0224, dx = -0.24, db = -1.01 },
+	["markiplier"] = { k = 1.0302, dx = 0.00, db = -1.61 },
+	["nes"] = { k = 1.0782, dx = -0.05, db = 0.00 },
+	["neseggman"] = { k = 1.4336, dx = 0.00, db = -30.79 },
+	["diablo"] = { k = 0.9456, dx = -0.17, db = 0.00 },
+	["sunshinesonic"] = { k = 1.1111, dx = 0.00, db = 0.00 },
+	["sunshinetails"] = { k = 1.0250, dx = 0.00, db = 0.00 },
+	["sunshineeggman"] = { k = 1.4815, dx = 2.04, db = 0.00 },
+	["zalgosonic"] = { k = 1.1461, dx = 0.04, db = 0.00 },
+	["zalgotails"] = { k = 1.0513, dx = -0.03, db = 0.00 },
+	["fakerzalgotails"] = { k = 1.1111, dx = 0.00, db = 0.00 },
+	["beastzalgosonic"] = { k = 1.1111, dx = -0.03, db = 0.00 },
+	["beastzalgotails"] = { k = 1.0250, dx = 0.00, db = 0.00 },
+	["bfexe"] = { k = 1.0336, dx = -13.50, db = -16.00 },
+	["boy-sh"] = { k = 0.9501, dx = -41.04, db = -1.39 },
+	["diabloreverse"] = { k = 0.9456, dx = 0.17, db = 0.00 },
+	["sunky2"] = { k = 1.0250, dx = 0.00, db = 0.00 },
+	["sunshineExe"] = { k = 0.9547, dx = 2.41, db = -5.62 },
+	["beastzalgosonic2"] = { k = 1.0789, dx = -0.20, db = 0.00 },
+	["garcello"] = { k = 1.1080, dx = 252.50, db = -57.50 },
+	["garcellotired"] = { k = 1.1111, dx = 252.50, db = -57.50 },
+	["garcelloghosty"] = { k = 1.0610, dx = 45.50, db = -21.00 },
+	["tricky"] = { k = 0.9302, dx = 4.06, db = 0.00 },
+	["trickyMask"] = { k = 0.9434, dx = 0.19, db = 0.00 },
+	["trickyH"] = { k = 0.9709, dx = 25.25, db = -6.31 },
+	["exTricky"] = { k = 0.9828, dx = -0.39, db = -1.02 },
+	["bfhell"] = { k = 1.0199, dx = 0.00, db = 0.00 },
+	["sonicexe"] = { k = 0.9390, dx = 2.27, db = -1.54 },
+	["sonicexep2"] = { k = 0.9412, dx = 0.00, db = -1.72 },
+	["tails"] = { k = 0.9302, dx = 0.48, db = 0.00 },
+	["knux"] = { k = 0.9281, dx = 0.08, db = 0.00 },
+	["eggy"] = { k = 0.9479, dx = 0.28, db = 0.00 },
+	["lordx"] = { k = 1.0101, dx = 9.13, db = -36.53 },
+	["xterion"] = { k = 0.9877, dx = -3.25, db = -5.00 },
+	["faker"] = { k = 0.9302, dx = 0.78, db = 0.00 },
+	["exefaker"] = { k = 0.9302, dx = 0.00, db = 0.00 },
+	["tailsdoll"] = { k = 1.4493, dx = 10.14, db = -96.02 },
+	["fleetway"] = { k = 0.9780, dx = -0.50, db = -0.78 },
+	["starved"] = { k = 0.9324, dx = 0.63, db = -1.26 },
+	["Furnace"] = { k = 2.0500, dx = 13.97, db = -12.70 },
+	["Needlemouse"] = { k = 0.9592, dx = 7.46, db = -1.07 },
+	["fatal-sonic"] = { k = 1.9712, dx = 15.57, db = -31.14 },
+	["sunky"] = { k = 1.0433, dx = 0.42, db = -0.33 },
+	["xenofinal"] = { k = 1.0818, dx = -10.98, db = -48.80 },
+	["exeCHRISTMAS"] = { k = 0.9368, dx = -0.49, db = 0.00 },
+	["sonic-beast"] = { k = 0.9346, dx = -0.94, db = 0.00 },
+	["sonic_exenew"] = { k = 0.9324, dx = -0.82, db = 0.00 },
+	["sonicexefake"] = { k = 0.9302, dx = 0.70, db = -1.40 },
+	["lordxold"] = { k = 0.9324, dx = 0.00, db = -1.50 },
+	["p2doll"] = { k = 1.0230, dx = 0.48, db = 1.98 },
+	["needlemouse-corrupted"] = { k = 0.9217, dx = 0.00, db = 0.00 },
+	["sunky-og"] = { k = 2.0197, dx = 10.34, db = -149.32 },
+	["garcellodead"] = { k = 1.0610, dx = 44.63, db = -21.00 },
+	["bfsaturn"] = { k = 1.1364, dx = 0.00, db = -10.98 },
+	["boy-encore"] = { k = 1.6194, dx = -178.99, db = -19.35 },
+	["boy-endless"] = { k = 1.0199, dx = 0.00, db = 0.00 },
+	["boy-fatal"] = { k = 1.6529, dx = 2.42, db = -4.59 },
+	["boy-needle"] = { k = 0.9524, dx = 4.73, db = -16.29 },
+	["boy-sunkeh"] = { k = 0.9456, dx = -0.58, db = 0.00 },
+}
+]]></string>
+          </Properties>
+        </Item>
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="3146">
+  <Item class="ServerScriptService" referent="3147">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="3147">
+    <Item class="Folder" referent="3148">
       <Properties>
         <string name="Name">FunkinServer</string>
       </Properties>
-      <Item class="Script" referent="3148">
+      <Item class="Script" referent="3149">
         <Properties>
           <string name="Name">SaveData</string>
           <token name="RunContext">0</token>
@@ -204745,7 +205068,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="3149">
+      <Item class="Script" referent="3150">
         <Properties>
           <string name="Name">Versus</string>
           <token name="RunContext">0</token>
@@ -205264,21 +205587,21 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="3150">
+  <Item class="StarterPlayer" referent="3151">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <token name="DevComputerMovementMode">3</token>
       <token name="DevTouchMovementMode">5</token>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="3151">
+    <Item class="StarterPlayerScripts" referent="3152">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="3152">
+      <Item class="Folder" referent="3153">
         <Properties>
           <string name="Name">FunkinClient</string>
         </Properties>
-        <Item class="LocalScript" referent="3153">
+        <Item class="LocalScript" referent="3154">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict

@@ -54,4 +54,9 @@ Config.SCREENS = {
 -- for the original rule.
 Config.UNLOCK_ALL_CHARACTERS = true
 
+-- Warnings in the output for animations a character's or prop's data lists but its pictures don't
+-- have. Most come from the mods' own data (leftover entries that never had art), so they stay off;
+-- turn this on to see them while porting.
+Config.DEBUG_ANIMATION_WARNINGS = false
+
 return Config

@@ -14,6 +14,7 @@
 local Assets = require(script.Parent.Assets)
 local Warm = require(script.Parent.Warm)
 local Canvas = require(script.Parent.Canvas)
+local Config = require(script.Parent.Parent.Config)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 
@@ -139,7 +140,7 @@ function AnimateSprite:addByFrameLabel(name: string, label: string, fps: number?
 				table.insert(anim.frames, i)
 			end
 		end
-		if #anim.frames == 0 then
+		if #anim.frames == 0 and Config.DEBUG_ANIMATION_WARNINGS then
 			warn(
 				"[Funkin] No "
 					.. (if symbol then "symbol" else "frame label")
@@ -179,7 +180,7 @@ function AnimateSprite:addByFrameLabelIndices(
 				end
 			end
 		end
-		if #anim.frames == 0 then
+		if #anim.frames == 0 and Config.DEBUG_ANIMATION_WARNINGS then
 			warn("[Funkin] No frames for '" .. label .. "' with those numbers in " .. self.gui.Name)
 		end
 	else

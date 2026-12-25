@@ -956,6 +956,9 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	self.scripts:playerNoteHit(n)
 	if n.scoreable then
 		self.tallies.totalNotesHit += 1
+		if self.vs then
+			self.vs:fairHit(score)
+		end
 		self:applyScore(score, judgement, healthChange, isComboBreak)
 		self:popUpScore(judgement)
 	end
@@ -1077,6 +1080,9 @@ function Play:ghostNoteMiss(direction: number)
 	end
 	self.health += HEALTH_GHOST_MISS_PENALTY
 	self.songScore += SCORE_GHOST_MISS_PENALTY
+	if self.vs then
+		self.vs:fairGhost()
+	end
 	self:myVoices(0)
 	Audio.playOnce("missnote" .. math.random(1, 3), 0.1 + math.random() * 0.1)
 	if self.vs then
@@ -1170,7 +1176,7 @@ function Play:botPlay(songPos: number)
 		line:pressKey(dir, "bot")
 		self:goodNoteHit(n, now)
 		line:playConfirm(dir)
-		local hold = (n.sustainLength or n.length or (n.noteData and n.noteData.l) or 0)
+		local hold = (n.noteData and n.noteData.length) or 0
 		self.botHeld[dir] = n.strumTime + math.max(hold, 0) + 90
 	end
 	for dir, untilMs in self.botHeld do
@@ -1257,6 +1263,8 @@ function Play:processNotes(dt: number)
 			if h.scoreable then
 				self.health += HEALTH_HOLD_BONUS_PER_SECOND * dt
 				self.songScore += SCORE_HOLD_BONUS_PER_SECOND * dt
+				-- (a match counts how long each hold was held, for its fair score)
+				h.heldMs = (h.heldMs or 0) + dt * 1000
 			end
 			-- a stand-in keeps singing while the note is held (real characters check the keys)
 			local boy = self.stage:getCharacter("boy")
@@ -1269,6 +1277,9 @@ function Play:processNotes(dt: number)
 			h.handledMiss = true
 			if self.vs and h.hitNote then
 				self.vs:localDrop(h)
+				if h.scoreable then
+					self.vs:fairHold(h, false)
+				end
 			end
 			-- (onNoteHoldDrop cancelled: VS Sonic.exe 2.5's rings take the drop)
 			if

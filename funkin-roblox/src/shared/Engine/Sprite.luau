@@ -13,6 +13,7 @@
 local Assets = require(script.Parent.Assets)
 local Warm = require(script.Parent.Warm)
 local Canvas = require(script.Parent.Canvas)
+local Config = require(script.Parent.Parent.Config)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
 
@@ -282,7 +283,9 @@ function Sprite:addByPrefix(name: string, prefix: string, fps: number?, looped: 
 		end)
 		anim.frames = found
 		if #found == 0 then
-			warn("[Funkin] No frames start with '" .. prefix .. "' in " .. tostring(self.gui.Name))
+			if Config.DEBUG_ANIMATION_WARNINGS then
+				warn("[Funkin] No frames start with '" .. prefix .. "' in " .. tostring(self.gui.Name))
+			end
 		end
 	else
 		anim.frames = self:_fakeFrames(name, prefix, 1)
@@ -354,7 +357,9 @@ function Sprite:addByIndices(
 			end
 		end
 		if #anim.frames == 0 then
-			warn("[Funkin] No frames for '" .. prefix .. "' with those numbers in " .. tostring(self.gui.Name))
+			if Config.DEBUG_ANIMATION_WARNINGS then
+				warn("[Funkin] No frames for '" .. prefix .. "' with those numbers in " .. tostring(self.gui.Name))
+			end
 		end
 	else
 		anim.frames = self:_fakeFrames(name, prefix, #indices)
