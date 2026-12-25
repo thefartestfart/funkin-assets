@@ -330,6 +330,24 @@ CHANGED_SINCE_IDS = {
 }
 
 
+MIX_NAME = re.compile(r"^audio/songs_(.+)_Mix(?:-[^/_]+)?(?:_part\d+)?\.ogg$")
+
+
+def mix_not_needed(job, files: dict) -> bool:
+    """A song's one-file audio (songs_<song>_Mix...) that has never been uploaded is not sent when
+    the song's separate music or vocals are already on the account: the game plays those instead
+    (Roblox flagged many of the combined files, so no new ones are put in front of its review)."""
+    m = MIX_NAME.match(job.key)
+    if not m or files.get(job.key, {}).get("status") in ("done", "pending"):
+        return False
+    song = m.group(1)
+    for key, rec in files.items():
+        if (key.startswith(f"audio/songs_{song}_Inst") or key.startswith(f"audio/songs_{song}_Voices")) \
+                and rec.get("status") == "done":
+            return True
+    return False
+
+
 def all_luau_ids(luau_path: str) -> dict[str, dict[str, str]]:
     """The IDs in AssetIds.luau, plus those in AssetIds_old.luau in the same folder or the upload
     folder (an AssetIds.luau kept from an older copy of the project): its IDs win, since a new
@@ -849,6 +867,7 @@ def main(argv=None) -> int:
     forced_done = progress.setdefault("forcedOnce", [])
     forced_now = []
     skipped_listed = 0
+    skipped_mix = []
     for job in jobs:
         job.sha1 = sha1_of(job.path)
         if job.key in never_send or pending_blocked(job.name, pending):
@@ -873,6 +892,9 @@ def main(argv=None) -> int:
                 continue
             if rec.get("status") == "rejected" and not args.retry_failed:
                 continue
+        if mix_not_needed(job, files):
+            skipped_mix.append(job.key)
+            continue
         todo.append(job)
 
     all_names = {"Images": [], "Sounds": []}
@@ -882,8 +904,11 @@ def main(argv=None) -> int:
     todo_keys = {job.key for job in todo}
     skipped_rejected = sum(1 for job in jobs if job.key not in todo_keys and job.key not in never_send
                            and not pending_blocked(job.name, pending)
-                           and files.get(job.key, {}).get("status") == "rejected")
-    done_before = len(jobs) - len(todo) - skipped_rejected - skipped_listed
+                           and files.get(job.key, {}).get("status") == "rejected" and job.key not in skipped_mix)
+    done_before = len(jobs) - len(todo) - skipped_rejected - skipped_listed - len(skipped_mix)
+    if skipped_mix:
+        print(f"{len(skipped_mix)} one-file song audios are not sent: those songs play their separate "
+              "music and vocal files, which already have IDs.")
     if skipped_listed:
         print(f"{skipped_listed} files on the skip list(s) are left out and never sent.")
     print(f"{len(jobs)} files: {done_before} already have an ID, {len(todo)} to upload."
