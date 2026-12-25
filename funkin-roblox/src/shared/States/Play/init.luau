@@ -154,6 +154,8 @@ function Play.new(manager, args: any?)
 	self.campaignTallies = a.campaignTallies or newTallies()
 	self.deathCounter = a.deaths or 0
 	self.isPracticeMode = a.practice == true
+	self.isBotPlay = a.botplay == true
+	self.usedBotPlay = self.isBotPlay
 	-- Versus (1v1 multiplayer): { side, stage, startAt, me = {...}, them = {...}, loadout }
 	self.versus = a.versus
 	self.clock = Clock.new()
@@ -339,6 +341,14 @@ end
 
 -- (re)start: everything back to the beginning of the song, then the countdown
 function Play:startCountdownFresh()
+	-- a new run keeps Botplay's score lock only while Botplay is still on
+	self.usedBotPlay = self.isBotPlay == true
+	if self.botHeld then
+		for dir in self.botHeld do
+			self.playerStrumline:releaseKey(dir, "bot")
+		end
+		self.botHeld = {}
+	end
 	-- back to the stage and characters the song started with
 	if self.stage:resetToStart() then
 		self.stageZoom = self.stage.cameraZoom
@@ -1134,6 +1144,44 @@ function Play:processInputQueue()
 	end
 end
 
+-- notes a player is meant to leave alone: VS Sonic.exe's phantom notes, Vs Tricky's fire and halo notes
+local BOT_AVOIDS = { phantomnote = true, trickyhell = true, trickydeath = true }
+
+-- Botplay (the pause menu): every note the player should hit is hit right on time, held to its end,
+-- the ring notes too; the notes in BOT_AVOIDS are left alone
+function Play:botPlay(songPos: number)
+	local line = self.playerStrumline
+	self.botHeld = self.botHeld or {}
+	for _, n in table.clone(line.notes) do
+		if not n.alive or n.hasBeenHit or n.hasMissed or n.strumTime > songPos then
+			continue
+		end
+		local kind = n.noteData and n.noteData.kind
+		if kind and BOT_AVOIDS[kind] then
+			continue
+		end
+		local now = os.clock()
+		if kind == "ringnote" then
+			self.scripts:ringKey(true, "bot", now)
+			self.scripts:ringKey(false, "bot", now)
+			continue
+		end
+		local dir = n.direction
+		line:pressKey(dir, "bot")
+		self:goodNoteHit(n, now)
+		line:playConfirm(dir)
+		local hold = (n.sustainLength or n.length or (n.noteData and n.noteData.l) or 0)
+		self.botHeld[dir] = n.strumTime + math.max(hold, 0) + 90
+	end
+	for dir, untilMs in self.botHeld do
+		if songPos >= untilMs then
+			self.botHeld[dir] = nil
+			line:releaseKey(dir, "bot")
+			line:playStatic(dir)
+		end
+	end
+end
+
 -- PlayState.processNotes
 function Play:processNotes(dt: number)
 	local songPos = Conductor.instance.songPosition
@@ -1265,6 +1313,7 @@ function Play:openPause()
 		difficulties = self.difficulties,
 		deaths = self.deathCounter,
 		practice = self.isPracticeMode,
+		botplay = self.isBotPlay,
 	})
 end
 
@@ -1276,6 +1325,10 @@ function Play:closePause()
 	self.pause = nil
 	self.scripts:setPaused(false)
 	Controls.clearNoteEvents()
+	-- the pause let go of every key; Botplay's held notes are held again
+	for dir in self.botHeld or {} do
+		self.playerStrumline:pressKey(dir, "bot")
+	end
 	if not self.startingSong then
 		self.songAudio:resume()
 		Conductor.instance:update(self.songAudio:getTime() + Conductor.instance:combinedOffset(), false)
@@ -1319,6 +1372,7 @@ function Play:reloadSong()
 	local args = table.clone(self.args)
 	args.deaths = self.deathCounter
 	args.practice = self.isPracticeMode
+	args.botplay = self.isBotPlay
 	self.leaving = true
 	self.songAudio:pause()
 	self.manager:switch(Play, args, { skipTransOut = true, skipTransIn = true })
@@ -1353,6 +1407,23 @@ function Play:endSong()
 	end
 	local score = math.floor(self.songScore)
 	local t = self.tallies
+	-- a run that used Botplay keeps nothing: no score saved, no results, straight back to the menu
+	-- (in Story Mode the next song still comes, and the week ends the same way)
+	if self.usedBotPlay then
+		local index = table.find(self.playlist, self.songId) or #self.playlist
+		if self.isStoryMode and index < #self.playlist then
+			local args = table.clone(self.args)
+			args.songId = self.playlist[index + 1]
+			args.deaths = self.deathCounter
+			args.practice = self.isPracticeMode
+			args.botplay = true
+			self.leaving = true
+			self.manager:switch(Play, args, { skipTransOut = true, skipTransIn = true })
+		else
+			self:exitToMenu()
+		end
+		return
+	end
 	if not self.isStoryMode then
 		-- Save.isSongHighScore is checked before the new score is saved
 		local prev = Save.getSongScore(self.songId, self.difficulty, self.variation)
@@ -1941,6 +2012,14 @@ function Play:update(dt: number)
 			self.isPracticeMode = true
 			self.pause.info.practice = true
 			self.pause:setMode("standard")
+		elseif choice == "botplay" then
+			-- stays paused; a run that used it keeps no score or results, even if it's turned off again
+			self.isBotPlay = not self.isBotPlay
+			if self.isBotPlay then
+				self.usedBotPlay = true
+			end
+			self.pause.info.botplay = self.isBotPlay
+			self.pause:setMode("standard")
 		elseif choice == "difficulty" then
 			self:changeDifficulty(value)
 		elseif choice == "exit" then
@@ -2016,6 +2095,10 @@ function Play:update(dt: number)
 	-- notes and input
 	self.playerStrumline:update(dt, songPos)
 	self.opponentStrumline:update(dt, if self.vs then songPos - VersusConfig.REMOTE_DISPLAY_DELAY_MS else songPos)
+	if self.isBotPlay and not self.vs then
+		Controls.clearNoteEvents()
+		self:botPlay(songPos)
+	end
 	self:processInputQueue()
 	-- PlayState.isInCutscene: a song script's scene stops the notes from being hit (they still scroll)
 	if not self.isInCutscene then
@@ -2029,7 +2112,11 @@ function Play:update(dt: number)
 	end
 
 	if not self.vs then
-		self.hud:setScore(math.floor(self.songScore))
+		if self.usedBotPlay then
+			self.hud.scoreText.Text = "BOTPLAY"
+		else
+			self.hud:setScore(math.floor(self.songScore))
+		end
 	end
 	self.hud:update(dt, self.health)
 	local holding, pressed = false, false

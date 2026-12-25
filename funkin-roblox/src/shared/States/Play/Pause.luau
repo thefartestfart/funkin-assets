@@ -2,9 +2,10 @@
 -- Pause: Funkin's PauseSubState (the standard and difficulty menus).
 --
 --   local pause = Pause.new(parent, clock, info)
---   info = { songName, artist, charter, difficulty, difficulties = {...}, deaths, practice }
+--   info = { songName, artist, charter, difficulty, difficulties = {...}, deaths, practice, botplay }
 --   each frame: local choice, value = pause:update(dt)
---   choice is nil, "resume", "restart", "reload", "difficulty" (value = the difficulty), "practice" or "exit".
+--   choice is nil, "resume", "restart", "reload", "difficulty" (value = the difficulty), "practice",
+--   "botplay" (turns it on or off) or "exit".
 
 local Funkin = script.Parent.Parent.Parent
 local Engine = Funkin.Engine
@@ -81,6 +82,9 @@ function Pause.new(parent: Instance, clock: any, info: any)
 	if info.practice then
 		table.insert(lines, "PRACTICE MODE")
 	end
+	if info.botplay then
+		table.insert(lines, "BOTPLAY")
+	end
 	local y = 15
 	for _, line in lines do
 		table.insert(self.metadata, metaText(root, line, y))
@@ -140,6 +144,11 @@ function Pause:setMode(mode: string)
 		if not self.info.practice then
 			table.insert(list, { label = "Enable Practice Mode", action = "practice" })
 		end
+		-- the game plays the song by itself, as a showcase: no score, rank or results while it's used
+		table.insert(
+			list,
+			{ label = if self.info.botplay then "Disable Botplay" else "Enable Botplay", action = "botplay" }
+		)
 		table.insert(list, { label = "Exit to Menu", action = "exit" })
 	else
 		for _, d in self.info.difficulties or {} do
