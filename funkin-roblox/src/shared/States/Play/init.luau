@@ -287,8 +287,13 @@ function Play:create(layer: Frame)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
 	self.playerStrumline:setPosition(GAME_W / 2 + STRUMLINE_X_OFFSET, strumY)
 	self.opponentStrumline:setPosition(STRUMLINE_X_OFFSET, strumY)
+	-- the phone's arrow buttons (Options > Mobile Arrow Controls): the official mobile game's layout
+	self.arrowControls = MobileControls.isArrowMode() and not vs
+	if self.arrowControls then
+		self:applyArrowControls()
+	end
 
-	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle)
+	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle, self.arrowControls)
 	if vs then
 		self.vs = Versus.new(self)
 		self.vs:setTheirChart(opponentNotes)
@@ -309,10 +314,37 @@ function Play:create(layer: Frame)
 	self:render()
 end
 
+-- PlayState.initNoteHitbox (the official mobile game, its "Arrows" controls): your arrows big at the
+-- bottom of the screen, the notes coming down to them, the two middle ones set further apart; the
+-- opponent's arrows small in the top left corner with their notes hidden (Strumline.enterMiniMode);
+-- the health bar at the top. At the game's 16:9 the numbers come out as below.
+local ARROW_SCALE = (720 / 1280) * 1.95 -- playerStrumlineScale
+local ARROW_SPACING = (720 / 1280) * 2.8 -- playerNoteSpacing
+local ARROW_NOTE_SCALE = ARROW_SCALE - (720 / 1280) * 0.2 -- a note's trueScale in Arrows mode
+local ARROW_POS = 35 -- getXPos's pos: the outer arrows sit 70 further out, the inner ones 35
+function Play:applyArrowControls()
+	local p, o = self.playerStrumline, self.opponentStrumline
+	local step = Strumline.NOTE_SPACING * ARROW_SPACING * ARROW_SCALE
+	p.downscroll = true
+	p.modScaleX, p.modScaleY = ARROW_SCALE, ARROW_SCALE
+	p.modNoteScale = ARROW_NOTE_SCALE
+	p.laneX = { -ARROW_POS * 2, -ARROW_POS * 2 + step, ARROW_POS + 2 * step, ARROW_POS + 3 * step }
+	p.splashesFollowLanes = true
+	local width = 4 * step
+	p:setPosition((GAME_W - width) / 2 + STRUMLINE_X_OFFSET, (GAME_H - 110) * 0.95 - STRUMLINE_Y_OFFSET)
+	o.downscroll = true
+	o.modScaleX, o.modScaleY = 0.4, 0.4
+	o.miniMode = true
+	o:setPosition(STRUMLINE_X_OFFSET - 30, STRUMLINE_Y_OFFSET * 0.3)
+end
+
 -- Options > Middlescroll: your arrows in the middle of the screen. The opponent's arrows either
 -- go, or (Show Opponent Notes) stay faded at the two sides, two lanes on each, out of your way.
 function Play:applyMiddlescroll()
 	local p, o = self.playerStrumline, self.opponentStrumline
+	if self.arrowControls then
+		return -- (the arrow buttons have their own layout)
+	end
 	if not Preferences.middlescroll then
 		if self.middlescrolled then
 			self.middlescrolled = false
@@ -1999,7 +2031,7 @@ function Play:update(dt: number)
 		end
 	else
 		MobileControls.setMode("gameplay")
-		MobileControls.followStrums(self.playerStrumline.strums)
+		MobileControls.followStrums(self.playerStrumline)
 	end
 
 	if self.gameOver then

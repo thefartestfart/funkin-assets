@@ -145486,7 +145486,16 @@ local function toGame(pos: Vector2): Vector2?
 	return Vector2.new((p.X - ap.X) / as.X * GAME_W, (p.Y - ap.Y) / as.Y * GAME_H)
 end
 
--- the lane under a point: the screen split in four from left to right
+-- the phone's arrow buttons are on (Options > Mobile Arrow Controls, on a touch screen)
+local function arrowMode(): boolean
+	return state ~= nil and Preferences.mobileControls == "arrows"
+end
+MobileControls.isArrowMode = arrowMode
+
+-- the lane under a point: the screen split in four from left to right; with the arrow buttons, the
+-- arrow whose button is there (FunkinHitbox's transparent notes: a box 1.35 times as wide as the
+-- arrow's doubled width, from 220 above the arrow down past the bottom; where two boxes meet, the
+-- nearer arrow)
 local function laneAt(p: Vector2): number?
 	if p.X < 0 or p.X > GAME_W or p.Y < 0 or p.Y > GAME_H then
 		return nil
@@ -145495,6 +145504,22 @@ local function laneAt(p: Vector2): number?
 	local b = state.pauseRect
 	if b and p.X >= b.x and p.X <= b.x + b.w and p.Y >= b.y and p.Y <= b.y + b.h then
 		return nil
+	end
+	if arrowMode() then
+		local hints = state.hints
+		if not hints then
+			return nil
+		end
+		local best, bestD = nil, math.huge
+		for lane, h in hints do
+			if p.Y >= h.top and math.abs(p.X - h.cx) <= h.halfW then
+				local d = math.abs(p.X - h.cx)
+				if d < bestD then
+					best, bestD = lane, d
+				end
+			end
+		end
+		return best
 	end
 	return math.clamp(math.floor(p.X / (GAME_W / 4)) + 1, 1, 4)
 end
@@ -145819,7 +145844,7 @@ function MobileControls.setMode(mode: string)
 	end
 	state.swipes = {}
 	for _, g in state.glows do
-		g.frame.Visible = mode == "gameplay"
+		g.frame.Visible = mode == "gameplay" and not arrowMode()
 	end
 	state.back.Visible = mode == "menu"
 	state.pauseButton.Visible = mode == "gameplay"
@@ -145870,19 +145895,40 @@ function MobileControls.setRingZone(zone: { x: number, y: number, w: number, h: 
 	end
 end
 
--- each frame of a song: the pause button goes in the corner away from the arrows
-function MobileControls.followStrums(_strums: { any }?)
+-- each frame of a song: the pause button goes in the corner away from the arrows; with the arrow
+-- buttons, each arrow's button follows it (line: the player's Strumline)
+function MobileControls.followStrums(line: any?)
 	if not state or state.mode ~= "gameplay" then
 		return
 	end
-	local down = Preferences.downscroll == true
-	if state.down ~= down then
+	local arrows = arrowMode()
+	local down = Preferences.downscroll == true or arrows
+	if state.down ~= down or state.arrows ~= arrows then
 		state.down = down
+		state.arrows = arrows
 		setGlowDirection(down)
+		for _, g in state.glows do
+			g.frame.Visible = not arrows
+		end
 		local x = GAME_W - BUTTON_SIZE - 16
 		local y = if down then 16 else GAME_H - BUTTON_SIZE - 16
 		state.pauseButton.Position = UDim2.fromOffset(x, y)
 		state.pauseRect = { x = x, y = y, w = BUTTON_SIZE, h = BUTTON_SIZE }
+	end
+	if arrows and line and line.strums and line.laneCenterX then
+		local hints = {}
+		local k = line.modScaleX or 1
+		for d = 0, 3 do
+			local st = line.strums[d + 1]
+			if st then
+				hints[d + 1] = {
+					cx = line:laneCenterX(d),
+					halfW = st.width * k * 2 * 1.35 / 2,
+					top = st.y - 220,
+				}
+			end
+		end
+		state.hints = hints
 	end
 end
 
@@ -146217,6 +146263,7 @@ local DEFAULTS = {
 	debugDisplay = true,
 	middlescroll = false,
 	middlescrollOpponentNotes = true,
+	mobileControls = "tiles",
 }
 
 local Preferences = {
@@ -146245,6 +146292,9 @@ local Preferences = {
 	middlescroll = false,
 	-- with middlescroll: the opponent's arrows stay on screen, small and faded at the sides
 	middlescrollOpponentNotes = true,
+	-- on a touch screen: "tiles" (four tall lanes across the screen) or "arrows" (the official mobile
+	-- game's default: big arrows at the bottom that you tap, the opponent's small at the top)
+	mobileControls = "tiles",
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
@@ -146273,6 +146323,8 @@ function Preferences.import(data: any)
 		if v ~= nil and type(v) == type(default) then
 			if type(v) == "number" then
 				v = math.clamp(v, -1500, 1500)
+			elseif k == "mobileControls" and v ~= "arrows" then
+				v = "tiles"
 			end
 			(Preferences :: any)[k] = v
 		end
@@ -173467,6 +173519,14 @@ end
 
 function PreferencesMenu:createPrefItems()
 	self:createPrefItemCheckbox(
+		"Mobile Arrow Controls",
+		"On a phone or tablet: tap the big arrows at the bottom of the screen, like the official mobile game, instead of the four tiles.",
+		function(value)
+			Preferences.mobileControls = if value then "arrows" else "tiles"
+		end,
+		Preferences.mobileControls == "arrows"
+	)
+	self:createPrefItemCheckbox(
 		"Downscroll",
 		"When enabled, notes move downwards toward the strumline at the bottom of the screen.",
 		function(value)
@@ -174247,8 +174307,13 @@ function Play:create(layer: Frame)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
 	self.playerStrumline:setPosition(GAME_W / 2 + STRUMLINE_X_OFFSET, strumY)
 	self.opponentStrumline:setPosition(STRUMLINE_X_OFFSET, strumY)
+	-- the phone's arrow buttons (Options > Mobile Arrow Controls): the official mobile game's layout
+	self.arrowControls = MobileControls.isArrowMode() and not vs
+	if self.arrowControls then
+		self:applyArrowControls()
+	end
 
-	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle)
+	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle, self.arrowControls)
 	if vs then
 		self.vs = Versus.new(self)
 		self.vs:setTheirChart(opponentNotes)
@@ -174269,10 +174334,37 @@ function Play:create(layer: Frame)
 	self:render()
 end
 
+-- PlayState.initNoteHitbox (the official mobile game, its "Arrows" controls): your arrows big at the
+-- bottom of the screen, the notes coming down to them, the two middle ones set further apart; the
+-- opponent's arrows small in the top left corner with their notes hidden (Strumline.enterMiniMode);
+-- the health bar at the top. At the game's 16:9 the numbers come out as below.
+local ARROW_SCALE = (720 / 1280) * 1.95 -- playerStrumlineScale
+local ARROW_SPACING = (720 / 1280) * 2.8 -- playerNoteSpacing
+local ARROW_NOTE_SCALE = ARROW_SCALE - (720 / 1280) * 0.2 -- a note's trueScale in Arrows mode
+local ARROW_POS = 35 -- getXPos's pos: the outer arrows sit 70 further out, the inner ones 35
+function Play:applyArrowControls()
+	local p, o = self.playerStrumline, self.opponentStrumline
+	local step = Strumline.NOTE_SPACING * ARROW_SPACING * ARROW_SCALE
+	p.downscroll = true
+	p.modScaleX, p.modScaleY = ARROW_SCALE, ARROW_SCALE
+	p.modNoteScale = ARROW_NOTE_SCALE
+	p.laneX = { -ARROW_POS * 2, -ARROW_POS * 2 + step, ARROW_POS + 2 * step, ARROW_POS + 3 * step }
+	p.splashesFollowLanes = true
+	local width = 4 * step
+	p:setPosition((GAME_W - width) / 2 + STRUMLINE_X_OFFSET, (GAME_H - 110) * 0.95 - STRUMLINE_Y_OFFSET)
+	o.downscroll = true
+	o.modScaleX, o.modScaleY = 0.4, 0.4
+	o.miniMode = true
+	o:setPosition(STRUMLINE_X_OFFSET - 30, STRUMLINE_Y_OFFSET * 0.3)
+end
+
 -- Options > Middlescroll: your arrows in the middle of the screen. The opponent's arrows either
 -- go, or (Show Opponent Notes) stay faded at the two sides, two lanes on each, out of your way.
 function Play:applyMiddlescroll()
 	local p, o = self.playerStrumline, self.opponentStrumline
+	if self.arrowControls then
+		return -- (the arrow buttons have their own layout)
+	end
 	if not Preferences.middlescroll then
 		if self.middlescrolled then
 			self.middlescrolled = false
@@ -175959,7 +176051,7 @@ function Play:update(dt: number)
 		end
 	else
 		MobileControls.setMode("gameplay")
-		MobileControls.followStrums(self.playerStrumline.strums)
+		MobileControls.followStrums(self.playerStrumline)
 	end
 
 	if self.gameOver then
@@ -181714,7 +181806,7 @@ end
 Hud.newIcon = newIcon
 
 -- player / opponent: character ids for the icons
-function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string, noteStyle: any)
+function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string, noteStyle: any, arrowControls: boolean?)
 	local self = setmetatable({}, Hud) :: any
 	self.noteStyle = noteStyle or require(script.Parent.NoteStyles).get("funkin")
 	self.parent = parent
@@ -181725,7 +181817,8 @@ function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar:
 	self.healthLerp = 1
 	self.score = 0
 
-	local barY = if Preferences.downscroll then GAME_H * 0.1 else GAME_H * 0.9
+	-- (at the top with the phone's arrow buttons too, like downscroll: initHealthBar's isDownscroll)
+	local barY = if Preferences.downscroll or arrowControls then GAME_H * 0.1 else GAME_H * 0.9
 	local bg = Sprite.image(parent, "healthBar", Color3.new(0, 0, 0), Vector2.new(601, 19))
 	bg.y = barY
 	bg.x = (GAME_W - bg.width) / 2
@@ -188468,7 +188561,7 @@ end
 -- the same gap from it as the opponent's arrows have from the left edge
 function Rerun:spaceStrumline()
 	-- (not with the touch "Arrows" controls, like the original's mobile version)
-	if MobileControls.isTouchDevice() then
+	if self.play.arrowControls then
 		return
 	end
 	local line = self.play.playerStrumline
@@ -192514,8 +192607,10 @@ function SonicExe:setupRing()
 	if self.ring or play.versus or not RING_SONGS[self.song] or not line or not ready(RING_SHEET) then
 		return
 	end
-	local mobile = MobileControls.isTouchDevice()
-	local r = { count = 0, keys = {}, mobile = mobile }
+	-- (the mod's mobile sizes and offsets go with the phone's arrow buttons, its mobile layout; with
+	-- the tiles the arrows stand as on a computer)
+	local mobile = play.arrowControls == true
+	local r = { count = 0, keys = {}, mobile = mobile, touch = MobileControls.isTouchDevice() }
 	self.ring = r
 	-- setupRingStrum: the four receptors (and their notes, holds, covers and splashes) move apart
 	local offs = {}
@@ -192542,6 +192637,9 @@ function SonicExe:setupRing()
 	local ks = line.kindStyles and line.kindStyles.ringnote
 	if ks then
 		ks.centerX = Strumline.NOTE_SPACING * 2 + RING_X + (if mobile then RING_X_MOBILE else 0)
+		if line.laneX then
+			ks.centerX = (line:laneCenterX(1) + line:laneCenterX(2)) / 2 - line.x + RING_X
+		end
 		-- (their scale follows the ring receptor's)
 		ks.styleData = table.clone(ks.styleData)
 		ks.styleData.note = table.clone(ks.styleData.note)
@@ -192586,8 +192684,13 @@ function SonicExe:updateRingPosition()
 	local line = self.play.playerStrumline
 	local s = r.strum
 	s.x = line.x + Strumline.NOTE_SPACING * 2 - s.width / 2 + RING_X + (if r.mobile then RING_X_MOBILE else 0)
+	if line.laneX then
+		-- the arrow buttons' lanes stand apart: the ring goes between the middle two
+		local mid = (line:laneCenterX(1) + line:laneCenterX(2)) / 2
+		s.x = mid - s.width / 2 + RING_X
+	end
 	s.y = line.y + RING_Y + (if r.mobile then RING_Y_MOBILE else 0)
-	if r.mobile then
+	if r.touch then
 		-- the whole column under the ring receptor, top to bottom, so a thumb finds it as easily as
 		-- a lane (the receptor alone is a small target at the edge of a phone screen)
 		MobileControls.setRingZone({ x = s.x, y = 0, w = s.width, h = GAME_H })
@@ -196225,6 +196328,22 @@ function Strumline:setPosition(x: number, y: number)
 	end
 end
 
+-- the middle of lane d's receptor on the screen, with every shift a song or the phone layout gives it
+function Strumline:laneCenterX(d: number): number
+	local st = self.strums[d + 1]
+	local x = st.x + st.width / 2
+	if self.laneX then
+		x += self.laneX[d + 1] - d * NOTE_SPACING
+	elseif (self.modScaleX or 1) ~= 1 then
+		x += d * NOTE_SPACING * ((self.modScaleX or 1) - 1)
+	end
+	local o = self.laneOffsets and self.laneOffsets[d]
+	if o then
+		x += o.x
+	end
+	return x
+end
+
 -- Strumline.fadeInArrows (start of a song): each receptor drops in, one after another
 function Strumline:fadeInArrows(clock: any)
 	for i, s in self.strums do
@@ -196750,6 +196869,7 @@ function Strumline:render(camera: any)
 	-- opponent's; as wide as your lanes really are (4 as usual, wider when a song adds a key, like
 	-- Triple Trouble's ring in the middle, or spreads the lanes) plus the same padding either side,
 	-- the full screen tall, pinned to the top
+	local laneX = self.laneX
 	local bgAlpha = if self.isPlayer then Preferences.strumlineBackgroundOpacity / 100 * self.alpha else 0
 	local bg = self.background
 	bg.Visible = bgAlpha > 0
@@ -196757,7 +196877,7 @@ function Strumline:render(camera: any)
 		local left, right = math.huge, -math.huge
 		for d = 0, #self.strums - 1 do
 			local o = offs and offs[d]
-			local lx = self.x + d * NOTE_SPACING * msx + (if o then o.x else 0)
+			local lx = self.x + (if laneX then laneX[d + 1] else d * NOTE_SPACING * msx) + (if o then o.x else 0)
 			left = math.min(left, lx)
 			right = math.max(right, lx + NOTE_SPACING * msx)
 		end
@@ -196778,13 +196898,21 @@ function Strumline:render(camera: any)
 		if o then
 			ox, oy = o.x, o.y
 		end
-		if modScaled and dir then
+		if laneX and dir then
+			-- laneX (the phone's arrow buttons): each lane stands at its own place
+			ox += laneX[dir + 1] - dir * NOTE_SPACING
+		elseif modScaled and dir then
 			ox += dir * NOTE_SPACING * (msx - 1)
 		end
 		local sx0, sy0 = obj.scaleX, obj.scaleY
-		local doScale = modScaled and scaleIt and sx0 ~= nil
+		-- a note can be drawn at another size than the receptors (modNoteScale)
+		local kx, ky = msx, msy
+		if scaleIt == "note" and self.modNoteScale then
+			kx, ky = self.modNoteScale, self.modNoteScale
+		end
+		local doScale = (modScaled or (scaleIt == "note" and self.modNoteScale ~= nil)) and scaleIt and sx0 ~= nil
 		if doScale then
-			obj.scaleX, obj.scaleY = sx0 * msx, sy0 * msy
+			obj.scaleX, obj.scaleY = sx0 * kx, sy0 * ky
 		end
 		obj.x += ox
 		obj.y += oy
@@ -196803,7 +196931,14 @@ function Strumline:render(camera: any)
 		end, true)
 		s.alpha = a
 	end
+	-- miniMode (the opponent's small receptors with the phone's arrow buttons, Strumline.enterMiniMode):
+	-- only the receptors show, not the notes, holds, splashes or covers
+	local mini = self.miniMode == true
 	for _, h in self.holdNotes do
+		if mini then
+			h.gui.Visible = false
+			continue
+		end
 		local a = h.alpha
 		h.alpha = a * self.alpha
 		shifted(h, h.direction, function()
@@ -196811,20 +196946,21 @@ function Strumline:render(camera: any)
 		end)
 		h.alpha = a
 	end
+	local partsAlpha = if mini then 0 else self.alpha
 	for _, n in self.notes do
 		local a = n.alpha
-		n.alpha = a * self.alpha
+		n.alpha = a * partsAlpha
 		n.visible = n.alive and n.y > -GAME_H and n.y < GAME_H * 2
 		local own = n.kindStyle and n.kindStyle.centerX
 		shifted(n, if own then nil else n.direction, function()
 			n:render(camera)
-		end, true)
+		end, "note")
 		n.alpha = a
 	end
 	-- FlxSpriteGroup.alpha: the strumline's alpha reaches its splashes and hold covers too
 	for _, sp in self.splashes do
 		local a = sp.alpha
-		sp.alpha = a * self.alpha
+		sp.alpha = a * partsAlpha
 		-- splashesFollowLanes: the splash moves with its lane's shift too (EXERingMechanic tracks them)
 		shifted(sp, if self.splashesFollowLanes then sp.direction else nil, function()
 			sp:render(camera)
@@ -196833,7 +196969,7 @@ function Strumline:render(camera: any)
 	end
 	for _, c in self.covers do
 		local a = c.sprite.alpha
-		c.sprite.alpha = a * self.alpha
+		c.sprite.alpha = a * partsAlpha
 		shifted(c.sprite, c.direction, function()
 			c.sprite:render(camera)
 		end)

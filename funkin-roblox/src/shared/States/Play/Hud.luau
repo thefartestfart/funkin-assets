@@ -77,7 +77,7 @@ end
 Hud.newIcon = newIcon
 
 -- player / opponent: character ids for the icons
-function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string, noteStyle: any)
+function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string, noteStyle: any, arrowControls: boolean?)
 	local self = setmetatable({}, Hud) :: any
 	self.noteStyle = noteStyle or require(script.Parent.NoteStyles).get("funkin")
 	self.parent = parent
@@ -88,7 +88,8 @@ function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar:
 	self.healthLerp = 1
 	self.score = 0
 
-	local barY = if Preferences.downscroll then GAME_H * 0.1 else GAME_H * 0.9
+	-- (at the top with the phone's arrow buttons too, like downscroll: initHealthBar's isDownscroll)
+	local barY = if Preferences.downscroll or arrowControls then GAME_H * 0.1 else GAME_H * 0.9
 	local bg = Sprite.image(parent, "healthBar", Color3.new(0, 0, 0), Vector2.new(601, 19))
 	bg.y = barY
 	bg.x = (GAME_W - bg.width) / 2

@@ -501,6 +501,22 @@ function Strumline:setPosition(x: number, y: number)
 	end
 end
 
+-- the middle of lane d's receptor on the screen, with every shift a song or the phone layout gives it
+function Strumline:laneCenterX(d: number): number
+	local st = self.strums[d + 1]
+	local x = st.x + st.width / 2
+	if self.laneX then
+		x += self.laneX[d + 1] - d * NOTE_SPACING
+	elseif (self.modScaleX or 1) ~= 1 then
+		x += d * NOTE_SPACING * ((self.modScaleX or 1) - 1)
+	end
+	local o = self.laneOffsets and self.laneOffsets[d]
+	if o then
+		x += o.x
+	end
+	return x
+end
+
 -- Strumline.fadeInArrows (start of a song): each receptor drops in, one after another
 function Strumline:fadeInArrows(clock: any)
 	for i, s in self.strums do
@@ -1026,6 +1042,7 @@ function Strumline:render(camera: any)
 	-- opponent's; as wide as your lanes really are (4 as usual, wider when a song adds a key, like
 	-- Triple Trouble's ring in the middle, or spreads the lanes) plus the same padding either side,
 	-- the full screen tall, pinned to the top
+	local laneX = self.laneX
 	local bgAlpha = if self.isPlayer then Preferences.strumlineBackgroundOpacity / 100 * self.alpha else 0
 	local bg = self.background
 	bg.Visible = bgAlpha > 0
@@ -1033,7 +1050,7 @@ function Strumline:render(camera: any)
 		local left, right = math.huge, -math.huge
 		for d = 0, #self.strums - 1 do
 			local o = offs and offs[d]
-			local lx = self.x + d * NOTE_SPACING * msx + (if o then o.x else 0)
+			local lx = self.x + (if laneX then laneX[d + 1] else d * NOTE_SPACING * msx) + (if o then o.x else 0)
 			left = math.min(left, lx)
 			right = math.max(right, lx + NOTE_SPACING * msx)
 		end
@@ -1054,13 +1071,21 @@ function Strumline:render(camera: any)
 		if o then
 			ox, oy = o.x, o.y
 		end
-		if modScaled and dir then
+		if laneX and dir then
+			-- laneX (the phone's arrow buttons): each lane stands at its own place
+			ox += laneX[dir + 1] - dir * NOTE_SPACING
+		elseif modScaled and dir then
 			ox += dir * NOTE_SPACING * (msx - 1)
 		end
 		local sx0, sy0 = obj.scaleX, obj.scaleY
-		local doScale = modScaled and scaleIt and sx0 ~= nil
+		-- a note can be drawn at another size than the receptors (modNoteScale)
+		local kx, ky = msx, msy
+		if scaleIt == "note" and self.modNoteScale then
+			kx, ky = self.modNoteScale, self.modNoteScale
+		end
+		local doScale = (modScaled or (scaleIt == "note" and self.modNoteScale ~= nil)) and scaleIt and sx0 ~= nil
 		if doScale then
-			obj.scaleX, obj.scaleY = sx0 * msx, sy0 * msy
+			obj.scaleX, obj.scaleY = sx0 * kx, sy0 * ky
 		end
 		obj.x += ox
 		obj.y += oy
@@ -1079,7 +1104,14 @@ function Strumline:render(camera: any)
 		end, true)
 		s.alpha = a
 	end
+	-- miniMode (the opponent's small receptors with the phone's arrow buttons, Strumline.enterMiniMode):
+	-- only the receptors show, not the notes, holds, splashes or covers
+	local mini = self.miniMode == true
 	for _, h in self.holdNotes do
+		if mini then
+			h.gui.Visible = false
+			continue
+		end
 		local a = h.alpha
 		h.alpha = a * self.alpha
 		shifted(h, h.direction, function()
@@ -1087,20 +1119,21 @@ function Strumline:render(camera: any)
 		end)
 		h.alpha = a
 	end
+	local partsAlpha = if mini then 0 else self.alpha
 	for _, n in self.notes do
 		local a = n.alpha
-		n.alpha = a * self.alpha
+		n.alpha = a * partsAlpha
 		n.visible = n.alive and n.y > -GAME_H and n.y < GAME_H * 2
 		local own = n.kindStyle and n.kindStyle.centerX
 		shifted(n, if own then nil else n.direction, function()
 			n:render(camera)
-		end, true)
+		end, "note")
 		n.alpha = a
 	end
 	-- FlxSpriteGroup.alpha: the strumline's alpha reaches its splashes and hold covers too
 	for _, sp in self.splashes do
 		local a = sp.alpha
-		sp.alpha = a * self.alpha
+		sp.alpha = a * partsAlpha
 		-- splashesFollowLanes: the splash moves with its lane's shift too (EXERingMechanic tracks them)
 		shifted(sp, if self.splashesFollowLanes then sp.direction else nil, function()
 			sp:render(camera)
@@ -1109,7 +1142,7 @@ function Strumline:render(camera: any)
 	end
 	for _, c in self.covers do
 		local a = c.sprite.alpha
-		c.sprite.alpha = a * self.alpha
+		c.sprite.alpha = a * partsAlpha
 		shifted(c.sprite, c.direction, function()
 			c.sprite:render(camera)
 		end)

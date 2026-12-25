@@ -18,6 +18,7 @@ local DEFAULTS = {
 	debugDisplay = true,
 	middlescroll = false,
 	middlescrollOpponentNotes = true,
+	mobileControls = "tiles",
 }
 
 local Preferences = {
@@ -46,6 +47,9 @@ local Preferences = {
 	middlescroll = false,
 	-- with middlescroll: the opponent's arrows stay on screen, small and faded at the sides
 	middlescrollOpponentNotes = true,
+	-- on a touch screen: "tiles" (four tall lanes across the screen) or "arrows" (the official mobile
+	-- game's default: big arrows at the bottom that you tap, the opponent's small at the top)
+	mobileControls = "tiles",
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
@@ -74,6 +78,8 @@ function Preferences.import(data: any)
 		if v ~= nil and type(v) == type(default) then
 			if type(v) == "number" then
 				v = math.clamp(v, -1500, 1500)
+			elseif k == "mobileControls" and v ~= "arrows" then
+				v = "tiles"
 			end
 			(Preferences :: any)[k] = v
 		end

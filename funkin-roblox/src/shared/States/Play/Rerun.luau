@@ -3762,7 +3762,7 @@ end
 -- the same gap from it as the opponent's arrows have from the left edge
 function Rerun:spaceStrumline()
 	-- (not with the touch "Arrows" controls, like the original's mobile version)
-	if MobileControls.isTouchDevice() then
+	if self.play.arrowControls then
 		return
 	end
 	local line = self.play.playerStrumline

@@ -738,8 +738,10 @@ function SonicExe:setupRing()
 	if self.ring or play.versus or not RING_SONGS[self.song] or not line or not ready(RING_SHEET) then
 		return
 	end
-	local mobile = MobileControls.isTouchDevice()
-	local r = { count = 0, keys = {}, mobile = mobile }
+	-- (the mod's mobile sizes and offsets go with the phone's arrow buttons, its mobile layout; with
+	-- the tiles the arrows stand as on a computer)
+	local mobile = play.arrowControls == true
+	local r = { count = 0, keys = {}, mobile = mobile, touch = MobileControls.isTouchDevice() }
 	self.ring = r
 	-- setupRingStrum: the four receptors (and their notes, holds, covers and splashes) move apart
 	local offs = {}
@@ -766,6 +768,9 @@ function SonicExe:setupRing()
 	local ks = line.kindStyles and line.kindStyles.ringnote
 	if ks then
 		ks.centerX = Strumline.NOTE_SPACING * 2 + RING_X + (if mobile then RING_X_MOBILE else 0)
+		if line.laneX then
+			ks.centerX = (line:laneCenterX(1) + line:laneCenterX(2)) / 2 - line.x + RING_X
+		end
 		-- (their scale follows the ring receptor's)
 		ks.styleData = table.clone(ks.styleData)
 		ks.styleData.note = table.clone(ks.styleData.note)
@@ -810,8 +815,13 @@ function SonicExe:updateRingPosition()
 	local line = self.play.playerStrumline
 	local s = r.strum
 	s.x = line.x + Strumline.NOTE_SPACING * 2 - s.width / 2 + RING_X + (if r.mobile then RING_X_MOBILE else 0)
+	if line.laneX then
+		-- the arrow buttons' lanes stand apart: the ring goes between the middle two
+		local mid = (line:laneCenterX(1) + line:laneCenterX(2)) / 2
+		s.x = mid - s.width / 2 + RING_X
+	end
 	s.y = line.y + RING_Y + (if r.mobile then RING_Y_MOBILE else 0)
-	if r.mobile then
+	if r.touch then
 		-- the whole column under the ring receptor, top to bottom, so a thumb finds it as easily as
 		-- a lane (the receptor alone is a small target at the edge of a phone screen)
 		MobileControls.setRingZone({ x = s.x, y = 0, w = s.width, h = GAME_H })

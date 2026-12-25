@@ -77,7 +77,16 @@ local function toGame(pos: Vector2): Vector2?
 	return Vector2.new((p.X - ap.X) / as.X * GAME_W, (p.Y - ap.Y) / as.Y * GAME_H)
 end
 
--- the lane under a point: the screen split in four from left to right
+-- the phone's arrow buttons are on (Options > Mobile Arrow Controls, on a touch screen)
+local function arrowMode(): boolean
+	return state ~= nil and Preferences.mobileControls == "arrows"
+end
+MobileControls.isArrowMode = arrowMode
+
+-- the lane under a point: the screen split in four from left to right; with the arrow buttons, the
+-- arrow whose button is there (FunkinHitbox's transparent notes: a box 1.35 times as wide as the
+-- arrow's doubled width, from 220 above the arrow down past the bottom; where two boxes meet, the
+-- nearer arrow)
 local function laneAt(p: Vector2): number?
 	if p.X < 0 or p.X > GAME_W or p.Y < 0 or p.Y > GAME_H then
 		return nil
@@ -86,6 +95,22 @@ local function laneAt(p: Vector2): number?
 	local b = state.pauseRect
 	if b and p.X >= b.x and p.X <= b.x + b.w and p.Y >= b.y and p.Y <= b.y + b.h then
 		return nil
+	end
+	if arrowMode() then
+		local hints = state.hints
+		if not hints then
+			return nil
+		end
+		local best, bestD = nil, math.huge
+		for lane, h in hints do
+			if p.Y >= h.top and math.abs(p.X - h.cx) <= h.halfW then
+				local d = math.abs(p.X - h.cx)
+				if d < bestD then
+					best, bestD = lane, d
+				end
+			end
+		end
+		return best
 	end
 	return math.clamp(math.floor(p.X / (GAME_W / 4)) + 1, 1, 4)
 end
@@ -410,7 +435,7 @@ function MobileControls.setMode(mode: string)
 	end
 	state.swipes = {}
 	for _, g in state.glows do
-		g.frame.Visible = mode == "gameplay"
+		g.frame.Visible = mode == "gameplay" and not arrowMode()
 	end
 	state.back.Visible = mode == "menu"
 	state.pauseButton.Visible = mode == "gameplay"
@@ -461,19 +486,40 @@ function MobileControls.setRingZone(zone: { x: number, y: number, w: number, h: 
 	end
 end
 
--- each frame of a song: the pause button goes in the corner away from the arrows
-function MobileControls.followStrums(_strums: { any }?)
+-- each frame of a song: the pause button goes in the corner away from the arrows; with the arrow
+-- buttons, each arrow's button follows it (line: the player's Strumline)
+function MobileControls.followStrums(line: any?)
 	if not state or state.mode ~= "gameplay" then
 		return
 	end
-	local down = Preferences.downscroll == true
-	if state.down ~= down then
+	local arrows = arrowMode()
+	local down = Preferences.downscroll == true or arrows
+	if state.down ~= down or state.arrows ~= arrows then
 		state.down = down
+		state.arrows = arrows
 		setGlowDirection(down)
+		for _, g in state.glows do
+			g.frame.Visible = not arrows
+		end
 		local x = GAME_W - BUTTON_SIZE - 16
 		local y = if down then 16 else GAME_H - BUTTON_SIZE - 16
 		state.pauseButton.Position = UDim2.fromOffset(x, y)
 		state.pauseRect = { x = x, y = y, w = BUTTON_SIZE, h = BUTTON_SIZE }
+	end
+	if arrows and line and line.strums and line.laneCenterX then
+		local hints = {}
+		local k = line.modScaleX or 1
+		for d = 0, 3 do
+			local st = line.strums[d + 1]
+			if st then
+				hints[d + 1] = {
+					cx = line:laneCenterX(d),
+					halfW = st.width * k * 2 * 1.35 / 2,
+					top = st.y - 220,
+				}
+			end
+		end
+		state.hints = hints
 	end
 end
 

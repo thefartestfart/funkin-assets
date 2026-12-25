@@ -228,6 +228,14 @@ end
 
 function PreferencesMenu:createPrefItems()
 	self:createPrefItemCheckbox(
+		"Mobile Arrow Controls",
+		"On a phone or tablet: tap the big arrows at the bottom of the screen, like the official mobile game, instead of the four tiles.",
+		function(value)
+			Preferences.mobileControls = if value then "arrows" else "tiles"
+		end,
+		Preferences.mobileControls == "arrows"
+	)
+	self:createPrefItemCheckbox(
 		"Downscroll",
 		"When enabled, notes move downwards toward the strumline at the bottom of the screen.",
 		function(value)
