@@ -58,7 +58,17 @@ local VARIATION_NAMES = { pico = "Pico Mix", harder = "Harder", bf = "Boy Mix" }
 Config.STAGE_HOME = {} :: { [string]: { boy: string, dad: string } }
 -- CHAR_HOME[character]: the first song it sings in: that song's background, its side there and the
 -- character on the other side, so a pick can be as big next to its rival as it is in its own song
-Config.CHAR_HOME = {} :: { [string]: { stage: string, slot: string, partner: string } }
+Config.CHAR_HOME = {
+	-- characters that only come in mid-song (Last Chance's Change Character events): where they
+	-- first sing and who stands across from them there
+	beastzalgosonic = { stage = "last-chance-sonic-mad", slot = "dad", partner = "sunshinetails" },
+	zalgosonic = { stage = "last-chance-sonic-mad", slot = "dad", partner = "sunshinetails" },
+	sunshinetails = { stage = "last-chance-sonic-mad", slot = "boy", partner = "zalgosonic" },
+	zalgotails = { stage = "last-chance-pixel", slot = "dad", partner = "sunshinesonic" },
+	beastzalgotails = { stage = "last-chance-pixel-mad", slot = "dad", partner = "sunshinesonic" },
+	sunshineeggman = { stage = "last-chance-eggman", slot = "boy", partner = "zalgosonic" },
+	beastzalgosonic2 = { stage = "last-chance-final", slot = "dad", partner = "sunshinetails" },
+} :: { [string]: { stage: string, slot: string, partner: string } }
 
 local function buildSongs(): { any }
 	local Data = script.Parent.Parent:FindFirstChild("Data")
@@ -321,6 +331,7 @@ Config.FACE_FIX = {
 	zalgotails = true,
 	fakerzalgotails = true,
 	beastzalgotails = true,
+	beastzalgosonic = true,
 	["boy-sh"] = true, -- Boy (Twisted)
 	xterion = true,
 	starved = true,
