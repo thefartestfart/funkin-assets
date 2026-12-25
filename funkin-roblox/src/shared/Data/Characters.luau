@@ -8,7 +8,7 @@ return {
 		name = "2char",
 	},
 	BFrerunEXE = {
-		id = "icon-bfrerun",
+		id = "bfrerunexe",
 		isPixel = false,
 		flipX = false,
 		name = "BfrerunEXE",
@@ -98,7 +98,7 @@ return {
 		name = "Beastzalgotails alt",
 	},
 	beastzalgotails = {
-		id = "face",
+		id = "beastzalgotails",
 		isPixel = false,
 		flipX = false,
 		name = "Beastzalgotails",
@@ -1472,13 +1472,13 @@ return {
 		name = "Sunky_party",
 	},
 	sunshineExe = {
-		id = "face",
+		id = "sunshineExe",
 		isPixel = false,
 		flipX = false,
 		name = "Sunshineexe",
 	},
 	sunshineeggman = {
-		id = "face",
+		id = "sunshineeggman",
 		isPixel = false,
 		flipX = false,
 		name = "Sunshineeggman",
@@ -1490,7 +1490,7 @@ return {
 		name = "Sunshinesonic alt",
 	},
 	sunshinesonic = {
-		id = "face",
+		id = "sunshinesonic",
 		isPixel = false,
 		flipX = false,
 		name = "Sunshinesonic",
@@ -1502,7 +1502,7 @@ return {
 		name = "Sunshinetails alt",
 	},
 	sunshinetails = {
-		id = "face",
+		id = "sunshinetails",
 		isPixel = false,
 		flipX = false,
 		name = "Sunshinetails",
@@ -1634,7 +1634,7 @@ return {
 		name = "X-Terion",
 	},
 	zalgosonic = {
-		id = "face",
+		id = "zalgosonic",
 		isPixel = false,
 		flipX = false,
 		name = "Zalgosonic",

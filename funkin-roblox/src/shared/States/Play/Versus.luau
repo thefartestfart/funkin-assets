@@ -547,6 +547,13 @@ function Versus:placeCharacter(slot: string)
 		stageRef = self.measuredStage
 	end
 	local ref = stageRef and stageRef[slot]
+	-- a pixel background whose own player is drawn tiny (Last Chance's stages): a Boyfriend-sized
+	-- pick there is as tall as that player
+	local unit = stageRef and unit or 1
+	local refBoy = stageRef and stageRef.boy
+	if refBoy and unit == 1 and (refBoy.b - refBoy.t) < TINY then
+		unit = (refBoy.b - refBoy.t) / BOY_TALL
+	end
 	local boxes = if turned then nil else Placement.BOX[c.charId]
 	local box = boxes and boxes[slot]
 	if not box and ref then
@@ -592,15 +599,15 @@ function Versus:placeCharacter(slot: string)
 	if tall < TINY then
 		tall = BOY_TALL
 	end
-	local s = tall * stageRef.unit / bh
+	local s = tall * unit / bh
 	-- only a giant past what the camera can show with the background still filling the screen
 	-- (Hellclown is 2500 tall) is brought down to that, and still towers over everyone else
 	local bw = box.r - box.l
-	if bh * s > MAX_TALL * stageRef.unit then
-		s = MAX_TALL * stageRef.unit / bh
+	if bh * s > MAX_TALL * unit then
+		s = MAX_TALL * unit / bh
 	end
-	if bw > 0 and bw * s > MAX_WIDE * stageRef.unit then
-		s = MAX_WIDE * stageRef.unit / bw
+	if bw > 0 and bw * s > MAX_WIDE * unit then
+		s = MAX_WIDE * unit / bw
 	end
 	c:setScale(s)
 	-- feet on the ground line, middle on the same spot
@@ -717,7 +724,7 @@ function Versus:fitCamera()
 	local zoom = play.stage.cameraZoom or 1
 	-- (never closer than MAX_FIT_ZOOM, so the two are seen with the background around them)
 	local stageZoom = zoom
-	zoom = math.min(zoom, MAX_FIT_ZOOM)
+	zoom = math.min(zoom, math.max(MAX_FIT_ZOOM, stageZoom * MAX_FIT_ZOOM / 1.1))
 	local FIT_TOP, FIT_BOTTOM = fitRoom()
 	-- (the taller of the two fills at most FILL of the room, so a match never looks crammed in)
 	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), FILL * (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
@@ -780,6 +787,34 @@ function Versus:fitCamera()
 			back.scaleX, back.scaleY = sx0 * k, sy0 * k
 			back:updateHitbox()
 			back.x, back.y = mx - back.width / 2, my - back.height / 2
+		end
+	end
+	-- pictures that span the whole screen at the background's own zoom (curtains, a floor) would
+	-- end before the screen's edges this far out: each is made wider around its middle until it
+	-- reaches both edges again (a floor keeps its top line, so the players still stand on it)
+	local groundY = b
+	for _, p in play.stage.props or {} do
+		if p ~= back and p.updateHitbox and p.visible ~= false and (p.alpha or 1) > 0
+			and (p.width or 0) * stageZoom >= GAME_W * 0.9 then
+			local fx = p.scrollX or 1
+			local function reaches(): boolean
+				local sx = (p.x - (cx - GAME_W / 2) * fx - GAME_W / 2) * zoom + GAME_W / 2
+				return sx <= 0 and sx + p.width * zoom >= GAME_W
+			end
+			if not reaches() then
+				local mx = p.x + p.width / 2
+				local below = p.y + p.height / 2 > groundY
+				local anchorY = if below then p.y else p.y + p.height
+				local sx0, sy0 = p.scaleX or 1, p.scaleY or 1
+				local k = 1
+				while k < 3 and not reaches() do
+					k += 0.05
+					p.scaleX, p.scaleY = sx0 * k, sy0 * k
+					p:updateHitbox()
+					p.x = mx - p.width / 2
+					p.y = if below then anchorY else anchorY - p.height
+				end
+			end
 		end
 	end
 	local cy = middleY(zoom)
