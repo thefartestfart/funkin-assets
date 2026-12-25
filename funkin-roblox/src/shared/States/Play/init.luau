@@ -2017,7 +2017,10 @@ function Play:update(dt: number)
 	self.playerStrumline:update(dt, songPos)
 	self.opponentStrumline:update(dt, if self.vs then songPos - VersusConfig.REMOTE_DISPLAY_DELAY_MS else songPos)
 	self:processInputQueue()
-	self:processNotes(dt)
+	-- PlayState.isInCutscene: a song script's scene stops the notes from being hit (they still scroll)
+	if not self.isInCutscene then
+		self:processNotes(dt)
+	end
 
 	-- health
 	self.health = math.clamp(self.health, HEALTH_MIN, HEALTH_MAX)

@@ -147,6 +147,8 @@ function SongMenuItem.new(fp, zIndex: number)
 	songLabel.Name = "Text"
 	songLabel.Text = "Random"
 	songLabel.Gutter = 0 -- the 2 px gutter is in the position below
+	songLabel.Deferred = true -- letters are made the first time the capsule is near the screen
+	songLabel.Shown = false
 	songLabel.OutlineColor = Parts.rgb(0x00CCFF)
 	songLabel.Outline = 2
 	self.songText = {
@@ -872,6 +874,9 @@ function SongMenuItem:render(cam)
 	end
 	if not show then
 		return
+	end
+	if self.y > -300 and self.y < GAME_H + 300 then
+		self.songText.label.Shown = true
 	end
 	local x, y = self.x, self.y
 	local angle = self.angle or 0

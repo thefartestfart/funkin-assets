@@ -1434,7 +1434,7 @@ SKY_CANDY = _sky(*("candy/" + c for c in ("boyfriendHeart", "jollyRancher", "lol
 SKY_DARK = _sky("erect/angerManaged", "erect/purpleSadnessShader", "fx/angryVignette") + \
     [("shared", "skyweek/skyScreamingFX")]
 SKY_MANIFEST = _sky("manifest/delusionRay", "manifest/manifestWall", "manifest/giygas", "manifest/manifestRocket",
-                    kind="sparrow")
+                    "fx/waterFlying", "manifest/soloCup", kind="sparrow")
 for _sid, _list in (("theShift", SKY_CANDY), ("theShiftErect", SKY_CANDY + _sky("erect/seamlessHearts")),
                     ("theShiftDark", SKY_DARK), ("theShiftDarkErect", SKY_DARK),
                     ("theShiftManifest", SKY_MANIFEST), ("theShiftManifestErect", SKY_MANIFEST),
@@ -1661,6 +1661,11 @@ for _sid in ("theShift", "theShiftErect", "theShiftDark", "theShiftDarkErect", "
              "theShiftManifestErect", "theShiftScenecore"):
     STAGE_SCRIPT_SOUNDS[_sid] = SKY_SOUNDS
     STAGE_SCRIPT_SOUNDS[_sid.replace("Erect", "Harder")] = SKY_SOUNDS
+# the Pico mix's cup throw (theShiftManifestErect.hxc picoCupCutscene, the water outcome)
+SKY_CUP_SOUNDS = [("sky_" + n, "sounds/manifestCutscene/" + n) for n in (
+    "runYoPockets", "waterThrow", "waterSplat", "demonAngry", "skyYell", "flexatone", "cupHittinTheGround")]
+for _sid in ("theShiftManifestErect", "theShiftManifestHarder"):
+    STAGE_SCRIPT_SOUNDS[_sid] = SKY_SOUNDS + SKY_CUP_SOUNDS
 for _kid in KAPI_STAGES:
     STAGE_SCRIPT_SOUNDS[_kid] = [("kapi_startSong", "sounds/gameplay/countdown/kapi/startSong")]
 for _kid in ("dpz_kapiArcadeNew",):

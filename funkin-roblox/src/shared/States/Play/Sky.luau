@@ -20,7 +20,7 @@
 --
 -- Left out: the cutscenes and videos, the colour shaders (the pink world's turning colours, the
 -- red rim light), ADD / OVERLAY / MULTIPLY blending (drawn with less alpha instead), the cardboard
--- easter egg, the 8% chance of Sky with lyrics, and the Pico mix's cup-throw scene and ending.
+-- easter egg, the 8% chance of Sky with lyrics, the Pico mix's boiling-water outcome (with gore) and its ending.
 
 local Funkin = script.Parent.Parent.Parent
 local Sprite = require(Funkin.Engine.Sprite)
@@ -370,6 +370,31 @@ function Sky.new(play: any): any
 		black.alpha = 0
 		self.black = black
 	end
+
+	-- setupCutsceneObjects: the Pico mix's flying water and the cup that falls, placed from Pico's camera point
+	if self.song == "manifest" and self.variation == "pico" then
+		local boy = play.stage:getCharacter("boy")
+		local px, py = 0, 0
+		if boy and boy.focusPoint then
+			px, py = boy:focusPoint()
+		end
+		if ready(DIR .. "manifest/soloCup") then
+			local cup = Sprite.atlas(layer, DIR .. "manifest/soloCup", "soloCup")
+			cup:addByPrefix("fall", "solo cup falling anim0", 24, false)
+			cup.x, cup.y = px, py + 150
+			cup.zIndex = 315
+			cup.visible = false
+			self.soloCup = cup
+		end
+		if ready(DIR .. "fx/waterFlying") then
+			local w = Sprite.atlas(layer, DIR .. "fx/waterFlying", "waterFx")
+			w:addByPrefix("splash", "water anim0", 24, false)
+			w.x, w.y = px - 1000, py - 50
+			w.zIndex = 320
+			w.visible = false
+			self.waterFx = w
+		end
+	end
 	return self
 end
 
@@ -557,20 +582,110 @@ function Sky:beatHit(beat: number)
 			self.waitFor = { anim = "candyspit", mode = "default", stick = true }
 		end
 	end
-	-- the Pico mix of Manifest: Pico throws his cup and Sky gets soaked (the scene itself is left out)
+	-- theShiftManifestErect.hxc, the Pico mix: Pico throws his cup of water at Sky
 	if self.song == "manifest" and self.variation == "pico" then
-		local dad = self.stage:getCharacter("dad")
-		if beat == 160 then
-			if boy then
-				boy:playAnimation("cupThrow", true, true)
+		local audio = self.play.songAudio
+		if beat == 148 then
+			if audio then
+				audio:setPlayerVolume(0)
 			end
-			if dad then
-				dad:playAnimation("drenched", true, true)
+		elseif beat == 160 then
+			if audio then
+				audio:setOpponentVolume(0)
 			end
+			self:picoCupScene()
+		elseif beat == 168 then
+			if audio then
+				audio:setPlayerVolume(1)
+				audio:setOpponentVolume(1)
+			end
+			self.play.isInCutscene = false
 		elseif beat == 292 then
 			Audio.playOnce("sky_picoRaspberry", 1)
 		end
 	end
+end
+
+-- skymanifest-wet.hxc: once drenched, every animation but the special ones plays its "-wet" copy
+-- (one that doesn't exist falls back like Bopper.correctAnimationName: "angry-wet" plays "angry")
+local WET_IGNORED = { drenched = true, burning = true, falling = true, cooked = true, pressGadget = true }
+function Sky:makeWet(dad: any)
+	if dad.isWet ~= nil then
+		dad.isWet = true
+		return
+	end
+	local base = dad.playAnimation
+	dad.isWet = true
+	dad.playAnimation = function(c, name, restart, ignoreOther, reversed)
+		if c.isWet and not WET_IGNORED[name] then
+			return base(c, name .. "-wet", restart, ignoreOther, reversed)
+		end
+		return base(c, name, restart, ignoreOther, reversed)
+	end
+end
+
+-- picoCupCutscene, the water outcome (the 10% boiling outcome and its gore are left out)
+function Sky:picoCupScene()
+	local play = self.play
+	local stage = self.stage
+	local boy, dad = stage:getCharacter("boy"), stage:getCharacter("dad")
+	play.isInCutscene = true
+	local function zoomTo(z: number, secs: number, ease: any)
+		if play.zoomTween then
+			play.zoomTween:cancel()
+		end
+		play.zoomTween = self.clock:tween(secs, play.currentCameraZoom, z, ease, function(v)
+			play.currentCameraZoom = v
+		end)
+	end
+	if boy then
+		boy:playAnimation("cupThrow", false, true)
+	end
+	zoomTo(0.8, 0.7, Clock.Ease.quadOut)
+	Audio.playOnce("sky_runYoPockets", 1)
+	self.clock:wait(0.7, function()
+		Audio.playOnce("sky_waterThrow", 1)
+		if dad then
+			local sx, sy = dad:focusPoint()
+			play:tweenCameraTo(sx, sy + 120, 0.5, Clock.Ease.cubeOut)
+		end
+		zoomTo(0.7, 0.5, Clock.Ease.cubeOut)
+		-- waterFx (ADD, 0.5) and its blurred copy (0.1): drawn normally at less alpha
+		local w = self.waterFx
+		if w then
+			w.visible = true
+			w.alpha = 0.5 * ADD_ALPHA
+			w:play("splash", true)
+		end
+		if dad then
+			dad:playAnimation("drenched", false, false)
+			self:makeWet(dad)
+		end
+	end)
+	self.clock:wait(1, function()
+		Audio.playOnce("sky_waterSplat", 1)
+		Audio.playOnce("sky_demonAngry", 1)
+		Audio.playOnce("sky_skyYell", 1)
+		zoomTo(1, 0.5, Clock.Ease.elasticOut)
+		if dad then
+			dad:playAnimation("angry", false, false)
+		end
+	end)
+	self.clock:wait(1.8, function()
+		Audio.playOnce("sky_flexatone", 0.71)
+	end)
+	self.clock:wait(1.85, function()
+		local cup = self.soloCup
+		if cup then
+			cup.visible = true
+			cup:play("fall", true)
+		end
+		Audio.playOnce("sky_cupHittinTheGround", 1)
+	end)
+	-- FlxFlicker (3 s, every 0.02 s, gone at the end): the inner call in the script is the one that runs
+	self.clock:wait(2.4, function()
+		self.cupFlicker = { time = 0 }
+	end)
 end
 
 function Sky:onTime(beat: number, _step: number)
@@ -632,6 +747,21 @@ end
 
 function Sky:update(dt: number, songPos: number)
 	self.time += dt
+	for _, s in { self.soloCup, self.waterFx } do
+		if s and s.visible then
+			s:update(dt)
+		end
+	end
+	local f = self.cupFlicker
+	if f and self.soloCup then
+		f.time += dt
+		if f.time >= 3 then
+			self.soloCup.visible = false
+			self.cupFlicker = nil
+		else
+			self.soloCup.visible = math.floor(f.time / 0.02) % 2 == 1
+		end
+	end
 	if self.introPending and not self.play.startingSong then
 		self.introPending = false
 		self:startIntro()
@@ -755,7 +885,7 @@ function Sky:render(camera: any)
 	for _, l in self.lasers or {} do
 		l:render(camera)
 	end
-	for _, s in { self.sad, self.rocket, self.screamFx, self.stick } do
+	for _, s in { self.sad, self.rocket, self.screamFx, self.stick, self.soloCup, self.waterFx } do
 		if s then
 			s:render(camera)
 		end

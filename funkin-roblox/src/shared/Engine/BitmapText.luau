@@ -172,6 +172,9 @@ local TEXT_PROPS = {
 	LetterSpacing = true,
 	Gutter = true,
 	WrapWidth = true,
+	-- Deferred: the letters are only made once Shown is true (a long list of names, most off the screen)
+	Deferred = true,
+	Shown = true,
 	-- kept so code written for a TextLabel still runs
 	Font = true,
 	TextScaled = true,
@@ -214,6 +217,8 @@ function BitmapText.label(fontName: string): any
 		LetterSpacing = 0,
 		Gutter = 2,
 		WrapWidth = 0,
+		Deferred = false,
+		Shown = true,
 		Font = Enum.Font.Code,
 		TextScaled = false,
 		TextWrapped = false,
@@ -225,6 +230,7 @@ function BitmapText.label(fontName: string): any
 	local standIn: TextLabel? = nil
 	local bounds = Vector2.zero
 	local laidOut = false
+	local pending = false
 
 	-- every letter label ever made for this text, reused when the text changes (a score that
 	-- changes every few frames made and threw away hundreds of labels a second otherwise)
@@ -359,6 +365,14 @@ function BitmapText.label(fontName: string): any
 		local font = BitmapText.getFont(fontName)
 		local size = state.TextSize
 		bounds = BitmapText.measure(fontName, state.Text, size, state.LetterSpacing, state.WrapWidth)
+		if state.Deferred and not state.Shown then
+			-- the size is known (for the code that lays things out), the letters wait to be seen
+			pending = true
+			hideUnused()
+			place()
+			return
+		end
+		pending = false
 
 		if not font or not BitmapText.isReady(fontName) then
 			-- stand-in until the font's picture is uploaded
@@ -477,6 +491,19 @@ function BitmapText.label(fontName: string): any
 				return
 			end
 			state[key] = value
+			if key == "Shown" or key == "Deferred" then
+				if pending and (value == true or key == "Deferred") then
+					layout()
+				end
+				return
+			end
+			if pending then
+				-- nothing on the screen to update until the letters are made
+				if key ~= "TextColor3" and key ~= "TextTransparency" and key ~= "OutlineColor" then
+					layout()
+				end
+				return
+			end
 			if key == "TextColor3" or key == "TextTransparency" or key == "OutlineColor" then
 				if laidOut then
 					paint()
