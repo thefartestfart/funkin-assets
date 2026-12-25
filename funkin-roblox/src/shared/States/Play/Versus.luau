@@ -533,13 +533,20 @@ function Versus:placeCharacter(slot: string)
 	if not c or not c.setScale then
 		return
 	end
+	-- a pick whose art faces the other way from Boy is turned around (Config.FACE_FIX), and then
+	-- measured as it stands, since Placement's boxes were measured unturned
+	local turned = VersusConfig.FACE_FIX[c.charId] == true
+	if turned and not c.faceFixed then
+		c.faceFixed = true
+		c.flipX = not c.flipX
+	end
 	local stageRef = Placement.REF[self.v.stage]
 	if not stageRef then
 		self.measuredStage = self.measuredStage or self:measureStage(self.v.stage)
 		stageRef = self.measuredStage
 	end
 	local ref = stageRef and stageRef[slot]
-	local boxes = Placement.BOX[c.charId]
+	local boxes = if turned then nil else Placement.BOX[c.charId]
 	local box = boxes and boxes[slot]
 	if not box and ref then
 		box = measureBox(c)

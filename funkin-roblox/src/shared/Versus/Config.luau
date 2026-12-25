@@ -198,7 +198,6 @@ end
 Config.CHARACTERS = {
 	{ id = "boy", name = "Boy" },
 	{ id = "pico-playable", name = "Pico" },
-	{ id = "girl", name = "Girl" },
 	{ id = "dad", name = "Daddy Dearest" },
 	{ id = "spooky", name = "Skid and Pump" },
 	{ id = "monster", name = "Monster" },
@@ -295,6 +294,26 @@ Config.CHARACTERS = {
 	{ id = "boy-fatal", name = "Boy (Fatality)" },
 	{ id = "boy-needle", name = "Boy (Needlem0use)" },
 	{ id = "boy-sunkeh", name = "Boy (Milk)" },
+}
+
+-- picks whose art faces the other way from Boy once placed (their mods draw or turn them unusually):
+-- they're turned around on the card and in a match, so every pick faces the same way as Boy
+Config.FACE_FIX = {
+	ct = true, -- Tails (Twisted)
+	["piracy-sonic"] = true,
+	danger = true,
+	nes = true,
+	sunshinesonic = true,
+	sunshinetails = true,
+	zalgosonic = true,
+	zalgotails = true,
+	fakerzalgotails = true,
+	beastzalgotails = true,
+	["boy-sh"] = true, -- Boy (Twisted)
+	xterion = true,
+	starved = true,
+	sonicexefake = true,
+	["sunky-og"] = true,
 }
 
 -- backgrounds (only the player who picked it sees it)

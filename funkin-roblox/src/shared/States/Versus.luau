@@ -649,6 +649,11 @@ function Versus:buildPreview()
 	local ok, c = pcall(Character.new, self.charLayer, self.loadout.character, "boy")
 	if ok and c then
 		c:placeOnStage({ position = { 0, 0 }, scale = 1 })
+		-- every pick faces the same way as Boy
+		local turned = VersusConfig.FACE_FIX[self.loadout.character] == true
+		if turned then
+			c.flipX = not c.flipX
+		end
 		c:dance(true)
 		c:update(0, 125)
 		-- sized and stood by what is drawn, not by the frame box, which can be mostly empty
@@ -671,6 +676,9 @@ function Versus:buildPreview()
 				c:setScale(c.scale * fit.k)
 				l, t, r, b = c:visualBox()
 				dx, db = fit.dx * c.scale, fit.db * c.scale
+				if turned then
+					dx = -dx -- (measured before the pick was turned around)
+				end
 			end
 			c.x += PREVIEW_X - (l + r) / 2 - dx
 			c.y += PREVIEW_FEET - b - db

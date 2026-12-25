@@ -198337,13 +198337,20 @@ function Versus:placeCharacter(slot: string)
 	if not c or not c.setScale then
 		return
 	end
+	-- a pick whose art faces the other way from Boy is turned around (Config.FACE_FIX), and then
+	-- measured as it stands, since Placement's boxes were measured unturned
+	local turned = VersusConfig.FACE_FIX[c.charId] == true
+	if turned and not c.faceFixed then
+		c.faceFixed = true
+		c.flipX = not c.flipX
+	end
 	local stageRef = Placement.REF[self.v.stage]
 	if not stageRef then
 		self.measuredStage = self.measuredStage or self:measureStage(self.v.stage)
 		stageRef = self.measuredStage
 	end
 	local ref = stageRef and stageRef[slot]
-	local boxes = Placement.BOX[c.charId]
+	local boxes = if turned then nil else Placement.BOX[c.charId]
 	local box = boxes and boxes[slot]
 	if not box and ref then
 		box = measureBox(c)
@@ -203110,6 +203117,11 @@ function Versus:buildPreview()
 	local ok, c = pcall(Character.new, self.charLayer, self.loadout.character, "boy")
 	if ok and c then
 		c:placeOnStage({ position = { 0, 0 }, scale = 1 })
+		-- every pick faces the same way as Boy
+		local turned = VersusConfig.FACE_FIX[self.loadout.character] == true
+		if turned then
+			c.flipX = not c.flipX
+		end
 		c:dance(true)
 		c:update(0, 125)
 		-- sized and stood by what is drawn, not by the frame box, which can be mostly empty
@@ -203132,6 +203144,9 @@ function Versus:buildPreview()
 				c:setScale(c.scale * fit.k)
 				l, t, r, b = c:visualBox()
 				dx, db = fit.dx * c.scale, fit.db * c.scale
+				if turned then
+					dx = -dx -- (measured before the pick was turned around)
+				end
 			end
 			c.x += PREVIEW_X - (l + r) / 2 - dx
 			c.y += PREVIEW_FEET - b - db
@@ -203722,7 +203737,6 @@ end
 Config.CHARACTERS = {
 	{ id = "boy", name = "Boy" },
 	{ id = "pico-playable", name = "Pico" },
-	{ id = "girl", name = "Girl" },
 	{ id = "dad", name = "Daddy Dearest" },
 	{ id = "spooky", name = "Skid and Pump" },
 	{ id = "monster", name = "Monster" },
@@ -203819,6 +203833,26 @@ Config.CHARACTERS = {
 	{ id = "boy-fatal", name = "Boy (Fatality)" },
 	{ id = "boy-needle", name = "Boy (Needlem0use)" },
 	{ id = "boy-sunkeh", name = "Boy (Milk)" },
+}
+
+-- picks whose art faces the other way from Boy once placed (their mods draw or turn them unusually):
+-- they're turned around on the card and in a match, so every pick faces the same way as Boy
+Config.FACE_FIX = {
+	ct = true, -- Tails (Twisted)
+	["piracy-sonic"] = true,
+	danger = true,
+	nes = true,
+	sunshinesonic = true,
+	sunshinetails = true,
+	zalgosonic = true,
+	zalgotails = true,
+	fakerzalgotails = true,
+	beastzalgotails = true,
+	["boy-sh"] = true, -- Boy (Twisted)
+	xterion = true,
+	starved = true,
+	sonicexefake = true,
+	["sunky-og"] = true,
 }
 
 -- backgrounds (only the player who picked it sees it)
