@@ -174039,6 +174039,7 @@ local Canvas = require(Engine.Canvas)
 local Clock = require(Engine.Clock)
 local Conductor = require(Engine.Conductor)
 local MobileControls = require(Funkin.Engine.MobileControls)
+local BitmapText = require(Funkin.Engine.BitmapText)
 local Controls = require(Engine.Controls)
 local Preferences = require(Engine.Preferences)
 local Names = require(Engine.Names)
@@ -174319,6 +174320,10 @@ function Play:create(layer: Frame)
 		self.vs:setTheirChart(opponentNotes)
 	end
 	-- the stage, characters and HUD stay drawn the whole song; what the scripts fetch next comes and goes
+	-- the pause menu's lettering stays ready all song, so the first pause shows its choices at once
+	-- (it waited for Roblox to fetch the letter pictures before)
+	Assets.prefetch("Atlases", "fonts/bold")
+	BitmapText.isReady("vcr")
 	Warm.endPinning()
 	self:prefetch()
 
@@ -175666,7 +175671,7 @@ function Play:openGameOver()
 	g.musicKey = deathSound("gameOver", if suffixes then suffixes[1] else "")
 	g.endKey = deathSound("gameOverEnd", if suffixes then suffixes[1] else "")
 	-- GameOverSubState.isStarting: a "gameOverStart" piece plays once before the loop, if there is one
-	if suffixes and Assets.getSound("gameOverStart" .. suffixes[1]) then
+	if suffixes and Assets.hasRealSound("gameOverStart" .. suffixes[1]) and Assets.getSound("gameOverStart" .. suffixes[1]) then
 		g.startKey = "gameOverStart" .. suffixes[1]
 	end
 	g.lossKey = if suffixes and Assets.getSound("fnf_loss_sfx" .. suffixes[2])
