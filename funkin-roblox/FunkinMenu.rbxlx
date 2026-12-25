@@ -193632,6 +193632,15 @@ function SonicExe:countdownStart()
 	end
 	if song == "black-sun" then
 		play.opponentStrumline.hidden = true
+		-- the user asked for exe higher, as in the Black Sun video (the mod's own position left him low)
+		local dad = self.stage:getCharacter("dad")
+		if dad and dad.charId == "exefaker" then
+			-- the camera keeps its point, so he sits higher on the screen too
+			dad.y -= 110
+			if dad.focusSet then
+				dad:focusSet()
+			end
+		end
 	end
 	if song == "fatality" then
 		self:swapStyle("opponentStrumline", "fatalOpponent")
