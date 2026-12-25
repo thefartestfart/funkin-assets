@@ -99,7 +99,10 @@ def http(method: str, url: str, key: str | None = None, body: dict | None = None
 
 
 def find_luau(given: str | None) -> str:
-    for p in [given, os.path.join(ROOT, "src", "shared", "AssetIds.luau"),
+    # the secret account's IDs (upload_to_secret_account.bat writes them to upload/AssetIds_secret.luau)
+    # come first: those are the ones pasted into the game, so they are the ones it needs to use
+    for p in [given, os.path.join(ROOT, "upload", "AssetIds_secret.luau"),
+              os.path.join(ROOT, "src", "shared", "AssetIds.luau"),
               os.path.join(HERE, "AssetIds.luau")]:
         if p and os.path.isfile(p):
             return p
@@ -191,7 +194,9 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
 
     try:
-        ids = read_ids(find_luau(args.luau))
+        luau = find_luau(args.luau)
+        print(f"Reading the asset IDs from {luau}")
+        ids = read_ids(luau)
         if not ids:
             print("AssetIds.luau has no uploaded IDs yet. Run upload_to_roblox.bat first.")
             return 1
