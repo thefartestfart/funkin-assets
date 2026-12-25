@@ -376,6 +376,11 @@ function Assets.hasSoundKey(key: string): boolean
 	return AssetIds.Sounds[Names.clean(key)] ~= nil
 end
 
+-- true when the sound has a working asset ID (not a missing or 0 one, as a rejected upload gets)
+function Assets.hasRealSound(key: string): boolean
+	return isRealId(AssetIds.Sounds[Names.clean(key)])
+end
+
 function Assets.getSound(key: string): string?
 	key = Names.clean(key)
 	local id = AssetIds.Sounds[key]

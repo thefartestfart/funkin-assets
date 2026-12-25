@@ -969,10 +969,21 @@ def main(argv=None) -> int:
             ids[job.section][job.name] = rec["assetId"]
         else:
             ids[job.section][job.name] = "0"
+    # a song's separate music and vocals that an earlier run uploaded keep their IDs even when the
+    # files aren't in the folder (merged into one file since): the game falls back to them when the
+    # one-file audio has no working ID (rejected, or not uploaded yet)
+    job_keys = {job.key for job in jobs}
+    for key, rec in files.items():
+        if (key.startswith("audio/songs_") and key not in job_keys and "_Mix" not in key
+                and rec.get("status") == "done" and rec.get("assetId")):
+            name = os.path.splitext(key.split("/", 1)[1])[0]
+            ids["Sounds"][name] = rec["assetId"]
+            if name not in all_names["Sounds"]:
+                all_names["Sounds"].append(name)
     write_luau(luau_path, ids, all_names, reset=fresh)
 
     # Summary
-    got = sum(1 for v in ids.values() for aid in v.values() if aid != "0")
+    got = sum(1 for job in jobs if ids[job.section].get(job.name, "0") != "0")
     failed = [(k, r) for k, r in files.items() if r.get("status") == "failed"]
     rejected = sorted(k for k, r in files.items() if r.get("status") == "rejected")
     rejected_path = os.path.join(folder, os.path.basename(args.rejected_out))

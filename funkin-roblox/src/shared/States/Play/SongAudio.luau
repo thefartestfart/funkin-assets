@@ -81,7 +81,18 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	local mixKey = "songs_" .. songId .. "_Mix" .. suffix
 	-- Dissonance stays as separate music and vocals (its creator's condition), even if an older
 	-- upload left a mixed file in AssetIds
-	local isMix = Assets.hasSoundKey(mixKey) and not NEVER_MIX[songId]
+	-- A Mix with no working ID (Roblox rejected it, or it isn't uploaded yet) falls back to the
+	-- separate music and vocals when those are there
+	local chars0 = (meta and meta.playData and meta.playData.characters) or {}
+	local pv = voiceKey(songId, (chars0.playerVocals and chars0.playerVocals[1]) or chars0.player, suffix)
+	local ov = voiceKey(songId, (chars0.opponentVocals and chars0.opponentVocals[1]) or chars0.opponent, suffix)
+	local hasSeparate = Assets.hasRealSound(instKey)
+		or Assets.hasRealSound("songs_" .. songId .. "_Inst" .. suffix)
+		or (pv ~= nil and Assets.hasRealSound(pv))
+		or (ov ~= nil and Assets.hasRealSound(ov))
+	local isMix = Assets.hasSoundKey(mixKey)
+		and not NEVER_MIX[songId]
+		and (Assets.hasRealSound(mixKey) or not hasSeparate)
 	if isMix then
 		instKey = mixKey
 	end
@@ -119,20 +130,41 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	self.voices = {} :: { Sound }
 	self.playerVoice = nil :: Sound?
 	self.opponentVoice = nil :: Sound?
-	if pKey then
-		local s, ok = makeSound(folder, pKey)
-		if ok then
-			self.playerVoice = s
-			table.insert(self.voices, s)
+	-- a vocal too long for one Roblox sound comes in parts too (SoundParts): its slot holds the
+	-- part that plays now, and vOff says where that part starts in the whole song (seconds)
+	self.voiceSlots = {} :: { any }
+	self.vOff = {} :: { [Sound]: number }
+	local function addVoice(key: string, role: string)
+		local s, ok = makeSound(folder, key)
+		if not ok then
+			s:Destroy()
+			return
 		end
+		local slot = { role = role, cur = s, parts = nil :: any }
+		local partList = SoundParts[Names.clean(key)]
+		if partList then
+			slot.parts = {}
+			for i, p in partList do
+				if i == 1 then
+					table.insert(slot.parts, { sound = s, start = 0, switch = 0 })
+				else
+					local ps, pok = makeSound(folder, p.key)
+					if not pok then
+						ps:Destroy()
+					end
+					table.insert(slot.parts, { sound = if pok then ps else nil, start = p.start, switch = p.switch })
+				end
+			end
+		end
+		table.insert(self.voiceSlots, slot)
+	end
+	if pKey then
+		addVoice(pKey, "player")
 	end
 	if oKey then
-		local s, ok = makeSound(folder, oKey)
-		if ok then
-			self.opponentVoice = s
-			table.insert(self.voices, s)
-		end
+		addVoice(oKey, "opponent")
 	end
+	self:_refreshVoices()
 
 	self.fallbackLength = fallbackLengthMs
 	self.silentTime = 0
@@ -159,6 +191,66 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 		end
 	end
 	return self
+end
+
+-- self.voices, playerVoice and opponentVoice from the parts each vocal slot plays now
+function SongAudio:_refreshVoices()
+	local list = {}
+	self.playerVoice, self.opponentVoice = nil, nil
+	for _, slot in self.voiceSlots do
+		local v = slot.cur
+		if v then
+			table.insert(list, v)
+			if slot.role == "player" then
+				self.playerVoice = v
+			else
+				self.opponentVoice = v
+			end
+		end
+	end
+	self.voices = list
+end
+
+-- a parted vocal moves to the part that holds `t` seconds (play: start it if the song is playing)
+function SongAudio:_voiceParts(t: number, play: boolean)
+	local changed = false
+	for _, slot in self.voiceSlots do
+		local parts = slot.parts
+		if parts then
+			local index = 1
+			for i = 2, #parts do
+				if t >= parts[i].switch then
+					index = i
+				end
+			end
+			local p = parts[index]
+			if slot.cur ~= p.sound then
+				local old = slot.cur
+				local vol = if old then old.Volume else 1
+				if old and old.IsPlaying then
+					old:Stop()
+				end
+				slot.cur = p.sound
+				if p.sound then
+					self.vOff[p.sound] = p.start
+					p.sound.Volume = vol
+					if play then
+						p.sound:Play()
+					end
+					p.sound.TimePosition = math.max(0, t - p.start)
+				end
+				changed = true
+			end
+		end
+	end
+	if changed then
+		self:_refreshVoices()
+	end
+end
+
+-- where a vocal should be at song time `t` (its part may start later in the song)
+function SongAudio:_vpos(v: Sound, t: number): number
+	return math.max(0, t - (self.vOff[v] or 0))
 end
 
 -- the part of a parted song that holds this time (seconds)
@@ -233,8 +325,9 @@ function SongAudio:setTime(ms: number)
 	elseif self.hasInst then
 		self.inst.TimePosition = t
 	end
+	self:_voiceParts(t, self.playing and self.started)
 	for _, v in self.voices do
-		v.TimePosition = t
+		v.TimePosition = self:_vpos(v, t)
 	end
 end
 
@@ -250,9 +343,10 @@ function SongAudio:_placeAll(t: number)
 	if self.hasInst and not self.partSilent then
 		self.inst.TimePosition = math.max(0, t - self.partOffset)
 	end
+	self:_voiceParts(t, false)
 	for _, v in self.voices do
 		v.PlaybackSpeed = 1
-		v.TimePosition = t
+		v.TimePosition = self:_vpos(v, t)
 	end
 	self.drift = {}
 	self.lastSeek = {}
@@ -358,7 +452,10 @@ function SongAudio:_syncVoices(t: number)
 	local now = os.clock()
 	self.drift = self.drift or {}
 	self.lastSeek = self.lastSeek or {}
+	self:_voiceParts(t, true)
+	local songT = t
 	for _, v in self.voices do
+		t = self:_vpos(v, songT)
 		if not v.IsPlaying then
 			-- vocals that stopped on their own while the song plays on (Roblox can drop a sound,
 			-- most often one turned down to nothing after a miss) start again where the song is
