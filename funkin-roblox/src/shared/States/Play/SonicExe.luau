@@ -2359,11 +2359,17 @@ function SonicExe:stepHit(step: number)
 				self:triggerStatic(true, 1, false)
 				area(true)
 			elseif step == 529 and dad then
+				-- Funkin's characters carry their camera point along when they move (BaseCharacter
+				-- set_x / set_y), so the point follows the move and then shifts by the script's amount
 				dad.x += 720
 				dad.y += 900
-				dad:focusSet()
+				dad:followFocus()
 				dad.cameraFocusX -= 350
 				dad.cameraFocusY -= 200
+				-- in the original the camera is already on Sonic's new spot when the pixel part
+				-- starts (video, 0:56), not on the spot he left
+				local fx, fy = dad:focusPoint()
+				self.play:tweenCameraTo(fx, fy, 0)
 			elseif step == 786 then
 				self.redOn = true
 				area(false)

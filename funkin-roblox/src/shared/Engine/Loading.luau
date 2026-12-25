@@ -20,7 +20,11 @@ local BAR_COLOR = Color3.fromRGB(0xff, 0x16, 0xd2)
 local BATCH = 12 -- assets per PreloadAsync call, so the bar moves smoothly
 local WORKERS = 6 -- batches fetched at the same time
 local MIN_TIME = 0.5 -- LoadingState.MIN_TIME: the screen shows for at least this long
-local GIVE_UP_AFTER = 45 -- seconds; after this the screen starts and the rest loads by itself
+-- The screen waits while things keep arriving, however slow the connection is. It only goes on
+-- when nothing has answered for STALL_AFTER seconds (what's left is then most likely a file
+-- Roblox won't give, like one still in review), or after GIVE_UP_AFTER in all.
+local STALL_AFTER = 20
+local GIVE_UP_AFTER = 240
 local SHOW_FAILURES_FOR = 3
 
 local Loading = {}
@@ -54,6 +58,7 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 	self.done = 0
 	self.failed = {} :: { string }
 	self.elapsed = 0
+	self.startedAt = os.clock()
 	self.finished = false
 	self.closing = -1
 	self.onDone = onDone
@@ -138,6 +143,7 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 			end
 			local ok, err = pcall(function()
 				ContentProvider:PreloadAsync(batch, function(contentId: string, status: Enum.AssetFetchStatus)
+					self.lastAnswer = os.clock()
 					if status ~= Enum.AssetFetchStatus.Success then
 						failedNow[contentId] = status.Name
 					end
@@ -152,6 +158,7 @@ function Loading.new(screen: Instance, items: { { id: string, kind: string } }, 
 			if round == 0 then
 				self.done = math.min(self.total, self.done + (last - i + 1))
 			end
+			self.lastAnswer = os.clock()
 		end
 		running -= 1
 		if running == 0 and not self.finished then
@@ -204,7 +211,8 @@ function Loading:update(dt: number)
 	self.bar.Size = UDim2.fromScale(self.barWidth / GAME_W, 10 / GAME_H)
 
 	local allDone = self.settled == true
-	if not allDone and self.elapsed >= GIVE_UP_AFTER then
+	local quiet = os.clock() - (self.lastAnswer or self.startedAt or os.clock())
+	if not allDone and (quiet >= STALL_AFTER or self.elapsed >= GIVE_UP_AFTER) then
 		-- nothing failed: Roblox is only slow to answer. Go on, and the rest keeps loading by itself
 		-- (each picture and sound shows once it has arrived), so it's not listed as a failure
 		print(string.format("[Funkin] Loading: going on while %d more keep loading", self.total - self.done))

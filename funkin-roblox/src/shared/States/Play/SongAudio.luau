@@ -13,11 +13,20 @@ local Assets = require(Funkin.Engine.Assets)
 local Names = require(Funkin.Engine.Names)
 -- songs longer than Roblox takes (7 minutes), cut into parts by tools/split_long_sounds.py
 local SoundParts = require(Funkin.Data.SoundParts) :: { [string]: { { key: string, start: number, switch: number } } }
+-- one-file song audios that run on past their music (see the module): where the song ends
+local MixLengths = require(Funkin.Data.MixLengths) :: { [string]: number }
 
 -- songs whose instrumental now has the vocals mixed in (the user's own censored mix): an old vocals
 -- file that an earlier upload left in AssetIds must not play over it
 local MIXED_IN: { [string]: boolean } = { twisted = true }
 local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true, twisted = true }
+-- one-file audios made without a singer (the encore boy's vocals have no variation ending, so the
+-- mixing tool missed them): these play from their separate files instead
+local BAD_MIX: { [string]: boolean } = {
+	["songs_you-cant-run_Mix-harder"] = true,
+	["songs_too-slow_Mix-harder"] = true,
+	["songs_endless_Mix-harder"] = true,
+}
 
 -- Keeping the vocals with the instrumental. Funkin seeks the vocals whenever they drift 40 ms
 -- (PlayState.RESYNC_THRESHOLD), but Roblox reports a sound's TimePosition only roughly, and
@@ -46,6 +55,19 @@ local function voiceKey(songId: string, charId: string?, suffix: string): string
 			return key
 		end
 		id = string.match(id, "^(.*)%-[^%-]*$")
+	end
+	-- then the same without the variation ending (Funkin: "Voices-bf-car-erect, Voices-bf-erect, then
+	-- Voices-bf-car, then Voices-bf"), like the encore boy's Voices-boy-encore in You Can't Run,
+	-- Too Slow and Endless Encore
+	if suffix ~= "" then
+		id = charId
+		while id and id ~= "" do
+			local key = "songs_" .. songId .. "_Voices-" .. id
+			if Assets.hasSoundKey(key) then
+				return key
+			end
+			id = string.match(id, "^(.*)%-[^%-]*$")
+		end
 	end
 	return nil
 end
@@ -97,12 +119,14 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 		or (ov ~= nil and Assets.hasRealSound(ov))
 	local isMix = Assets.hasSoundKey(mixKey)
 		and not NEVER_MIX[songId]
+		and not (BAD_MIX[Names.clean(mixKey)] and hasSeparate)
 		and (Assets.hasRealSound(mixKey) or not hasSeparate)
 	if isMix then
 		instKey = mixKey
 	end
 	self.isMix = isMix
 	self.instKey = instKey
+	self.endAt = if isMix then MixLengths[Names.clean(mixKey)] else nil
 
 	self.inst, self.hasInst = makeSound(folder, if Assets.hasSoundKey(instKey) then instKey else nil)
 	-- a song too long for one Roblox sound plays its parts back to back; each part starts a little
@@ -358,6 +382,9 @@ end
 
 -- length in ms (the instrumental's, once Roblox knows it)
 function SongAudio:length(): number
+	if self.endAt then
+		return self.endAt * 1000
+	end
 	local last = self.parts[#self.parts]
 	if last then
 		if last.sound and last.sound.TimeLength > 0 then
@@ -527,6 +554,13 @@ function SongAudio:update(dt: number)
 		if self.partSilent then
 			return
 		end
+	end
+	-- a one-file audio that runs on past its music: the song ends where the music does
+	if self.endAt and self.inst.TimePosition + self.partOffset >= self.endAt then
+		self.inst:Stop()
+		self.playing = false
+		self.finished = true
+		return
 	end
 	self:_syncVoices(self.inst.TimePosition + self.partOffset)
 end
