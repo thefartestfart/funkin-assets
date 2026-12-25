@@ -43807,7 +43807,6 @@ return {
 		["songs_guns_Mix"] = "rbxassetid://0",
 		["songs_headache_Mix-pico"] = "rbxassetid://0",
 		["songs_headache_Mix"] = "rbxassetid://0",
-		["songs_hellclown_Mix"] = "rbxassetid://0",
 		["songs_high_Mix-harder"] = "rbxassetid://0",
 		["songs_high_Mix"] = "rbxassetid://0",
 		["songs_hijinx_Mix"] = "rbxassetid://0",
@@ -120906,6 +120905,7 @@ return {
 	["songs_execution_Mix"] = 121.58,
 	["songs_fading_Mix"] = 43.2,
 	["songs_faker_Mix"] = 129.393,
+	["songs_headache_Mix-pico"] = 112.469,
 	["songs_headache_Mix"] = 108.0,
 	["songs_milk-og_Mix"] = 194.577,
 	["songs_milk_Mix"] = 158.469,
@@ -169376,8 +169376,13 @@ function SongData.fetchSong(id: string): any
 	self.metadata = metadata
 	-- variations: default, then the ones listed in the default metadata that have a file
 	local variations = { DEFAULT_VARIATION }
+	-- a variation needs its chart too: the mod may ship a metadata file with no chart (Fatality's
+	-- Pico Mix), and Funkin leaves such a variation out, as it has no difficulties to play
+	local chartsRoot = Funkin:FindFirstChild("Data")
+	chartsRoot = chartsRoot and chartsRoot:FindFirstChild("Charts")
+	local songCharts = chartsRoot and chartsRoot:FindFirstChild(id)
 	for _, v in metadata[DEFAULT_VARIATION].playData.songVariations or {} do
-		if metadata[v] and not table.find(variations, v) then
+		if metadata[v] and not table.find(variations, v) and (not songCharts or songCharts:FindFirstChild(v)) then
 			table.insert(variations, v)
 		end
 	end
@@ -180196,6 +180201,11 @@ function Dissonance:update(dt: number, songPos: number)
 			a.y = first.y - (self.jitter[if i == 1 then 1 else 11] or { 0, 0 })[2]
 		end
 		a.alpha = if i == 1 then 1 else self.aura2
+		if i == 1 and play.middlescrolled then
+			-- Options > Middlescroll splits the opponent's arrows to the two sides, faded, so their
+			-- glow (one strip behind four arrows in a row) has nothing to sit behind
+			a.alpha = 0
+		end
 	end
 
 	-- the icons stay at the bar's ends, small, bopping on the beat (sineOut from 0.45 back to 0.4)
@@ -190579,7 +190589,8 @@ local MixLengths = require(Funkin.Data.MixLengths) :: { [string]: number }
 -- songs whose instrumental now has the vocals mixed in (the user's own censored mix): an old vocals
 -- file that an earlier upload left in AssetIds must not play over it
 local MIXED_IN: { [string]: boolean } = { twisted = true }
-local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true, twisted = true }
+-- (Hellclown: the user asked for its separate music and vocals back, 2026-12-25)
+local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true, twisted = true, hellclown = true }
 -- one-file audios made without a singer (the encore boy's vocals have no variation ending, so the
 -- mixing tool missed them): these play from their separate files instead
 local BAD_MIX: { [string]: boolean } = {
@@ -192000,7 +192011,9 @@ function SonicExe:updateRingPosition()
 	s.x = line.x + Strumline.NOTE_SPACING * 2 - s.width / 2 + RING_X + (if r.mobile then RING_X_MOBILE else 0)
 	s.y = line.y + RING_Y + (if r.mobile then RING_Y_MOBILE else 0)
 	if r.mobile then
-		MobileControls.setRingZone({ x = s.x, y = s.y, w = s.width, h = s.height })
+		-- the whole column under the ring receptor, top to bottom, so a thumb finds it as easily as
+		-- a lane (the receptor alone is a small target at the edge of a phone screen)
+		MobileControls.setRingZone({ x = s.x, y = 0, w = s.width, h = GAME_H })
 	end
 end
 
@@ -192202,7 +192215,9 @@ end
 function SonicExe:glitch()
 	local g = self.glitchSprite
 	if not g then
-		g = atlas(self.play.gameLayer, GLITCH, 20, false)
+		-- EXEScripts adds it to PlayState itself, after the stage, so it covers the characters too
+		-- (its zIndex 20 only counts among other things added that way)
+		g = atlas(self.play.gameLayer, GLITCH, 100000, false)
 		if not g then
 			return
 		end
@@ -192502,7 +192517,9 @@ function SonicExe:middlescroll()
 	local play = self.play
 	local p = play.playerStrumline
 	self:strumDefaults()
-	p:setPosition(GAME_W / 1.5 - p.x / 1.5, p.y)
+	if not play.middlescrolled then
+		p:setPosition(GAME_W / 1.5 - p.x / 1.5, p.y)
+	end
 	play.opponentStrumline.hidden = true
 end
 
@@ -192510,6 +192527,19 @@ function SonicExe:resetStrums(which: string)
 	local play = self.play
 	local d = self:strumDefaults()
 	local p, o = play.playerStrumline, play.opponentStrumline
+	if play.middlescrolled then
+		-- Options > Middlescroll: the arrows stay where middlescroll put them; only what the
+		-- reset shows again comes back
+		if which == "player" or which == "both" or which == "playerX" or which == "bothX" then
+			p.hidden = false
+			play.playerStrumAlpha = 1
+		end
+		if which == "opponent" or which == "both" or which == "opponentX" or which == "bothX" then
+			o.hidden = false
+			play.opponentStrumAlpha = 1
+		end
+		return
+	end
 	if which == "player" or which == "both" then
 		p:setPosition(d.px, d.py)
 		p.hidden = false
@@ -192533,6 +192563,10 @@ end
 function SonicExe:swapStrums()
 	local d = self:strumDefaults()
 	local play = self.play
+	if play.middlescrolled then
+		-- with Options > Middlescroll on, your arrows stay in the middle when the song swaps sides
+		return
+	end
 	play.playerStrumline:setPosition(d.ox, d.oy)
 	play.opponentStrumline:setPosition(d.px, d.py)
 end
@@ -193196,8 +193230,8 @@ function SonicExe:countdownStart()
 		play.hudAlpha = 0
 		local dad = self.stage:getCharacter("dad")
 		if dad then
+			-- (the camera point moves with him, as Funkin's characters carry it along)
 			dad.x = -1200
-			dad:focusSet()
 		end
 		self:overlay(0, false, 100, 1, 10, BLACK, 0.01)
 		if self.sonicRunning then
@@ -193230,10 +193264,11 @@ function SonicExe:chamberCutscene()
 	local floor = propOf(self, "ChamberFloor")
 	local dad = self.stage:getCharacter("dad")
 	if dad then
+		-- (the camera point moves with him, as Funkin's characters carry it along: when he rises
+		-- back to -800 it ends up next to him again)
 		dad.x += 30
 		dad.y = 1000
 		dad.visible = false
-		dad:focusSet()
 	end
 	play.hudAlpha = 0
 	play:tweenCameraTo(-50, 100, 0)
@@ -194396,8 +194431,7 @@ function SonicExe:update(dt: number, _songPos: number)
 		end
 	end
 	if self.stageId == "finalZoneErect" and self.floatOn and dad then
-		dad.y += wave
-		dad:focusSet()
+		dad.y += wave -- (the camera point bobs along, as in Funkin)
 	end
 	-- Round-a-bout: Sarah sings along with the opponent
 	local s = self.sarah

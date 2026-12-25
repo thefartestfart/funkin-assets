@@ -57,8 +57,13 @@ function SongData.fetchSong(id: string): any
 	self.metadata = metadata
 	-- variations: default, then the ones listed in the default metadata that have a file
 	local variations = { DEFAULT_VARIATION }
+	-- a variation needs its chart too: the mod may ship a metadata file with no chart (Fatality's
+	-- Pico Mix), and Funkin leaves such a variation out, as it has no difficulties to play
+	local chartsRoot = Funkin:FindFirstChild("Data")
+	chartsRoot = chartsRoot and chartsRoot:FindFirstChild("Charts")
+	local songCharts = chartsRoot and chartsRoot:FindFirstChild(id)
 	for _, v in metadata[DEFAULT_VARIATION].playData.songVariations or {} do
-		if metadata[v] and not table.find(variations, v) then
+		if metadata[v] and not table.find(variations, v) and (not songCharts or songCharts:FindFirstChild(v)) then
 			table.insert(variations, v)
 		end
 	end

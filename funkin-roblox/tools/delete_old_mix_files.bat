@@ -18,5 +18,6 @@ if exist "songs_too-slow_Mix.ogg" del "songs_too-slow_Mix.ogg"
 if exist "songs_triple-trouble_Mix.ogg" del "songs_triple-trouble_Mix.ogg"
 if exist "songs_triple-trouble_Mix_part2.ogg" del "songs_triple-trouble_Mix_part2.ogg"
 if exist "songs_smoke-and-mirrors_Mix.ogg" del "songs_smoke-and-mirrors_Mix.ogg"
+if exist "songs_hellclown_Mix.ogg" del "songs_hellclown_Mix.ogg"
 echo Done.
 pause

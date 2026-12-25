@@ -810,7 +810,9 @@ function SonicExe:updateRingPosition()
 	s.x = line.x + Strumline.NOTE_SPACING * 2 - s.width / 2 + RING_X + (if r.mobile then RING_X_MOBILE else 0)
 	s.y = line.y + RING_Y + (if r.mobile then RING_Y_MOBILE else 0)
 	if r.mobile then
-		MobileControls.setRingZone({ x = s.x, y = s.y, w = s.width, h = s.height })
+		-- the whole column under the ring receptor, top to bottom, so a thumb finds it as easily as
+		-- a lane (the receptor alone is a small target at the edge of a phone screen)
+		MobileControls.setRingZone({ x = s.x, y = 0, w = s.width, h = GAME_H })
 	end
 end
 
@@ -1012,7 +1014,9 @@ end
 function SonicExe:glitch()
 	local g = self.glitchSprite
 	if not g then
-		g = atlas(self.play.gameLayer, GLITCH, 20, false)
+		-- EXEScripts adds it to PlayState itself, after the stage, so it covers the characters too
+		-- (its zIndex 20 only counts among other things added that way)
+		g = atlas(self.play.gameLayer, GLITCH, 100000, false)
 		if not g then
 			return
 		end
@@ -1312,7 +1316,9 @@ function SonicExe:middlescroll()
 	local play = self.play
 	local p = play.playerStrumline
 	self:strumDefaults()
-	p:setPosition(GAME_W / 1.5 - p.x / 1.5, p.y)
+	if not play.middlescrolled then
+		p:setPosition(GAME_W / 1.5 - p.x / 1.5, p.y)
+	end
 	play.opponentStrumline.hidden = true
 end
 
@@ -1320,6 +1326,19 @@ function SonicExe:resetStrums(which: string)
 	local play = self.play
 	local d = self:strumDefaults()
 	local p, o = play.playerStrumline, play.opponentStrumline
+	if play.middlescrolled then
+		-- Options > Middlescroll: the arrows stay where middlescroll put them; only what the
+		-- reset shows again comes back
+		if which == "player" or which == "both" or which == "playerX" or which == "bothX" then
+			p.hidden = false
+			play.playerStrumAlpha = 1
+		end
+		if which == "opponent" or which == "both" or which == "opponentX" or which == "bothX" then
+			o.hidden = false
+			play.opponentStrumAlpha = 1
+		end
+		return
+	end
 	if which == "player" or which == "both" then
 		p:setPosition(d.px, d.py)
 		p.hidden = false
@@ -1343,6 +1362,10 @@ end
 function SonicExe:swapStrums()
 	local d = self:strumDefaults()
 	local play = self.play
+	if play.middlescrolled then
+		-- with Options > Middlescroll on, your arrows stay in the middle when the song swaps sides
+		return
+	end
 	play.playerStrumline:setPosition(d.ox, d.oy)
 	play.opponentStrumline:setPosition(d.px, d.py)
 end
@@ -2006,8 +2029,8 @@ function SonicExe:countdownStart()
 		play.hudAlpha = 0
 		local dad = self.stage:getCharacter("dad")
 		if dad then
+			-- (the camera point moves with him, as Funkin's characters carry it along)
 			dad.x = -1200
-			dad:focusSet()
 		end
 		self:overlay(0, false, 100, 1, 10, BLACK, 0.01)
 		if self.sonicRunning then
@@ -2040,10 +2063,11 @@ function SonicExe:chamberCutscene()
 	local floor = propOf(self, "ChamberFloor")
 	local dad = self.stage:getCharacter("dad")
 	if dad then
+		-- (the camera point moves with him, as Funkin's characters carry it along: when he rises
+		-- back to -800 it ends up next to him again)
 		dad.x += 30
 		dad.y = 1000
 		dad.visible = false
-		dad:focusSet()
 	end
 	play.hudAlpha = 0
 	play:tweenCameraTo(-50, 100, 0)
@@ -3206,8 +3230,7 @@ function SonicExe:update(dt: number, _songPos: number)
 		end
 	end
 	if self.stageId == "finalZoneErect" and self.floatOn and dad then
-		dad.y += wave
-		dad:focusSet()
+		dad.y += wave -- (the camera point bobs along, as in Funkin)
 	end
 	-- Round-a-bout: Sarah sings along with the opponent
 	local s = self.sarah

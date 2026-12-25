@@ -7,6 +7,7 @@ return {
 	["songs_execution_Mix"] = 121.58,
 	["songs_fading_Mix"] = 43.2,
 	["songs_faker_Mix"] = 129.393,
+	["songs_headache_Mix-pico"] = 112.469,
 	["songs_headache_Mix"] = 108.0,
 	["songs_milk-og_Mix"] = 194.577,
 	["songs_milk_Mix"] = 158.469,

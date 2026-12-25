@@ -16849,7 +16849,6 @@ return {
 		["songs_guns_Mix"] = "rbxassetid://0",
 		["songs_headache_Mix-pico"] = "rbxassetid://0",
 		["songs_headache_Mix"] = "rbxassetid://0",
-		["songs_hellclown_Mix"] = "rbxassetid://0",
 		["songs_high_Mix-harder"] = "rbxassetid://0",
 		["songs_high_Mix"] = "rbxassetid://0",
 		["songs_hijinx_Mix"] = "rbxassetid://0",
