@@ -477,6 +477,21 @@ local function drawnBox(c: any): (number?, number?, number?, number?)
 	return l, t, r, b
 end
 
+-- backgrounds whose own character on one side flies: Furnace (Stardust Speedway), Fleetway
+-- (Emerald Chamber), Spirit (the evil school), Zalgo Sonic floating (Last Chance's Eggman stage),
+-- and Sunshine's player, hidden up in the air
+-- (x: where its feet go across, when the floor doesn't reach under the flying spot, as on Stardust
+-- Speedway, whose road starts to the right of Furnace, or where something of the background stands
+-- right under it, as Sonic does under Fleetway)
+local FLYING: { [string]: { slot: string, x: number? } } = {
+	stardustSpeedway = { slot = "dad", x = -250 },
+	emeraldChamber = { slot = "dad", x = -520 },
+	schoolEvil = { slot = "dad" },
+	schoolEvilHarder = { slot = "dad" },
+	["last-chance-eggman"] = { slot = "dad" },
+	["sunshine-last-chance"] = { slot = "boy" },
+}
+
 -- the background's own character for a side: the pair of the first song on it (or the pair that
 -- comes in mid-song there, for Last Chance's stages); the main stage's pair otherwise
 function Versus:refId(slot: string): string
@@ -503,7 +518,20 @@ end
 function Versus:refFeet(slot: string): { number }?
 	local id = self:refId(slot)
 	self:heightOn(id, self.v.stage, slot)
-	return feet[id .. "|" .. self.v.stage .. "|" .. slot]
+	local f = feet[id .. "|" .. self.v.stage .. "|" .. slot]
+	-- a spot whose own character flies (or is hidden up in the air): a pick stands on the floor
+	-- below it, on the line where the other side's character stands
+	local fly = FLYING[self.v.stage]
+	if f and fly and fly.slot == slot then
+		local other = if slot == "boy" then "dad" else "boy"
+		local oid = self:refId(other)
+		self:heightOn(oid, self.v.stage, other)
+		local of = feet[oid .. "|" .. self.v.stage .. "|" .. other]
+		if of then
+			return { fly.x or f[1], of[2] }
+		end
+	end
+	return f
 end
 
 -- Last Chance's pixel backgrounds (drawn for a camera 3 to 5.5 close)
@@ -639,14 +667,18 @@ function Versus:playerHeight(stageId: string): number?
 	return self:heightOn("boy", stageId, "boy")
 end
 
--- the one on the player's side faces the opponent's side and the other way round. A character
+-- the two face each other: the one on the left faces right. A character
 -- faces right in the opponent's slot with its data's own flip, unless its art faces the other way
 -- (Config.FACE_FIX, such as Last Chance's characters, drawn for a stage with the sides swapped)
 function Versus:faceEachOther()
+	-- (which side is on the left comes from where the background's own pair stands: Last
+	-- Chance's stages put the player on the left)
+	local fb, fd = self:refFeet("boy"), self:refFeet("dad")
+	local boyLeft = fb ~= nil and fd ~= nil and fb[1] < fd[1]
 	for _, slot in { "boy", "dad" } do
 		local c = self.play.stage:getCharacter(slot)
 		if c then
-			local wantRight = slot == "dad"
+			local wantRight = if slot == "dad" then not boyLeft else boyLeft
 			local dataFlip = c.data and c.data.flipX == true
 			local art = VersusConfig.FACE_FIX[c.charId] == true
 			c.flipX = if wantRight ~= art then dataFlip else not dataFlip
