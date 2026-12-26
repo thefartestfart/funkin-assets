@@ -340,8 +340,8 @@ Config.FACE_FIX = {
 }
 
 -- backgrounds (only the player who picked it sees it)
--- (left out at the user's word, in multiplayer only: Powerjack's background and every Last Chance
--- background; they stay in their own songs)
+-- (left out at the user's word, in multiplayer only: Powerjack's and Prey's (Stardust Speedway)
+-- backgrounds and every Last Chance background; they stay in their own songs)
 Config.STAGES = {
 	{ id = "mainStage", name = "Stage" },
 	{ id = "spookyMansion", name = "Spooky Mansion" },
@@ -399,7 +399,6 @@ Config.STAGES = {
 	{ id = "spotlight", name = "Spotlight" },
 	{ id = "spotlightX", name = "Spotlight (X-Terion)" },
 	{ id = "darkness", name = "Darkness" },
-	{ id = "stardustSpeedway", name = "Stardust Speedway" },
 	{ id = "launchbase", name = "Launch Base Zone" },
 	{ id = "finalZoneErect", name = "Final Act" },
 	{ id = "whittyAlleyHarder", name = "Whitty's Alley (Harder)" },
