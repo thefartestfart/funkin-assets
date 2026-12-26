@@ -508,7 +508,7 @@ end
 function OverheadPico:modchartStep(step: number)
 	local play = self.play
 	local p, o = play.playerStrumline, play.opponentStrumline
-	if not p or not o then
+	if not p or not o or play.arrowControls then
 		return
 	end
 	-- where the player's arrows sit before the modchart moves them

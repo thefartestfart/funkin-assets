@@ -331,7 +331,9 @@ function SonicExe:setupHud()
 	local launch = self.stageId == "launchbase"
 	self.fontStyle = if launch then "sonic3" else "sonic1"
 	local ui = P .. "sonicHUD/" .. self.fontStyle .. "/"
-	local down = Preferences.downscroll
+	-- (with the phone's arrow buttons along the bottom, the HUD goes up top, as the stock one does)
+	local arrows = play.arrowControls == true
+	local down = Preferences.downscroll or arrows
 	local layer = play.hudLayer
 
 	-- the health bar: 0.88 of the screen down (0.12 with downscroll), centred, then 100 px right, a little
@@ -365,7 +367,7 @@ function SonicExe:setupHud()
 
 	-- the words and numbers (pixel art, 3.5 and 3 times their size)
 	local x = 20 + self.inset
-	local y = if down then 50 else GAME_H - 160
+	local y = if arrows then 135 elseif down then 50 else GAME_H - 160
 	local spacing = 50
 	local function label(name: string, ly: number): any?
 		local s = image(layer, ui .. name, 10000)
@@ -779,8 +781,13 @@ function SonicExe:setupRing()
 	-- createRingDisplay: the counter in the bottom right, the number in EurostileTBla, 60 px, gold with
 	-- an orange outline
 	local counter = image(play.hudLayer, RING_COUNTER, 10000)
+	-- (with the phone's arrow buttons it goes up top, left of the pause button)
+	local cx, cy = GAME_W - 180, GAME_H - 120
+	if mobile then
+		cx, cy = GAME_W - 320, 24
+	end
 	if counter then
-		counter.x, counter.y = GAME_W - 180, GAME_H - 120
+		counter.x, counter.y = cx, cy
 		r.counter = counter
 	end
 	local text = BitmapText.label("eurostile")
@@ -797,7 +804,7 @@ function SonicExe:setupRing()
 	zoom.Parent = text.Instance
 	text.Parent = play.hudLayer
 	r.text, r.zoom = text, zoom
-	r.textX, r.textY = GAME_W - 180 + 74, GAME_H - 120 - 6
+	r.textX, r.textY = cx + 74, cy - 6
 	self:updateRingDisplay()
 	self:updateRingPosition()
 end

@@ -5,6 +5,16 @@
 -- Engine/Persist.luau keeps them between visits (Preferences.export / Preferences.import).
 
 local Config = require(script.Parent.Parent.Config)
+local UserInputService = game:GetService("UserInputService")
+
+-- on a phone or tablet the arrow buttons are the default (the official mobile game's), on a
+-- computer the tiles; a choice made in the options wins over either
+local function defaultControls(): string
+	local ok, touch = pcall(function()
+		return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	end)
+	return if ok and touch then "arrows" else "tiles"
+end
 
 local DEFAULTS = {
 	downscroll = false,
@@ -18,7 +28,8 @@ local DEFAULTS = {
 	debugDisplay = true,
 	middlescroll = false,
 	middlescrollOpponentNotes = true,
-	mobileControls = "tiles",
+	mobileControls = defaultControls(),
+	mobileControlsChosen = false,
 }
 
 local Preferences = {
@@ -49,7 +60,9 @@ local Preferences = {
 	middlescrollOpponentNotes = true,
 	-- on a touch screen: "tiles" (four tall lanes across the screen) or "arrows" (the official mobile
 	-- game's default: big arrows at the bottom that you tap, the opponent's small at the top)
-	mobileControls = "tiles",
+	mobileControls = defaultControls(),
+	-- the player picked the touch controls in the options (else the default for the device holds)
+	mobileControlsChosen = false,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
@@ -80,6 +93,11 @@ function Preferences.import(data: any)
 				v = math.clamp(v, -1500, 1500)
 			elseif k == "mobileControls" and v ~= "arrows" then
 				v = "tiles"
+			end
+			-- (a save from before the choice was kept, or with no choice made, keeps the device's
+			-- default touch controls)
+			if k == "mobileControls" and data.mobileControlsChosen ~= true then
+				v = DEFAULTS.mobileControls
 			end
 			(Preferences :: any)[k] = v
 		end

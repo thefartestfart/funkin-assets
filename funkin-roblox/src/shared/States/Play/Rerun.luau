@@ -496,6 +496,9 @@ end
 local STRUM_Y_OFFSET = 24
 function Rerun:scrollSwitch()
 	local play = self.play
+	if play.arrowControls then
+		return -- (the phone's arrow buttons stay at the bottom)
+	end
 	self.scrollSwitched = true
 	for _, line in { play.playerStrumline, play.opponentStrumline } do
 		if line then

@@ -260,7 +260,9 @@ function Kapi:resetPyoro()
 	play.opponentStrumline.hidden = true
 	local line = play.playerStrumline
 	self.strumX, self.strumY = self.strumX or line.x, self.strumY or line.y
-	line.x, line.y = self.strumX, self.strumY
+	if not line.pinnedX then
+		line.x, line.y = self.strumX, self.strumY
+	end
 end
 
 local PYORO_CITY = { [512] = 1, [768] = 2, [1024] = 3, [1408] = 4, [1792] = 5 }
@@ -270,8 +272,10 @@ function Kapi:pyoroStep(step: number)
 	local play = self.play
 	if step == 12 then
 		-- the song's own strumline spot
-		play.playerStrumline.x = self.strumX - 30
-		play.playerStrumline.y = self.strumY - 122
+		if not play.playerStrumline.pinnedX then
+			play.playerStrumline.x = self.strumX - 30
+			play.playerStrumline.y = self.strumY - 122
+		end
 	elseif step == 32 then
 		if self.black then
 			self.clock:tweenProps(self.black, { alpha = 0 }, 1.2)

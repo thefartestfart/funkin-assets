@@ -481,6 +481,14 @@ end
 
 -- Position of the whole strumline (the receptors follow; the background stays at the top)
 function Strumline:setPosition(x: number, y: number)
+	-- a pinned line stays where the game's own layout put it (the phone's arrow buttons pin both
+	-- ways, Options > Middlescroll pins the player's line across): a song script can't move it
+	if self.pinnedX then
+		x = self.pinnedX
+	end
+	if self.pinnedY then
+		y = self.pinnedY
+	end
 	-- notes, holds and covers already on screen keep their lane, so they move with it
 	local dx = x - (self.x or 0)
 	if dx ~= 0 then

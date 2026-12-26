@@ -146646,6 +146646,16 @@ return Persist
 -- Engine/Persist.luau keeps them between visits (Preferences.export / Preferences.import).
 
 local Config = require(script.Parent.Parent.Config)
+local UserInputService = game:GetService("UserInputService")
+
+-- on a phone or tablet the arrow buttons are the default (the official mobile game's), on a
+-- computer the tiles; a choice made in the options wins over either
+local function defaultControls(): string
+	local ok, touch = pcall(function()
+		return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	end)
+	return if ok and touch then "arrows" else "tiles"
+end
 
 local DEFAULTS = {
 	downscroll = false,
@@ -146659,7 +146669,8 @@ local DEFAULTS = {
 	debugDisplay = true,
 	middlescroll = false,
 	middlescrollOpponentNotes = true,
-	mobileControls = "tiles",
+	mobileControls = defaultControls(),
+	mobileControlsChosen = false,
 }
 
 local Preferences = {
@@ -146690,7 +146701,9 @@ local Preferences = {
 	middlescrollOpponentNotes = true,
 	-- on a touch screen: "tiles" (four tall lanes across the screen) or "arrows" (the official mobile
 	-- game's default: big arrows at the bottom that you tap, the opponent's small at the top)
-	mobileControls = "tiles",
+	mobileControls = defaultControls(),
+	-- the player picked the touch controls in the options (else the default for the device holds)
+	mobileControlsChosen = false,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
@@ -146721,6 +146734,11 @@ function Preferences.import(data: any)
 				v = math.clamp(v, -1500, 1500)
 			elseif k == "mobileControls" and v ~= "arrows" then
 				v = "tiles"
+			end
+			-- (a save from before the choice was kept, or with no choice made, keeps the device's
+			-- default touch controls)
+			if k == "mobileControls" and data.mobileControlsChosen ~= true then
+				v = DEFAULTS.mobileControls
 			end
 			(Preferences :: any)[k] = v
 		end
@@ -173919,6 +173937,7 @@ function PreferencesMenu:createPrefItems()
 		"On a phone or tablet: tap the big arrows at the bottom of the screen, like the official mobile game, instead of the four tiles.",
 		function(value)
 			Preferences.mobileControls = if value then "arrows" else "tiles"
+			Preferences.mobileControlsChosen = true
 		end,
 		Preferences.mobileControls == "arrows"
 	)
@@ -174760,6 +174779,9 @@ function Play:applyArrowControls()
 	o.modScaleX, o.modScaleY = 0.4, 0.4
 	o.miniMode = true
 	o:setPosition(STRUMLINE_X_OFFSET - 30, STRUMLINE_Y_OFFSET * 0.3)
+	-- (no song script moves these: the buttons are where the arrows are)
+	p.pinnedX, p.pinnedY = p.x, p.y
+	o.pinnedX, o.pinnedY = o.x, o.y
 end
 
 -- Options > Middlescroll: your arrows in the middle of the screen. The opponent's arrows either
@@ -174777,12 +174799,16 @@ function Play:applyMiddlescroll()
 			self.middlescrolled = false
 			self.middleOpponentAlpha = nil
 			o.laneOffsets = nil
+			p.pinnedX = nil
 		end
 		return
 	end
 	self.middlescrolled = true
 	local spacing = Strumline.NOTE_SPACING
+	p.pinnedX = nil
 	p:setPosition(GAME_W / 2 - 2 * spacing, p.y)
+	-- (a song that moves the arrows across, like Fatality's, keeps yours in the middle)
+	p.pinnedX = p.x
 	if Preferences.middlescrollOpponentNotes then
 		self.middleOpponentAlpha = 0.35
 		local offs = {}
@@ -176490,9 +176516,10 @@ function Play:update(dt: number)
 		return
 	end
 
-	if self.pause or self.gameOver then
+	if self.pause or self.gameOver or (self.vs and self.vs.resultsShown) then
 		MobileControls.setMode("menu")
-		if self.gameOver then
+		-- (a match's results: a tap anywhere goes back to the lobby)
+		if self.gameOver or (self.vs and self.vs.resultsShown) then
 			-- a tap anywhere is "retry"
 			MobileControls.setTargets(nil)
 		end
@@ -182852,7 +182879,9 @@ function Kapi:resetPyoro()
 	play.opponentStrumline.hidden = true
 	local line = play.playerStrumline
 	self.strumX, self.strumY = self.strumX or line.x, self.strumY or line.y
-	line.x, line.y = self.strumX, self.strumY
+	if not line.pinnedX then
+		line.x, line.y = self.strumX, self.strumY
+	end
 end
 
 local PYORO_CITY = { [512] = 1, [768] = 2, [1024] = 3, [1408] = 4, [1792] = 5 }
@@ -182862,8 +182891,10 @@ function Kapi:pyoroStep(step: number)
 	local play = self.play
 	if step == 12 then
 		-- the song's own strumline spot
-		play.playerStrumline.x = self.strumX - 30
-		play.playerStrumline.y = self.strumY - 122
+		if not play.playerStrumline.pinnedX then
+			play.playerStrumline.x = self.strumX - 30
+			play.playerStrumline.y = self.strumY - 122
+		end
 	elseif step == 32 then
 		if self.black then
 			self.clock:tweenProps(self.black, { alpha = 0 }, 1.2)
@@ -184772,7 +184803,7 @@ end
 function OverheadPico:modchartStep(step: number)
 	local play = self.play
 	local p, o = play.playerStrumline, play.opponentStrumline
-	if not p or not o then
+	if not p or not o or play.arrowControls then
 		return
 	end
 	-- where the player's arrows sit before the modchart moves them
@@ -185750,6 +185781,9 @@ end
 local STRUM_Y_OFFSET = 24
 function Rerun:scrollSwitch()
 	local play = self.play
+	if play.arrowControls then
+		return -- (the phone's arrow buttons stay at the bottom)
+	end
 	self.scrollSwitched = true
 	for _, line in { play.playerStrumline, play.opponentStrumline } do
 		if line then
@@ -191836,6 +191870,7 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 		instKey = mixKey
 	end
 	self.isMix = isMix
+	self.hasSeparate = hasSeparate
 	self.instKey = instKey
 	self.endAt = if isMix then MixLengths[Names.clean(mixKey)] else nil
 
@@ -191942,36 +191977,115 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 				ended(sound)
 			end
 		end
-		self:_checkInst()
 	end
+	self:_checkInst()
 	return self
 end
 
--- Asks Roblox for the instrumental (or one-file audio) right away. A file Roblox won't give (still
--- in review, removed, or not allowed) is marked as failed; a one-file audio then gives way to the
--- song's separate music and vocals. Until a file has loaded, the song runs on its own clock, so
--- the notes keep moving and the music joins in at the right spot once it's there.
-function SongAudio:_checkInst()
-	local sound, key, folder, ref = self.inst, self.instKey, self.folder, self.ref
-	task.spawn(function()
+-- Asks Roblox for a song file until it arrives. A player on a slow or busy connection can get a
+-- failed or timed-out fetch the first time, which used to leave that song's music or vocals
+-- silent for the rest of the session (and a one-file audio fell back to separate files that may
+-- not exist). Now a fetch that fails is asked for again, up to FETCH_TRIES times, a little later
+-- each time, and only then counts as failed. Returns true once the file is loaded.
+local FETCH_TRIES = 6
+local function fetchSound(sound: Sound, alive: () -> boolean): boolean
+	local id = sound.SoundId
+	if id == "" then
+		return false
+	end
+	for attempt = 1, FETCH_TRIES do
+		if not alive() then
+			return false
+		end
+		if sound.IsLoaded then
+			return true
+		end
 		local failed = false
 		pcall(function()
 			ContentProvider:PreloadAsync({ sound }, function(_: string, status: Enum.AssetFetchStatus)
-				if status == Enum.AssetFetchStatus.Failure then
+				if status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut then
 					failed = true
 				end
 			end)
 		end)
+		if sound.IsLoaded then
+			return true
+		end
+		if not failed then
+			-- (asked and not failed, but not in yet: give it a moment)
+			local t0 = os.clock()
+			while alive() and not sound.IsLoaded and os.clock() - t0 < 3 do
+				task.wait(0.25)
+			end
+			if sound.IsLoaded then
+				return true
+			end
+		end
+		if attempt < FETCH_TRIES then
+			task.wait(attempt * 1.5)
+			if not alive() then
+				return false
+			end
+			-- setting the same ID again makes Roblox fetch the file again
+			sound.SoundId = ""
+			sound.SoundId = id
+		end
+	end
+	return sound.IsLoaded
+end
+
+-- Asks Roblox for every file of the song right away, and again when a fetch fails (fetchSound).
+-- An instrumental (or one-file audio) that never arrives is marked as failed; a one-file audio
+-- then gives way to the song's separate music and vocals, but only when those exist. Until a file
+-- has loaded, the song runs on its own clock, so the notes keep moving and the music joins in at
+-- the right spot once it's there.
+function SongAudio:_checkInst()
+	local sound, key, folder, ref = self.inst, self.instKey, self.folder, self.ref
+	local function alive(): boolean
 		local o = ref.obj
-		if not failed or o.folder ~= folder or o.destroyed then
+		return o.folder == folder and not o.destroyed
+	end
+	-- vocals and the later parts of a long song are fetched again the same way (nothing else
+	-- to fall back to: they just keep being asked for)
+	local others = {}
+	for _, slot in self.voiceSlots or {} do
+		if slot.parts then
+			for _, p in slot.parts do
+				table.insert(others, p.sound)
+			end
+		elseif slot.cur then
+			table.insert(others, slot.cur)
+		end
+	end
+	for i, p in self.parts or {} do
+		if i > 1 and p.sound then
+			table.insert(others, p.sound)
+		end
+	end
+	for _, other in others do
+		task.spawn(function()
+			if not fetchSound(other, alive) and alive() then
+				local meta = ref.obj.args and ref.obj.args[3]
+				warnSkipped((meta and meta.songName) or "this song", other.Name, "vocals or part", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
+			end
+		end)
+	end
+	if not self.hasInst then
+		return
+	end
+	task.spawn(function()
+		if fetchSound(sound, alive) or not alive() then
 			return
 		end
-		Assets.markSoundFailed(key)
+		local o = ref.obj
 		local meta = o.args and o.args[3]
-		warnSkipped((meta and meta.songName) or (o.args and o.args[1]) or "this song", key,
-			if o.isMix then "music and vocals (one file)" else "music", "Roblox wouldn't send it")
-		if o.isMix then
+		local name = (meta and meta.songName) or (o.args and o.args[1]) or "this song"
+		if o.isMix and o.hasSeparate then
+			Assets.markSoundFailed(key)
+			warnSkipped(name, key, "music and vocals (one file)", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
 			o:_rebuild()
+		else
+			warnSkipped(name, key, if o.isMix then "music and vocals (one file)" else "music", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
 		end
 	end)
 end
@@ -192686,7 +192800,9 @@ function SonicExe:setupHud()
 	local launch = self.stageId == "launchbase"
 	self.fontStyle = if launch then "sonic3" else "sonic1"
 	local ui = P .. "sonicHUD/" .. self.fontStyle .. "/"
-	local down = Preferences.downscroll
+	-- (with the phone's arrow buttons along the bottom, the HUD goes up top, as the stock one does)
+	local arrows = play.arrowControls == true
+	local down = Preferences.downscroll or arrows
 	local layer = play.hudLayer
 
 	-- the health bar: 0.88 of the screen down (0.12 with downscroll), centred, then 100 px right, a little
@@ -192720,7 +192836,7 @@ function SonicExe:setupHud()
 
 	-- the words and numbers (pixel art, 3.5 and 3 times their size)
 	local x = 20 + self.inset
-	local y = if down then 50 else GAME_H - 160
+	local y = if arrows then 135 elseif down then 50 else GAME_H - 160
 	local spacing = 50
 	local function label(name: string, ly: number): any?
 		local s = image(layer, ui .. name, 10000)
@@ -193134,8 +193250,13 @@ function SonicExe:setupRing()
 	-- createRingDisplay: the counter in the bottom right, the number in EurostileTBla, 60 px, gold with
 	-- an orange outline
 	local counter = image(play.hudLayer, RING_COUNTER, 10000)
+	-- (with the phone's arrow buttons it goes up top, left of the pause button)
+	local cx, cy = GAME_W - 180, GAME_H - 120
+	if mobile then
+		cx, cy = GAME_W - 320, 24
+	end
 	if counter then
-		counter.x, counter.y = GAME_W - 180, GAME_H - 120
+		counter.x, counter.y = cx, cy
 		r.counter = counter
 	end
 	local text = BitmapText.label("eurostile")
@@ -193152,7 +193273,7 @@ function SonicExe:setupRing()
 	zoom.Parent = text.Instance
 	text.Parent = play.hudLayer
 	r.text, r.zoom = text, zoom
-	r.textX, r.textY = GAME_W - 180 + 74, GAME_H - 120 - 6
+	r.textX, r.textY = cx + 74, cy - 6
 	self:updateRingDisplay()
 	self:updateRingPosition()
 end
@@ -196800,6 +196921,14 @@ end
 
 -- Position of the whole strumline (the receptors follow; the background stays at the top)
 function Strumline:setPosition(x: number, y: number)
+	-- a pinned line stays where the game's own layout put it (the phone's arrow buttons pin both
+	-- ways, Options > Middlescroll pins the player's line across): a song script can't move it
+	if self.pinnedX then
+		x = self.pinnedX
+	end
+	if self.pinnedY then
+		y = self.pinnedY
+	end
 	-- notes, holds and covers already on screen keep their lane, so they move with it
 	local dx = x - (self.x or 0)
 	if dx ~= 0 then
@@ -198328,6 +198457,7 @@ local VersusConfig = require(Funkin.Versus.Config)
 local Net = require(Funkin.Versus.Net)
 local Strumline = require(script.Parent.Strumline)
 local Character = require(script.Parent.Character)
+local MobileControls = require(Funkin.Engine.MobileControls)
 local Trim = require(Funkin.Versus.Trim)
 local Assets = require(Engine.Assets)
 
@@ -198741,7 +198871,7 @@ function Versus:update(dt: number)
 			self:backToLobby()
 		else
 			self.leaveTimer = 2
-			self:showBanner("BACK AGAIN TO LEAVE", 2)
+			self:showBanner(if MobileControls.isTouchDevice() then "TAP PAUSE AGAIN TO LEAVE" else "BACK AGAIN TO LEAVE", 2)
 		end
 	end
 	if self.bannerTimer then
@@ -198766,6 +198896,8 @@ local PIXEL_ZOOM = 2.5
 local PIXEL_BIG = 1.2
 local PIXEL_REL = 0.8
 local PULL_IN = 0.6
+local WIDE_APART = 760
+local MAX_REACH = 0.3
 local PIXEL_SCREEN_TALL = 340
 -- the kind of background: Last Chance's pixel stages (drawn for a camera 3 to 5.5 close), the
 -- school's (pixel characters drawn 6 times bigger), or a normal one
@@ -198812,6 +198944,7 @@ end
 
 -- how tall a character is drawn standing in a slot of a background, measured once
 local heights: { [string]: number | false } = {}
+local bottoms: { [string]: number } = {}
 function Versus:heightOn(charId: string, stageId: string, slot: string): number?
 	local key = charId .. "|" .. stageId .. "|" .. slot
 	if heights[key] == nil then
@@ -198828,6 +198961,7 @@ function Versus:heightOn(charId: string, stageId: string, slot: string): number?
 				local _, t, _, b = drawnBox(c)
 				if t then
 					heights[key] = b - t
+					bottoms[key] = b
 				end
 				c:destroy()
 			end
@@ -198835,6 +198969,24 @@ function Versus:heightOn(charId: string, stageId: string, slot: string): number?
 		end
 	end
 	return heights[key] or nil
+end
+
+-- where the feet of a character standing in a slot of a background are (measured with heightOn)
+function Versus:feetOn(charId: string, stageId: string, slot: string): number?
+	self:heightOn(charId, stageId, slot)
+	return bottoms[charId .. "|" .. stageId .. "|" .. slot]
+end
+
+-- the floor line of a background: where the feet of its own player are (Boyfriend, pixel Boyfriend
+-- in the school, pixel Sonic on Last Chance's stages). A picture can have empty room under the
+-- feet (the pixel ones do), so the line comes from what is drawn, not from the stage's spot.
+function Versus:floorLine(): number?
+	local stageId = self.v.stage
+	local fam = self:family(stageId)
+	local id = if fam == "lastchance" then ((VersusConfig.STAGE_HOME[stageId] or {}).boy or "sunshinesonic")
+		elseif fam == "school" then "boy-pixel"
+		else "boy"
+	return self:feetOn(id, stageId, "boy")
 end
 
 function Versus:placeCharacter(slot: string)
@@ -198848,6 +199000,8 @@ function Versus:placeCharacter(slot: string)
 	if sd then
 		c:placeOnStage(sd)
 	end
+	-- (a background can hide its own player, like Sunshine's black stage: a pick is always seen)
+	c.alpha = 1
 	c:dance(true)
 	if c.render then
 		c:render(nil)
@@ -198912,11 +199066,22 @@ function Versus:placeCharacter(slot: string)
 	end
 	-- Last Chance's pixel stages put their two at the very edges of a close camera: in a match they
 	-- step in toward each other, so both are seen bigger
-	if self:family(self.v.stage) == "lastchance" and sdata then
-		local other = sdata.characters[if slot == "boy" then "dad" else "boy"]
-		if sd and other and sd.position and other.position then
+	-- (any background whose two spots are further apart on screen than WIDE_APART, like the Philly
+	-- streets, does the same, so the camera doesn't have to go far out to show both)
+	local other = sdata and sdata.characters[if slot == "boy" then "dad" else "boy"]
+	local pull = 0
+	if sd and other and sd.position and other.position then
+		local apart = math.abs(sd.position[1] - other.position[1]) * stageZoom
+		if self:family(self.v.stage) == "lastchance" then
+			pull = PULL_IN
+		elseif apart > WIDE_APART then
+			pull = 1 - WIDE_APART / apart
+		end
+	end
+	if pull > 0 then
+		do
 			local mid = (sd.position[1] + other.position[1]) / 2
-			local dx = (mid - sd.position[1]) * PULL_IN
+			local dx = (mid - sd.position[1]) * pull
 			c.x += dx
 			c.originalX = c.x
 			if c.cameraFocusX then
@@ -198934,13 +199099,39 @@ end
 -- the one on the left faces right and the one on the right faces left. A character faces right in
 -- the opponent's slot with its data's own flip, unless its art faces the other way
 -- (Config.FACE_FIX, such as Last Chance's characters, drawn for a stage with the sides swapped)
-local FLOOR_ALWAYS = { schoolEvil = true, schoolEvilHarder = true }
+-- backgrounds whose two spots sit at different heights that still have one floor: the evil
+-- school's opponent spot floats for Spirit (a ghost); Stardust Speedway's player spot is set for
+-- Prey's scripted run and sinks a standing pick under the road, so both stand where its opponent does
+local FLOOR_ALWAYS: { [string]: string } = { schoolEvil = "player", schoolEvilHarder = "player", stardustSpeedway = "opponent",
+	-- (Sunshine's black stage hides its player up in the air; Last Chance's last stage puts the
+	-- player up on a far-off road)
+	["sunshine-last-chance"] = "opponent", ["last-chance-final"] = "opponent" }
 function Versus:faceEachOther()
 	local a, b = self.drawn.boy, self.drawn.dad
 	if not (a and b) then
 		return
 	end
 	local boyLeft = (a[1] + a[3]) / 2 <= (b[1] + b[3]) / 2
+	-- the two never overlap: a background whose two spots are one above the other (Last Chance's
+	-- last stage) gets them side by side, with a little room between
+	local small = math.min(a[4] - a[2], b[4] - b[2])
+	local leftBox, rightBox = if boyLeft then a else b, if boyLeft then b else a
+	local need = small * 0.2 - (rightBox[1] - leftBox[3])
+	if need > 0 then
+		for slot, d in { boy = a, dad = b } do
+			local c = self.play.stage:getCharacter(slot)
+			local dx = if d == leftBox then -need / 2 else need / 2
+			if c then
+				c.x += dx
+				c.originalX = c.x
+				if c.cameraFocusX then
+					c.cameraFocusX += dx
+				end
+				d[1] += dx
+				d[3] += dx
+			end
+		end
+	end
 	for _, slot in { "boy", "dad" } do
 		local c = self.play.stage:getCharacter(slot)
 		if c then
@@ -198968,8 +199159,10 @@ function Versus:faceEachOther()
 	if pb and pd and pb.position and pd.position and db and dd then
 		local small = math.min(db[4] - db[2], dd[4] - dd[2])
 		-- (the evil school's opponent spot floats for Spirit, a ghost; anyone else stands on the floor)
-		if math.abs(pb.position[2] - pd.position[2]) <= small * 0.35 or FLOOR_ALWAYS[self.v.stage] then
-			local floor = math.max(db[4], dd[4])
+		local always = FLOOR_ALWAYS[self.v.stage]
+		-- (pixel pictures have room under the feet, so their spots can differ a little more)
+		if math.abs(pb.position[2] - pd.position[2]) <= math.max(small * 0.35, 40) or always then
+			local floor = if always == "opponent" then dd[4] else (self:floorLine() or math.max(db[4], dd[4]))
 			for slot, d in { boy = db, dad = dd } do
 				local dy = floor - d[4]
 				local c = self.play.stage:getCharacter(slot)
@@ -198992,24 +199185,33 @@ function Versus:faceEachOther()
 		local c = self.play.stage:getCharacter(slot)
 		local d = self.drawn[slot]
 		if c and d and c.hasAnimation then
-			local l, t, r, bb = d[1], d[2], d[3], d[4]
-			for _, anim in { "singLEFT", "singDOWN", "singUP", "singRIGHT" } do
-				if c:hasAnimation(anim) then
-					c:playAnimation(anim, true)
-					if c.render then
-						c:render(nil)
-					end
-					local pl, pt, pr, pb2 = drawnBox(c)
-					if pl then
-						l, t, r, bb = math.min(l, pl), math.min(t, pt), math.max(r, pr), math.max(bb, pb2)
+			-- (whole frames compared with whole frames: the empty room in a picture is the same in
+			-- every pose of it, so only what reaches further than the standing frame counts)
+			local il, it, ir, ib = c:visualBox()
+			if il then
+				local l, t, r, bb = il, it, ir, ib
+				for _, anim in { "singLEFT", "singDOWN", "singUP", "singRIGHT" } do
+					if c:hasAnimation(anim) then
+						c:playAnimation(anim, true)
+						if c.render then
+							c:render(nil)
+						end
+						local pl, pt, pr, pb2 = c:visualBox()
+						if pl then
+							l, t, r, bb = math.min(l, pl), math.min(t, pt), math.max(r, pr), math.max(bb, pb2)
+						end
 					end
 				end
+				c:dance(true)
+				if c.render then
+					c:render(nil)
+				end
+				-- (a picture whose sing frames carry more empty room than its standing one, like
+				-- Spirit's, would claim far more than it draws: no pose counts for more than
+				-- MAX_REACH of the height on any side)
+				local cap = (d[4] - d[2]) * MAX_REACH
+				self.reach[slot] = { math.min(il - l, cap), math.min(it - t, cap), math.min(r - ir, cap), math.min(bb - ib, cap) }
 			end
-			c:dance(true)
-			if c.render then
-				c:render(nil)
-			end
-			self.reach[slot] = { d[1] - l, d[2] - t, r - d[3], bb - d[4] }
 		end
 	end
 end
@@ -199106,7 +199308,9 @@ function Versus:fitCamera()
 	-- each other) and the camera stops where the background still fills the screen
 	local floor = math.max(MIN_FIT_ZOOM, self:sceneZoom((l + r) / 2, (t + b) / 2, zoom, stageZoom))
 	if zoom < floor then
-		local k = zoom / floor
+		-- (never by more than a fifth: past that, the far-back picture is made bigger instead, so
+		-- an ordinary pair isn't shrunk to dots for a background that ends early)
+		local k = math.max(zoom / floor, 0.8)
 		-- (around the middle of the two, so the room between them shrinks too)
 		local midX = (l + r) / 2
 		l, t, r, b = math.huge, math.huge, -math.huge, -math.huge
@@ -199133,7 +199337,7 @@ function Versus:fitCamera()
 				r, b = math.max(r, d[3]), math.max(b, d[4])
 			end
 		end
-		zoom = floor
+		zoom = zoom / k
 	end
 	zoom = math.max(zoom, MIN_FIT_ZOOM)
 	-- the middle of the two, a little low so the bottom room is what's left at the top
@@ -199334,7 +199538,7 @@ function Versus:showResults(msg: any)
 	end
 	table.insert(lines, "Each score is out of 1000000 for that side's own notes")
 	table.insert(lines, "")
-	table.insert(lines, "Press " .. Controls.buttonName("ACCEPT") .. " to go back")
+	table.insert(lines, if MobileControls.isTouchDevice() then "Tap anywhere to go back" else "Press " .. Controls.buttonName("ACCEPT") .. " to go back")
 	local label = Instance.new("TextLabel")
 	label.Name = "VersusResults"
 	label.BackgroundTransparency = 0.35

@@ -143,6 +143,7 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 		instKey = mixKey
 	end
 	self.isMix = isMix
+	self.hasSeparate = hasSeparate
 	self.instKey = instKey
 	self.endAt = if isMix then MixLengths[Names.clean(mixKey)] else nil
 
@@ -249,36 +250,115 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 				ended(sound)
 			end
 		end
-		self:_checkInst()
 	end
+	self:_checkInst()
 	return self
 end
 
--- Asks Roblox for the instrumental (or one-file audio) right away. A file Roblox won't give (still
--- in review, removed, or not allowed) is marked as failed; a one-file audio then gives way to the
--- song's separate music and vocals. Until a file has loaded, the song runs on its own clock, so
--- the notes keep moving and the music joins in at the right spot once it's there.
-function SongAudio:_checkInst()
-	local sound, key, folder, ref = self.inst, self.instKey, self.folder, self.ref
-	task.spawn(function()
+-- Asks Roblox for a song file until it arrives. A player on a slow or busy connection can get a
+-- failed or timed-out fetch the first time, which used to leave that song's music or vocals
+-- silent for the rest of the session (and a one-file audio fell back to separate files that may
+-- not exist). Now a fetch that fails is asked for again, up to FETCH_TRIES times, a little later
+-- each time, and only then counts as failed. Returns true once the file is loaded.
+local FETCH_TRIES = 6
+local function fetchSound(sound: Sound, alive: () -> boolean): boolean
+	local id = sound.SoundId
+	if id == "" then
+		return false
+	end
+	for attempt = 1, FETCH_TRIES do
+		if not alive() then
+			return false
+		end
+		if sound.IsLoaded then
+			return true
+		end
 		local failed = false
 		pcall(function()
 			ContentProvider:PreloadAsync({ sound }, function(_: string, status: Enum.AssetFetchStatus)
-				if status == Enum.AssetFetchStatus.Failure then
+				if status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut then
 					failed = true
 				end
 			end)
 		end)
+		if sound.IsLoaded then
+			return true
+		end
+		if not failed then
+			-- (asked and not failed, but not in yet: give it a moment)
+			local t0 = os.clock()
+			while alive() and not sound.IsLoaded and os.clock() - t0 < 3 do
+				task.wait(0.25)
+			end
+			if sound.IsLoaded then
+				return true
+			end
+		end
+		if attempt < FETCH_TRIES then
+			task.wait(attempt * 1.5)
+			if not alive() then
+				return false
+			end
+			-- setting the same ID again makes Roblox fetch the file again
+			sound.SoundId = ""
+			sound.SoundId = id
+		end
+	end
+	return sound.IsLoaded
+end
+
+-- Asks Roblox for every file of the song right away, and again when a fetch fails (fetchSound).
+-- An instrumental (or one-file audio) that never arrives is marked as failed; a one-file audio
+-- then gives way to the song's separate music and vocals, but only when those exist. Until a file
+-- has loaded, the song runs on its own clock, so the notes keep moving and the music joins in at
+-- the right spot once it's there.
+function SongAudio:_checkInst()
+	local sound, key, folder, ref = self.inst, self.instKey, self.folder, self.ref
+	local function alive(): boolean
 		local o = ref.obj
-		if not failed or o.folder ~= folder or o.destroyed then
+		return o.folder == folder and not o.destroyed
+	end
+	-- vocals and the later parts of a long song are fetched again the same way (nothing else
+	-- to fall back to: they just keep being asked for)
+	local others = {}
+	for _, slot in self.voiceSlots or {} do
+		if slot.parts then
+			for _, p in slot.parts do
+				table.insert(others, p.sound)
+			end
+		elseif slot.cur then
+			table.insert(others, slot.cur)
+		end
+	end
+	for i, p in self.parts or {} do
+		if i > 1 and p.sound then
+			table.insert(others, p.sound)
+		end
+	end
+	for _, other in others do
+		task.spawn(function()
+			if not fetchSound(other, alive) and alive() then
+				local meta = ref.obj.args and ref.obj.args[3]
+				warnSkipped((meta and meta.songName) or "this song", other.Name, "vocals or part", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
+			end
+		end)
+	end
+	if not self.hasInst then
+		return
+	end
+	task.spawn(function()
+		if fetchSound(sound, alive) or not alive() then
 			return
 		end
-		Assets.markSoundFailed(key)
+		local o = ref.obj
 		local meta = o.args and o.args[3]
-		warnSkipped((meta and meta.songName) or (o.args and o.args[1]) or "this song", key,
-			if o.isMix then "music and vocals (one file)" else "music", "Roblox wouldn't send it")
-		if o.isMix then
+		local name = (meta and meta.songName) or (o.args and o.args[1]) or "this song"
+		if o.isMix and o.hasSeparate then
+			Assets.markSoundFailed(key)
+			warnSkipped(name, key, "music and vocals (one file)", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
 			o:_rebuild()
+		else
+			warnSkipped(name, key, if o.isMix then "music and vocals (one file)" else "music", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
 		end
 	end)
 end

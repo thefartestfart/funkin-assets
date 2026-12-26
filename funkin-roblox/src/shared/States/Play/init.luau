@@ -344,6 +344,9 @@ function Play:applyArrowControls()
 	o.modScaleX, o.modScaleY = 0.4, 0.4
 	o.miniMode = true
 	o:setPosition(STRUMLINE_X_OFFSET - 30, STRUMLINE_Y_OFFSET * 0.3)
+	-- (no song script moves these: the buttons are where the arrows are)
+	p.pinnedX, p.pinnedY = p.x, p.y
+	o.pinnedX, o.pinnedY = o.x, o.y
 end
 
 -- Options > Middlescroll: your arrows in the middle of the screen. The opponent's arrows either
@@ -361,12 +364,16 @@ function Play:applyMiddlescroll()
 			self.middlescrolled = false
 			self.middleOpponentAlpha = nil
 			o.laneOffsets = nil
+			p.pinnedX = nil
 		end
 		return
 	end
 	self.middlescrolled = true
 	local spacing = Strumline.NOTE_SPACING
+	p.pinnedX = nil
 	p:setPosition(GAME_W / 2 - 2 * spacing, p.y)
+	-- (a song that moves the arrows across, like Fatality's, keeps yours in the middle)
+	p.pinnedX = p.x
 	if Preferences.middlescrollOpponentNotes then
 		self.middleOpponentAlpha = 0.35
 		local offs = {}
@@ -2074,9 +2081,10 @@ function Play:update(dt: number)
 		return
 	end
 
-	if self.pause or self.gameOver then
+	if self.pause or self.gameOver or (self.vs and self.vs.resultsShown) then
 		MobileControls.setMode("menu")
-		if self.gameOver then
+		-- (a match's results: a tap anywhere goes back to the lobby)
+		if self.gameOver or (self.vs and self.vs.resultsShown) then
 			-- a tap anywhere is "retry"
 			MobileControls.setTargets(nil)
 		end

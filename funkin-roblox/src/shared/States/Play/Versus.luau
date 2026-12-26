@@ -27,6 +27,7 @@ local VersusConfig = require(Funkin.Versus.Config)
 local Net = require(Funkin.Versus.Net)
 local Strumline = require(script.Parent.Strumline)
 local Character = require(script.Parent.Character)
+local MobileControls = require(Funkin.Engine.MobileControls)
 local Trim = require(Funkin.Versus.Trim)
 local Assets = require(Engine.Assets)
 
@@ -440,7 +441,7 @@ function Versus:update(dt: number)
 			self:backToLobby()
 		else
 			self.leaveTimer = 2
-			self:showBanner("BACK AGAIN TO LEAVE", 2)
+			self:showBanner(if MobileControls.isTouchDevice() then "TAP PAUSE AGAIN TO LEAVE" else "BACK AGAIN TO LEAVE", 2)
 		end
 	end
 	if self.bannerTimer then
@@ -465,6 +466,8 @@ local PIXEL_ZOOM = 2.5
 local PIXEL_BIG = 1.2
 local PIXEL_REL = 0.8
 local PULL_IN = 0.6
+local WIDE_APART = 760
+local MAX_REACH = 0.3
 local PIXEL_SCREEN_TALL = 340
 -- the kind of background: Last Chance's pixel stages (drawn for a camera 3 to 5.5 close), the
 -- school's (pixel characters drawn 6 times bigger), or a normal one
@@ -511,6 +514,7 @@ end
 
 -- how tall a character is drawn standing in a slot of a background, measured once
 local heights: { [string]: number | false } = {}
+local bottoms: { [string]: number } = {}
 function Versus:heightOn(charId: string, stageId: string, slot: string): number?
 	local key = charId .. "|" .. stageId .. "|" .. slot
 	if heights[key] == nil then
@@ -527,6 +531,7 @@ function Versus:heightOn(charId: string, stageId: string, slot: string): number?
 				local _, t, _, b = drawnBox(c)
 				if t then
 					heights[key] = b - t
+					bottoms[key] = b
 				end
 				c:destroy()
 			end
@@ -534,6 +539,24 @@ function Versus:heightOn(charId: string, stageId: string, slot: string): number?
 		end
 	end
 	return heights[key] or nil
+end
+
+-- where the feet of a character standing in a slot of a background are (measured with heightOn)
+function Versus:feetOn(charId: string, stageId: string, slot: string): number?
+	self:heightOn(charId, stageId, slot)
+	return bottoms[charId .. "|" .. stageId .. "|" .. slot]
+end
+
+-- the floor line of a background: where the feet of its own player are (Boyfriend, pixel Boyfriend
+-- in the school, pixel Sonic on Last Chance's stages). A picture can have empty room under the
+-- feet (the pixel ones do), so the line comes from what is drawn, not from the stage's spot.
+function Versus:floorLine(): number?
+	local stageId = self.v.stage
+	local fam = self:family(stageId)
+	local id = if fam == "lastchance" then ((VersusConfig.STAGE_HOME[stageId] or {}).boy or "sunshinesonic")
+		elseif fam == "school" then "boy-pixel"
+		else "boy"
+	return self:feetOn(id, stageId, "boy")
 end
 
 function Versus:placeCharacter(slot: string)
@@ -547,6 +570,8 @@ function Versus:placeCharacter(slot: string)
 	if sd then
 		c:placeOnStage(sd)
 	end
+	-- (a background can hide its own player, like Sunshine's black stage: a pick is always seen)
+	c.alpha = 1
 	c:dance(true)
 	if c.render then
 		c:render(nil)
@@ -611,11 +636,22 @@ function Versus:placeCharacter(slot: string)
 	end
 	-- Last Chance's pixel stages put their two at the very edges of a close camera: in a match they
 	-- step in toward each other, so both are seen bigger
-	if self:family(self.v.stage) == "lastchance" and sdata then
-		local other = sdata.characters[if slot == "boy" then "dad" else "boy"]
-		if sd and other and sd.position and other.position then
+	-- (any background whose two spots are further apart on screen than WIDE_APART, like the Philly
+	-- streets, does the same, so the camera doesn't have to go far out to show both)
+	local other = sdata and sdata.characters[if slot == "boy" then "dad" else "boy"]
+	local pull = 0
+	if sd and other and sd.position and other.position then
+		local apart = math.abs(sd.position[1] - other.position[1]) * stageZoom
+		if self:family(self.v.stage) == "lastchance" then
+			pull = PULL_IN
+		elseif apart > WIDE_APART then
+			pull = 1 - WIDE_APART / apart
+		end
+	end
+	if pull > 0 then
+		do
 			local mid = (sd.position[1] + other.position[1]) / 2
-			local dx = (mid - sd.position[1]) * PULL_IN
+			local dx = (mid - sd.position[1]) * pull
 			c.x += dx
 			c.originalX = c.x
 			if c.cameraFocusX then
@@ -633,13 +669,39 @@ end
 -- the one on the left faces right and the one on the right faces left. A character faces right in
 -- the opponent's slot with its data's own flip, unless its art faces the other way
 -- (Config.FACE_FIX, such as Last Chance's characters, drawn for a stage with the sides swapped)
-local FLOOR_ALWAYS = { schoolEvil = true, schoolEvilHarder = true }
+-- backgrounds whose two spots sit at different heights that still have one floor: the evil
+-- school's opponent spot floats for Spirit (a ghost); Stardust Speedway's player spot is set for
+-- Prey's scripted run and sinks a standing pick under the road, so both stand where its opponent does
+local FLOOR_ALWAYS: { [string]: string } = { schoolEvil = "player", schoolEvilHarder = "player", stardustSpeedway = "opponent",
+	-- (Sunshine's black stage hides its player up in the air; Last Chance's last stage puts the
+	-- player up on a far-off road)
+	["sunshine-last-chance"] = "opponent", ["last-chance-final"] = "opponent" }
 function Versus:faceEachOther()
 	local a, b = self.drawn.boy, self.drawn.dad
 	if not (a and b) then
 		return
 	end
 	local boyLeft = (a[1] + a[3]) / 2 <= (b[1] + b[3]) / 2
+	-- the two never overlap: a background whose two spots are one above the other (Last Chance's
+	-- last stage) gets them side by side, with a little room between
+	local small = math.min(a[4] - a[2], b[4] - b[2])
+	local leftBox, rightBox = if boyLeft then a else b, if boyLeft then b else a
+	local need = small * 0.2 - (rightBox[1] - leftBox[3])
+	if need > 0 then
+		for slot, d in { boy = a, dad = b } do
+			local c = self.play.stage:getCharacter(slot)
+			local dx = if d == leftBox then -need / 2 else need / 2
+			if c then
+				c.x += dx
+				c.originalX = c.x
+				if c.cameraFocusX then
+					c.cameraFocusX += dx
+				end
+				d[1] += dx
+				d[3] += dx
+			end
+		end
+	end
 	for _, slot in { "boy", "dad" } do
 		local c = self.play.stage:getCharacter(slot)
 		if c then
@@ -667,8 +729,10 @@ function Versus:faceEachOther()
 	if pb and pd and pb.position and pd.position and db and dd then
 		local small = math.min(db[4] - db[2], dd[4] - dd[2])
 		-- (the evil school's opponent spot floats for Spirit, a ghost; anyone else stands on the floor)
-		if math.abs(pb.position[2] - pd.position[2]) <= small * 0.35 or FLOOR_ALWAYS[self.v.stage] then
-			local floor = math.max(db[4], dd[4])
+		local always = FLOOR_ALWAYS[self.v.stage]
+		-- (pixel pictures have room under the feet, so their spots can differ a little more)
+		if math.abs(pb.position[2] - pd.position[2]) <= math.max(small * 0.35, 40) or always then
+			local floor = if always == "opponent" then dd[4] else (self:floorLine() or math.max(db[4], dd[4]))
 			for slot, d in { boy = db, dad = dd } do
 				local dy = floor - d[4]
 				local c = self.play.stage:getCharacter(slot)
@@ -691,24 +755,33 @@ function Versus:faceEachOther()
 		local c = self.play.stage:getCharacter(slot)
 		local d = self.drawn[slot]
 		if c and d and c.hasAnimation then
-			local l, t, r, bb = d[1], d[2], d[3], d[4]
-			for _, anim in { "singLEFT", "singDOWN", "singUP", "singRIGHT" } do
-				if c:hasAnimation(anim) then
-					c:playAnimation(anim, true)
-					if c.render then
-						c:render(nil)
-					end
-					local pl, pt, pr, pb2 = drawnBox(c)
-					if pl then
-						l, t, r, bb = math.min(l, pl), math.min(t, pt), math.max(r, pr), math.max(bb, pb2)
+			-- (whole frames compared with whole frames: the empty room in a picture is the same in
+			-- every pose of it, so only what reaches further than the standing frame counts)
+			local il, it, ir, ib = c:visualBox()
+			if il then
+				local l, t, r, bb = il, it, ir, ib
+				for _, anim in { "singLEFT", "singDOWN", "singUP", "singRIGHT" } do
+					if c:hasAnimation(anim) then
+						c:playAnimation(anim, true)
+						if c.render then
+							c:render(nil)
+						end
+						local pl, pt, pr, pb2 = c:visualBox()
+						if pl then
+							l, t, r, bb = math.min(l, pl), math.min(t, pt), math.max(r, pr), math.max(bb, pb2)
+						end
 					end
 				end
+				c:dance(true)
+				if c.render then
+					c:render(nil)
+				end
+				-- (a picture whose sing frames carry more empty room than its standing one, like
+				-- Spirit's, would claim far more than it draws: no pose counts for more than
+				-- MAX_REACH of the height on any side)
+				local cap = (d[4] - d[2]) * MAX_REACH
+				self.reach[slot] = { math.min(il - l, cap), math.min(it - t, cap), math.min(r - ir, cap), math.min(bb - ib, cap) }
 			end
-			c:dance(true)
-			if c.render then
-				c:render(nil)
-			end
-			self.reach[slot] = { d[1] - l, d[2] - t, r - d[3], bb - d[4] }
 		end
 	end
 end
@@ -805,7 +878,9 @@ function Versus:fitCamera()
 	-- each other) and the camera stops where the background still fills the screen
 	local floor = math.max(MIN_FIT_ZOOM, self:sceneZoom((l + r) / 2, (t + b) / 2, zoom, stageZoom))
 	if zoom < floor then
-		local k = zoom / floor
+		-- (never by more than a fifth: past that, the far-back picture is made bigger instead, so
+		-- an ordinary pair isn't shrunk to dots for a background that ends early)
+		local k = math.max(zoom / floor, 0.8)
 		-- (around the middle of the two, so the room between them shrinks too)
 		local midX = (l + r) / 2
 		l, t, r, b = math.huge, math.huge, -math.huge, -math.huge
@@ -832,7 +907,7 @@ function Versus:fitCamera()
 				r, b = math.max(r, d[3]), math.max(b, d[4])
 			end
 		end
-		zoom = floor
+		zoom = zoom / k
 	end
 	zoom = math.max(zoom, MIN_FIT_ZOOM)
 	-- the middle of the two, a little low so the bottom room is what's left at the top
@@ -1033,7 +1108,7 @@ function Versus:showResults(msg: any)
 	end
 	table.insert(lines, "Each score is out of 1000000 for that side's own notes")
 	table.insert(lines, "")
-	table.insert(lines, "Press " .. Controls.buttonName("ACCEPT") .. " to go back")
+	table.insert(lines, if MobileControls.isTouchDevice() then "Tap anywhere to go back" else "Press " .. Controls.buttonName("ACCEPT") .. " to go back")
 	local label = Instance.new("TextLabel")
 	label.Name = "VersusResults"
 	label.BackgroundTransparency = 0.35

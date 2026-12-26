@@ -232,6 +232,7 @@ function PreferencesMenu:createPrefItems()
 		"On a phone or tablet: tap the big arrows at the bottom of the screen, like the official mobile game, instead of the four tiles.",
 		function(value)
 			Preferences.mobileControls = if value then "arrows" else "tiles"
+			Preferences.mobileControlsChosen = true
 		end,
 		Preferences.mobileControls == "arrows"
 	)
