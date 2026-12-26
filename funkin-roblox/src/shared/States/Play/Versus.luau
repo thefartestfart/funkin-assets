@@ -27,6 +27,7 @@ local VersusConfig = require(Funkin.Versus.Config)
 local Net = require(Funkin.Versus.Net)
 local Strumline = require(script.Parent.Strumline)
 local Character = require(script.Parent.Character)
+local Trim = require(Funkin.Versus.Trim)
 local Assets = require(Engine.Assets)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
@@ -461,8 +462,52 @@ local GIANT_SCREEN = 580
 local PIXEL_ZOOM = 2.5
 -- (a pixel rival is at most this many times the player's height, so Beast Zalgo next to tiny
 -- Tails doesn't come out a giant)
-local PIXEL_BIG = 1.2
+local PIXEL_BIG = 1.5
 local PIXEL_REL = 0.8
+local PULL_IN = 0.45
+-- the kind of background: Last Chance's pixel stages (drawn for a camera 3 to 5.5 close), the
+-- school's (pixel characters drawn 6 times bigger), or a normal one
+local SCHOOL = { school = true, schoolEvil = true, schoolHarder = true, schoolEvilHarder = true }
+function Versus:family(stageId: string): string
+	local data = Assets.getData("Stages/" .. stageId)
+	if data and (data.cameraZoom or 1) >= PIXEL_ZOOM then
+		return "lastchance"
+	end
+	return if SCHOOL[stageId] then "school" else "normal"
+end
+
+-- how tall that background's usual player is drawn there (Last Chance's pixel Sonic counts as a
+-- little shorter than a Boyfriend)
+function Versus:playerHeight(stageId: string): number?
+	local fam = self:family(stageId)
+	if fam == "lastchance" then
+		local id = (VersusConfig.STAGE_HOME[stageId] or {}).boy or "sunshinesonic"
+		local h = self:heightOn(id, stageId, "boy") or self:heightOn("sunshinesonic", stageId, "boy")
+		return h and h / PIXEL_REL
+	elseif fam == "school" then
+		return self:heightOn("boy-pixel", stageId, "boy")
+	end
+	return self:heightOn("boy", stageId, "boy")
+end
+
+-- what is drawn of a character right now, without the empty room some pictures have around it
+local function drawnBox(c: any): (number?, number?, number?, number?)
+	local l, t, r, b = c:visualBox()
+	if not l then
+		return nil
+	end
+	local trim = Trim[c.charId]
+	if trim then
+		local w, h = r - l, b - t
+		local tl, tb, ll, rr = trim[1], trim[2], trim[3], trim[4]
+		if c.flipX then
+			ll, rr = rr, ll
+		end
+		l, t, r, b = l + w * ll, t + h * tl, r - w * rr, b - h * tb
+	end
+	return l, t, r, b
+end
+
 -- how tall a character is drawn standing in a slot of a background, measured once
 local heights: { [string]: number | false } = {}
 function Versus:heightOn(charId: string, stageId: string, slot: string): number?
@@ -478,7 +523,7 @@ function Versus:heightOn(charId: string, stageId: string, slot: string): number?
 				c:placeOnStage(sd)
 				c:dance(true)
 				c:render(nil)
-				local _, t, _, b = c:visualBox()
+				local _, t, _, b = drawnBox(c)
 				if t then
 					heights[key] = b - t
 				end
@@ -505,41 +550,27 @@ function Versus:placeCharacter(slot: string)
 	if c.render then
 		c:render(nil)
 	end
-	local l, t, r, b = c:visualBox()
+	local l, t, r, b = drawnBox(c)
 	if not l then
 		return
 	end
 	local stageZoom = (sdata and sdata.cameraZoom) or 1
 	local home = VersusConfig.CHAR_HOME[c.charId]
-	local hdata = home and Assets.getData("Stages/" .. home.stage)
-	local homeZoom = (hdata and hdata.cameraZoom) or 1
 	local k = 1
-	-- a pixel pick on a normal stage, or a normal one on a pixel stage: Last Chance's pixel Sonic
-	-- (its player) stands PIXEL_REL as tall as Boyfriend, and every other character keeps how big
-	-- it looks on screen next to them in its own song
-	if home and (homeZoom >= PIXEL_ZOOM) ~= (stageZoom >= PIXEL_ZOOM) then
+	-- a pick from another kind of background (Last Chance's pixel stages, the school's pixel
+	-- stages, the normal ones): as big next to this background's own player as it is next to its
+	-- own background's player
+	if home and self:family(home.stage) ~= self:family(self.v.stage) then
 		local mine = self:heightOn(c.charId, home.stage, home.slot)
-		local sonic = self:heightOn("sunshinesonic", "last-chance-pixel", "boy")
-		local boyMain = self:heightOn("boy", "mainStage", "boy")
-		local target = nil
-		if mine and sonic and boyMain then
-			local onScreen = mine * homeZoom
-			if stageZoom >= PIXEL_ZOOM then
-				-- (a normal pick next to this stage's pixel player)
-				local refId = (VersusConfig.STAGE_HOME[self.v.stage] or {}).boy or "sunshinesonic"
-				local here = self:heightOn(refId, self.v.stage, "boy")
-				if here then
-					target = here / PIXEL_REL * onScreen / (boyMain * 1.1)
-				end
-			else
-				local here = self:heightOn("boy", self.v.stage, "boy")
-				if here then
-					target = math.min(here * PIXEL_REL * onScreen / (sonic * 5.5), here * PIXEL_BIG)
-				end
+		local there = self:playerHeight(home.stage)
+		local here = self:playerHeight(self.v.stage)
+		if mine and there and here and there > 0 then
+			-- (heights count only what is drawn: Senpai's picture has empty room above and below)
+			k = (here / there) * (mine / (b - t))
+			-- (a Last Chance giant next to tiny Tails is kept to PIXEL_BIG players tall)
+			if self:family(home.stage) == "lastchance" and mine / there > PIXEL_BIG then
+				k *= PIXEL_BIG / (mine / there)
 			end
-		end
-		if target and target > 0 then
-			k = target / (b - t)
 		end
 	end
 	if (b - t) * k * stageZoom > GIANT_SCREEN then
@@ -562,6 +593,23 @@ function Versus:placeCharacter(slot: string)
 		end
 		l, t, r = footX - (footX - l) * k, b - (b - t) * k, footX + (r - footX) * k
 	end
+	-- Last Chance's pixel stages put their two at the very edges of a close camera: in a match they
+	-- step in toward each other, so both are seen bigger
+	if self:family(self.v.stage) == "lastchance" and sdata then
+		local other = sdata.characters[if slot == "boy" then "dad" else "boy"]
+		if sd and other and sd.position and other.position then
+			local mid = (sd.position[1] + other.position[1]) / 2
+			local dx = (mid - sd.position[1]) * PULL_IN
+			c.x += dx
+			c.originalX = c.x
+			if c.cameraFocusX then
+				c.cameraFocusX += dx
+			end
+			footX += dx
+			l += dx
+			r += dx
+		end
+	end
 	self.tagRel[slot] = { footX - c.x, t - c.y }
 	self.drawn[slot] = { l, t, r, b }
 end
@@ -569,6 +617,7 @@ end
 -- the one on the left faces right and the one on the right faces left. A character faces right in
 -- the opponent's slot with its data's own flip, unless its art faces the other way
 -- (Config.FACE_FIX, such as Last Chance's characters, drawn for a stage with the sides swapped)
+local FLOOR_ALWAYS = { schoolEvil = true, schoolEvilHarder = true }
 function Versus:faceEachOther()
 	local a, b = self.drawn.boy, self.drawn.dad
 	if not (a and b) then
@@ -586,10 +635,36 @@ function Versus:faceEachOther()
 			if c.render then
 				c:render(nil)
 			end
-			local l, t, r, bb = c:visualBox()
+			local l, t, r, bb = drawnBox(c)
 			if l then
 				self.drawn[slot] = { l, t, r, bb }
 				self.tagRel[slot] = { (l + r) / 2 - c.x, t - c.y }
+			end
+		end
+	end
+	-- both stand on one floor when the background puts its two on one line (a character whose
+	-- picture has room under its feet would otherwise float above the other)
+	local sdata = Assets.getData("Stages/" .. self.v.stage)
+	local pb = sdata and sdata.characters and sdata.characters.boy
+	local pd = sdata and sdata.characters and sdata.characters.dad
+	local db, dd = self.drawn.boy, self.drawn.dad
+	if pb and pd and pb.position and pd.position and db and dd then
+		local small = math.min(db[4] - db[2], dd[4] - dd[2])
+		-- (the evil school's opponent spot floats for Spirit, a ghost; anyone else stands on the floor)
+		if math.abs(pb.position[2] - pd.position[2]) <= small * 0.35 or FLOOR_ALWAYS[self.v.stage] then
+			local floor = math.max(db[4], dd[4])
+			for slot, d in { boy = db, dad = dd } do
+				local dy = floor - d[4]
+				local c = self.play.stage:getCharacter(slot)
+				if c and dy ~= 0 then
+					c.y += dy
+					c.originalY = c.y
+					if c.cameraFocusY then
+						c.cameraFocusY += dy
+					end
+					d[2] += dy
+					d[4] += dy
+				end
 			end
 		end
 	end
@@ -598,12 +673,12 @@ end
 -- room kept around the two players on screen (sing poses reach a little past the idle pose)
 -- (the arrows and the score lines take the top 180 of the screen, or the bottom with downscroll,
 -- so both players stay below them, whole)
-local FIT_SIDE = 70
+local FIT_SIDE = 150
 local function fitRoom(): (number, number)
 	if Preferences.downscroll then
-		return 40, 225
+		return 110, 225
 	end
-	return 220, 30
+	return 220, 110
 end
 -- the camera never zooms out past this, so a background still fills the screen
 local MIN_FIT_ZOOM = 0.45
