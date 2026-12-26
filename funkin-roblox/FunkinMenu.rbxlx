@@ -204493,6 +204493,8 @@ Config.FACE_FIX = {
 }
 
 -- backgrounds (only the player who picked it sees it)
+-- (left out at the user's word, in multiplayer only: Powerjack's background and Last Chance's
+-- final one; both stay in their own songs)
 Config.STAGES = {
 	{ id = "mainStage", name = "Stage" },
 	{ id = "spookyMansion", name = "Spooky Mansion" },
@@ -204566,7 +204568,6 @@ Config.STAGES = {
 	{ id = "last-chance-pixel", name = "Last Chance" },
 	{ id = "dancefloorOG", name = "Dance Floor (OG)" },
 	{ id = "finalZoneHarder", name = "Final Act (Harder)" },
-	{ id = "powerjack", name = "Powerjack" },
 	{ id = "twist2", name = "Twisted (Part 2)" },
 	{ id = "diabloforest", name = "Diablo (Forest)" },
 	{ id = "diablopraia", name = "Diablo (Beach)" },
@@ -204576,7 +204577,6 @@ Config.STAGES = {
 	{ id = "last-chance-sonic-mad", name = "Last Chance (Sonic)" },
 	{ id = "last-chance-pixel-mad", name = "Last Chance (Angry)" },
 	{ id = "last-chance-eggman", name = "Last Chance (Eggman)" },
-	{ id = "last-chance-final", name = "Last Chance (Final)" },
 	{ id = "sunshine-last-chance", name = "Sunshine (Last Chance)" },
 }
 
