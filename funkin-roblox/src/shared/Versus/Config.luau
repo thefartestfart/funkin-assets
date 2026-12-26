@@ -340,8 +340,8 @@ Config.FACE_FIX = {
 }
 
 -- backgrounds (only the player who picked it sees it)
--- (left out at the user's word, in multiplayer only: Powerjack's background and Last Chance's
--- final one; both stay in their own songs)
+-- (left out at the user's word, in multiplayer only: Powerjack's background and every Last Chance
+-- background; they stay in their own songs)
 Config.STAGES = {
 	{ id = "mainStage", name = "Stage" },
 	{ id = "spookyMansion", name = "Spooky Mansion" },
@@ -412,7 +412,6 @@ Config.STAGES = {
 	{ id = "nes", name = "NES" },
 	{ id = "piracy", name = "Piracy" },
 	{ id = "twisted", name = "Twisted" },
-	{ id = "last-chance-pixel", name = "Last Chance" },
 	{ id = "dancefloorOG", name = "Dance Floor (OG)" },
 	{ id = "finalZoneHarder", name = "Final Act (Harder)" },
 	{ id = "twist2", name = "Twisted (Part 2)" },
@@ -421,10 +420,6 @@ Config.STAGES = {
 	{ id = "diablopraiaburns", name = "Diablo (Burning Beach)" },
 	{ id = "diablofinal", name = "Diablo (Final)" },
 	{ id = "hide and seek", name = "Hide and Seek" },
-	{ id = "last-chance-sonic-mad", name = "Last Chance (Sonic)" },
-	{ id = "last-chance-pixel-mad", name = "Last Chance (Angry)" },
-	{ id = "last-chance-eggman", name = "Last Chance (Eggman)" },
-	{ id = "sunshine-last-chance", name = "Sunshine (Last Chance)" },
 }
 
 -- note skins and note splashes (both are note styles)
