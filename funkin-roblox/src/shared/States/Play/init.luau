@@ -640,9 +640,10 @@ function Play:tweenCameraTo(x: number, y: number, duration: number, ease: ((numb
 end
 
 -- the events a match keeps: the beat's camera bump and the notes' speed. Everything else (camera
--- moves and zooms, swapped characters or backgrounds, special animations) is the song's own show,
--- and in a match both picks stay as they are and always in view.
+-- zooms, swapped characters or backgrounds, special animations) is the song's own show. The camera
+-- still moves between the two singers, as in the background's own songs.
 local VERSUS_EVENTS = {
+	FocusCamera = true,
 	SetCameraBop = true,
 	AddCameraZoom = true,
 	CameraBop = true,
@@ -655,7 +656,11 @@ function Play:handleEvent(e: any)
 	if self.versus and not VERSUS_EVENTS[kind] then
 		return
 	end
-	self.scripts:songEvent(e)
+	-- (a match keeps the song's camera moves, as in the background's own songs, but not what a
+	-- stage script does with them)
+	if not (self.versus and kind == "FocusCamera") then
+		self.scripts:songEvent(e)
+	end
 	local v = e.value
 	local conductor = Conductor.instance
 	if kind == "FocusCamera" then
