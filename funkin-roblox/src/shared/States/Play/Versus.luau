@@ -462,9 +462,10 @@ local GIANT_SCREEN = 580
 local PIXEL_ZOOM = 2.5
 -- (a pixel rival is at most this many times the player's height, so Beast Zalgo next to tiny
 -- Tails doesn't come out a giant)
-local PIXEL_BIG = 1.5
+local PIXEL_BIG = 1.2
 local PIXEL_REL = 0.8
-local PULL_IN = 0.45
+local PULL_IN = 0.6
+local PIXEL_SCREEN_TALL = 340
 -- the kind of background: Last Chance's pixel stages (drawn for a camera 3 to 5.5 close), the
 -- school's (pixel characters drawn 6 times bigger), or a normal one
 local SCHOOL = { school = true, schoolEvil = true, schoolHarder = true, schoolEvilHarder = true }
@@ -591,7 +592,22 @@ function Versus:placeCharacter(slot: string)
 		if c.focusSet then
 			c:focusSet()
 		end
-		l, t, r = footX - (footX - l) * k, b - (b - t) * k, footX + (r - footX) * k
+		-- (scaling a picture by a lot also moves it inside its frame: measure again and put its
+		-- feet back on the same spot)
+		if c.render then
+			c:render(nil)
+		end
+		local nl, _, nr, nb = drawnBox(c)
+		if nl then
+			local dx, dy = footX - (nl + nr) / 2, b - nb
+			c.x += dx
+			c.y += dy
+			c.originalX, c.originalY = c.x, c.y
+		end
+		l, t, r, b = drawnBox(c)
+		if not l then
+			return
+		end
 	end
 	-- Last Chance's pixel stages put their two at the very edges of a close camera: in a match they
 	-- step in toward each other, so both are seen bigger
@@ -668,6 +684,33 @@ function Versus:faceEachOther()
 			end
 		end
 	end
+	-- how far each one's sing poses reach past its standing pose (a pixel character drawn big
+	-- leans far in its poses), so the camera keeps all of them on screen
+	self.reach = {}
+	for _, slot in { "boy", "dad" } do
+		local c = self.play.stage:getCharacter(slot)
+		local d = self.drawn[slot]
+		if c and d and c.hasAnimation then
+			local l, t, r, bb = d[1], d[2], d[3], d[4]
+			for _, anim in { "singLEFT", "singDOWN", "singUP", "singRIGHT" } do
+				if c:hasAnimation(anim) then
+					c:playAnimation(anim, true)
+					if c.render then
+						c:render(nil)
+					end
+					local pl, pt, pr, pb2 = drawnBox(c)
+					if pl then
+						l, t, r, bb = math.min(l, pl), math.min(t, pt), math.max(r, pr), math.max(bb, pb2)
+					end
+				end
+			end
+			c:dance(true)
+			if c.render then
+				c:render(nil)
+			end
+			self.reach[slot] = { d[1] - l, d[2] - t, r - d[3], bb - d[4] }
+		end
+	end
 end
 
 -- room kept around the two players on screen (sing poses reach a little past the idle pose)
@@ -728,6 +771,10 @@ function Versus:fitCamera()
 	for _, slot in { "boy", "dad" } do
 		local box = self.drawn[slot]
 		local c = play.stage:getCharacter(slot)
+		local reach = self.reach and self.reach[slot]
+		if box and reach then
+			box = { box[1] - reach[1], box[2] - reach[2], box[3] + reach[3], box[4] + reach[4] }
+		end
 		if not box and c and c.visualBox then
 			local cl, ct, cr, cb = c:visualBox()
 			if cl then
@@ -746,6 +793,11 @@ function Versus:fitCamera()
 	local zoom = play.stage.cameraZoom or 1
 	local stageZoom = zoom
 	local FIT_TOP, FIT_BOTTOM = fitRoom()
+	-- Last Chance's pixel stages: the camera comes in close enough that the taller of the two is
+	-- about as tall on screen as Boyfriend on a normal stage
+	if self:family(self.v.stage) == "lastchance" then
+		zoom = math.max(zoom, PIXEL_SCREEN_TALL / math.max(h, 1))
+	end
 	-- the background's own zoom, only zoomed out when both wouldn't be seen whole there
 	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
 	-- the background's own pictures must still fill the screen: when a giant would need the camera
@@ -770,6 +822,12 @@ function Versus:fitCamera()
 				c.originalX, c.originalY = c.x, c.y
 				d = { nfx - (fx - d[1]) * k, ground - (ground - d[2]) * k, nfx + (d[3] - fx) * k, ground }
 				self.drawn[slot] = d
+				local reach = self.reach and self.reach[slot]
+				if reach then
+					reach = { reach[1] * k, reach[2] * k, reach[3] * k, reach[4] * k }
+					self.reach[slot] = reach
+					d = { d[1] - reach[1], d[2] - reach[2], d[3] + reach[3], d[4] + reach[4] }
+				end
 				l, t = math.min(l, d[1]), math.min(t, d[2])
 				r, b = math.max(r, d[3]), math.max(b, d[4])
 			end
