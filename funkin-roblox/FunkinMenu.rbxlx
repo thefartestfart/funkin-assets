@@ -198327,7 +198327,6 @@ local AtlasText = require(Engine.AtlasText)
 local VersusConfig = require(Funkin.Versus.Config)
 local Net = require(Funkin.Versus.Net)
 local Strumline = require(script.Parent.Strumline)
-local Placement = require(Funkin.Versus.Placement)
 local Character = require(script.Parent.Character)
 local Assets = require(Engine.Assets)
 
@@ -198336,16 +198335,6 @@ local HIT_WINDOW_MS = 160
 local DELAY = VersusConfig.REMOTE_DISPLAY_DELAY_MS
 -- how long a note of theirs waits for their message after it reaches the receptors
 local GRACE_MS = 900
--- how far past the usual spot's edge a wide pick may reach toward the middle before it leans away
-local WIDE_ROOM = 80
--- the biggest a pick is drawn (Boyfriend is 394 tall, Daddy Dearest 768): what fits on screen at
--- the camera's widest view (MIN_FIT_ZOOM), next to another pick
-local MAX_TALL, MAX_WIDE = 1300, 1150
-local BOY_TALL = 394
-local TINY = 250
--- how far apart the background's own two may stand and still share one ground line
-local GROUND_SNAP = 80
-
 local Versus = {}
 Versus.__index = Versus
 
@@ -198441,14 +198430,14 @@ function Versus.new(play: any): any
 	self.leaveTimer = 0
 	self.handles = {} :: { () -> () }
 
-	-- every pick stands where the background's own character for that side stands: feet on the
-	-- same ground line, centred on the same spot, sized like a Boyfriend-sized character is there
-	-- (Versus/Placement.luau has the drawn boxes, measured from the pictures)
+	-- every pick stands on the background's own spot for its side, as in its own songs
+	-- (placeCharacter), and the two face each other
 	self.tagRel = {} :: { [string]: { number } }
 	self.drawn = {} :: { [string]: { number } }
 	for _, slot in { "boy", "dad" } do
 		self:placeCharacter(slot)
 	end
+	self:faceEachOther()
 	self:fitCamera()
 
 	-- their note splashes, and mine, can come from another note style than the notes
@@ -198763,70 +198752,43 @@ function Versus:update(dt: number)
 	end
 end
 
--- Stands one pick in its side's place on this background (see Versus.new)
--- How tall Boyfriend is drawn at scale 1 (Placement's unit)
-local BF_H = 394
-local PIXEL_STAGES = { school = true, schoolEvil = true, schoolHarder = true, schoolEvilHarder = true }
-
--- what is drawn of a character, at scale 1 and its corner at 0, 0, measured now (for a pick that
--- Placement.luau has no measured box for)
-local function measureBox(c: any): any?
-	local sx, x, y = c.scale, c.x, c.y
-	c:setScale(1)
-	c.x, c.y = 0, 0
-	local l, t, r, b = c:visualBox()
-	c:setScale(sx)
-	c.x, c.y = x, y
-	if not l then
-		return nil
-	end
-	return { l = l, t = t, r = r, b = b }
-end
-
--- where the background's usual characters stand, measured now (for a background Placement.luau
--- has not measured): Boyfriend (pixel Boyfriend in the school) on the player's side, Daddy Dearest
--- (Senpai in the school) on the opponent's
-function Versus:measureStage(stageId: string): any?
-	local data = Assets.getData("Stages/" .. stageId)
-	if not data or not data.characters then
-		return nil
-	end
-	local pixel = PIXEL_STAGES[stageId] == true
-	local out: any = { unit = 1 }
-	local folder = Instance.new("Folder")
-	local home = VersusConfig.STAGE_HOME[stageId]
-	local pair = {
-		boy = if home then home.boy elseif pixel then "boy-pixel" else "boy",
-		dad = if home then home.dad elseif pixel then "senpai" else "dad",
-	}
-	for slot, id in pair do
-		local sd = data.characters[slot]
-		if not sd then
+-- Each pick stands on the background's own spot for its side, placed by its own character data
+-- exactly as in the background's own songs (Character:placeOnStage). Only two things change:
+-- a pick made for a very different camera zoom (Last Chance's tiny pixel characters, drawn for a
+-- 5.5 zoom) is drawn as big on screen as in its own song, and a true giant (Hellclown) is brought
+-- down so it fits under the arrows. Facing is set once both stand (faceEachOther).
+local GIANT_SCREEN = 580
+-- a background drawn for a camera this close is a pixel one (Last Chance's stages, at 3 to 5.5)
+local PIXEL_ZOOM = 2.5
+-- (a pixel rival is at most this many times the player's height, so Beast Zalgo next to tiny
+-- Tails doesn't come out a giant)
+local PIXEL_BIG = 1.2
+local PIXEL_REL = 0.8
+-- how tall a character is drawn standing in a slot of a background, measured once
+local heights: { [string]: number | false } = {}
+function Versus:heightOn(charId: string, stageId: string, slot: string): number?
+	local key = charId .. "|" .. stageId .. "|" .. slot
+	if heights[key] == nil then
+		heights[key] = false
+		local data = Assets.getData("Stages/" .. stageId)
+		local sd = data and data.characters and data.characters[slot]
+		if sd then
+			local folder = Instance.new("Folder")
+			local ok, c = pcall(Character.new, folder, charId, slot)
+			if ok and c then
+				c:placeOnStage(sd)
+				c:dance(true)
+				c:render(nil)
+				local _, t, _, b = c:visualBox()
+				if t then
+					heights[key] = b - t
+				end
+				c:destroy()
+			end
 			folder:Destroy()
-			return nil
-		end
-		local ok, c = pcall(Character.new, folder, id, slot)
-		if not ok or not c then
-			folder:Destroy()
-			return nil
-		end
-		c:placeOnStage(sd)
-		c:dance(true)
-		c:render(nil)
-		local l, t, r, b = c:visualBox()
-		local fx, fy = c:focusPoint()
-		c:destroy()
-		if not l then
-			folder:Destroy()
-			return nil
-		end
-		out[slot] = { l = l, t = t, r = r, b = b, fx = fx, fy = fy }
-		if slot == "boy" and pixel then
-			out.unit = (b - t) / BF_H
 		end
 	end
-	folder:Destroy()
-	return out
+	return heights[key] or nil
 end
 
 function Versus:placeCharacter(slot: string)
@@ -198835,123 +198797,109 @@ function Versus:placeCharacter(slot: string)
 	if not c or not c.setScale then
 		return
 	end
-	-- a pick whose art faces the other way from Boy is turned around (Config.FACE_FIX), and then
-	-- measured as it stands, since Placement's boxes were measured unturned
-	local turned = VersusConfig.FACE_FIX[c.charId] == true
-	if turned and not c.faceFixed then
-		c.faceFixed = true
-		c.flipX = not c.flipX
+	local sdata = Assets.getData("Stages/" .. self.v.stage)
+	local sd = sdata and sdata.characters and sdata.characters[slot]
+	if sd then
+		c:placeOnStage(sd)
 	end
-	local stageRef = Placement.REF[self.v.stage]
-	if not stageRef then
-		self.measuredStage = self.measuredStage or self:measureStage(self.v.stage)
-		stageRef = self.measuredStage
+	c:dance(true)
+	if c.render then
+		c:render(nil)
 	end
-	local ref = stageRef and stageRef[slot]
-	-- a pixel background whose own player is drawn tiny (Last Chance's stages): a Boyfriend-sized
-	-- pick there is as tall as that player
-	local unit = stageRef and unit or 1
-	local refBoy = stageRef and stageRef.boy
-	if refBoy and unit == 1 and (refBoy.b - refBoy.t) < TINY then
-		unit = (refBoy.b - refBoy.t) / BOY_TALL
-	end
-	local boxes = if turned then nil else Placement.BOX[c.charId]
-	local box = boxes and boxes[slot]
-	if not box and ref then
-		box = measureBox(c)
-	end
-	if not (ref and box) then
+	local l, t, r, b = c:visualBox()
+	if not l then
 		return
 	end
-	local bh = box.b - box.t
-	if bh <= 0 then
-		return
-	end
-	-- every pick keeps its own size, as in its own songs (Hellclown towers over Sonic.exe), only
-	-- scaled to how big a Boyfriend-sized character is on this background; the camera zooms out
-	-- to fit both (fitCamera) instead of shrinking anyone
-	local base = c.baseScale or 1
-	-- how tall it is drawn in its own song, measured against the character on the other side there
-	-- as if that one were Boyfriend-sized (pixel characters drawn small for a zoomed-in pixel stage
-	-- come out the size they look there, and a giant stays as much bigger as it is there)
-	local tall = bh * base
+	local stageZoom = (sdata and sdata.cameraZoom) or 1
 	local home = VersusConfig.CHAR_HOME[c.charId]
-	if home then
-		local pslot = if home.slot == "boy" then "dad" else "boy"
-		local pboxes = Placement.BOX[home.partner]
-		local pbox = pboxes and pboxes[pslot]
-		local sdata = Assets.getData("Stages/" .. home.stage)
-		local pdata = Assets.getData("CharacterData/" .. home.partner)
-		if pbox and sdata and sdata.characters then
-			local mine = (sdata.characters[home.slot] or {}).scale or 1
-			local theirs = (sdata.characters[pslot] or {}).scale or 1
-			local partnerTall = (pbox.b - pbox.t) * ((pdata and pdata.scale) or 1) * theirs
-			local native = bh * base * mine
-			-- an opponent is measured against the player of its song; a player only when it's drawn
-			-- small for a pixel stage (a player's rival can be a giant, and that says nothing)
-			if partnerTall > 0 and (home.slot == "dad" or native < TINY) then
-				tall = BOY_TALL * native / partnerTall
+	local hdata = home and Assets.getData("Stages/" .. home.stage)
+	local homeZoom = (hdata and hdata.cameraZoom) or 1
+	local k = 1
+	-- a pixel pick on a normal stage, or a normal one on a pixel stage: Last Chance's pixel Sonic
+	-- (its player) stands PIXEL_REL as tall as Boyfriend, and every other character keeps how big
+	-- it looks on screen next to them in its own song
+	if home and (homeZoom >= PIXEL_ZOOM) ~= (stageZoom >= PIXEL_ZOOM) then
+		local mine = self:heightOn(c.charId, home.stage, home.slot)
+		local sonic = self:heightOn("sunshinesonic", "last-chance-pixel", "boy")
+		local boyMain = self:heightOn("boy", "mainStage", "boy")
+		local target = nil
+		if mine and sonic and boyMain then
+			local onScreen = mine * homeZoom
+			if stageZoom >= PIXEL_ZOOM then
+				-- (a normal pick next to this stage's pixel player)
+				local refId = (VersusConfig.STAGE_HOME[self.v.stage] or {}).boy or "sunshinesonic"
+				local here = self:heightOn(refId, self.v.stage, "boy")
+				if here then
+					target = here / PIXEL_REL * onScreen / (boyMain * 1.1)
+				end
 			else
-				tall = native
+				local here = self:heightOn("boy", self.v.stage, "boy")
+				if here then
+					target = math.min(here * PIXEL_REL * onScreen / (sonic * 5.5), here * PIXEL_BIG)
+				end
+			end
+		end
+		if target and target > 0 then
+			k = target / (b - t)
+		end
+	end
+	if (b - t) * k * stageZoom > GIANT_SCREEN then
+		k = GIANT_SCREEN / ((b - t) * stageZoom)
+	end
+	local footX = (l + r) / 2
+	if k ~= 1 then
+		local ox, oy = c.x, c.y
+		local fx, fy = c.cameraFocusX, c.cameraFocusY
+		c:setScale((c.scale or 1) * k)
+		c.x = footX - (footX - ox) * k
+		c.y = b - (b - oy) * k
+		c.originalX, c.originalY = c.x, c.y
+		if fx then
+			c.cameraFocusX = footX + (fx - footX) * k
+			c.cameraFocusY = b + (fy - b) * k
+		end
+		if c.focusSet then
+			c:focusSet()
+		end
+		l, t, r = footX - (footX - l) * k, b - (b - t) * k, footX + (r - footX) * k
+	end
+	self.tagRel[slot] = { footX - c.x, t - c.y }
+	self.drawn[slot] = { l, t, r, b }
+end
+
+-- the one on the left faces right and the one on the right faces left. A character faces right in
+-- the opponent's slot with its data's own flip, unless its art faces the other way
+-- (Config.FACE_FIX, such as Last Chance's characters, drawn for a stage with the sides swapped)
+function Versus:faceEachOther()
+	local a, b = self.drawn.boy, self.drawn.dad
+	if not (a and b) then
+		return
+	end
+	local boyLeft = (a[1] + a[3]) / 2 <= (b[1] + b[3]) / 2
+	for _, slot in { "boy", "dad" } do
+		local c = self.play.stage:getCharacter(slot)
+		if c then
+			local wantRight = if slot == "boy" then boyLeft else not boyLeft
+			local dataFlip = c.data and c.data.flipX == true
+			local art = VersusConfig.FACE_FIX[c.charId] == true
+			c.flipX = if wantRight ~= art then dataFlip else not dataFlip
+			-- (turning it can move what is drawn inside its frame)
+			if c.render then
+				c:render(nil)
+			end
+			local l, t, r, bb = c:visualBox()
+			if l then
+				self.drawn[slot] = { l, t, r, bb }
+				self.tagRel[slot] = { (l + r) / 2 - c.x, t - c.y }
 			end
 		end
 	end
-	-- a pixel character with no song of its own (swapped in mid-song) is drawn Boyfriend-sized
-	if tall < TINY then
-		tall = BOY_TALL
-	end
-	local s = tall * unit / bh
-	-- only a giant past what the camera can show with the background still filling the screen
-	-- (Hellclown is 2500 tall) is brought down to that, and still towers over everyone else
-	local bw = box.r - box.l
-	if bh * s > MAX_TALL * unit then
-		s = MAX_TALL * unit / bh
-	end
-	if bw > 0 and bw * s > MAX_WIDE * unit then
-		s = MAX_WIDE * unit / bw
-	end
-	c:setScale(s)
-	-- feet on the ground line, middle on the same spot
-	local refCx = (ref.l + ref.r) / 2
-	local myCx = refCx
-	-- a much wider pick (a gun held out, a big tail) leans away from the middle of the stage
-	-- by half of what would reach past the usual spot, so it covers less of the girl
-	local half = s * (box.r - box.l) / 2
-	if slot == "boy" then
-		myCx += math.max(0, (ref.l - WIDE_ROOM) - (myCx - half)) / 2
-	else
-		myCx -= math.max(0, (myCx + half) - (ref.r + WIDE_ROOM)) / 2
-	end
-	-- both players stand on one ground line when the background's own two stand close to it (a small
-	-- character a step further back would otherwise leave a bigger pick looking like it floats);
-	-- backgrounds where they stand on different things (the limo and the car) keep their own lines
-	local other = stageRef[if slot == "boy" then "dad" else "boy"]
-	local ground = ref.b
-	if other and math.abs(other.b - ref.b) <= GROUND_SNAP then
-		ground = math.max(ref.b, other.b)
-	end
-	c.x = myCx - s * (box.l + box.r) / 2
-	c.y = ground - s * box.b
-	c.originalX, c.originalY = c.x, c.y
-	-- the camera looks at this pick as it looked at the background's own one, moved by the
-	-- difference between the two middles
-	local myCy = ground - s * bh / 2
-	local refCy = (ref.t + ref.b) / 2
-	c.cameraFocusX = ref.fx + (myCx - refCx)
-	c.cameraFocusY = ref.fy + (myCy - refCy)
-	if c.focusSet then
-		c:focusSet()
-	end
-	-- the name tag goes over the middle of what is drawn
-	self.tagRel[slot] = { myCx - c.x, (ground - s * bh) - c.y }
-	self.drawn[slot] = { myCx - half, ground - s * bh, myCx + half, ground }
 end
 
 -- room kept around the two players on screen (sing poses reach a little past the idle pose)
 -- (the arrows and the score lines take the top 180 of the screen, or the bottom with downscroll,
 -- so both players stay below them, whole)
 local FIT_SIDE = 70
-local FILL = 0.85
 local function fitRoom(): (number, number)
 	if Preferences.downscroll then
 		return 40, 225
@@ -198960,7 +198908,6 @@ local function fitRoom(): (number, number)
 end
 -- the camera never zooms out past this, so a background still fills the screen
 local MIN_FIT_ZOOM = 0.45
-local MAX_FIT_ZOOM = 0.85
 
 -- one camera for the whole match: it looks at the middle of both players, zoomed out just enough
 -- (never in past the background's own zoom) that both are seen whole from start to end
@@ -199023,12 +198970,10 @@ function Versus:fitCamera()
 	end
 	local w, h = r - l, b - t
 	local zoom = play.stage.cameraZoom or 1
-	-- (never closer than MAX_FIT_ZOOM, so the two are seen with the background around them)
 	local stageZoom = zoom
-	zoom = math.min(zoom, math.max(MAX_FIT_ZOOM, stageZoom * MAX_FIT_ZOOM / 1.1))
 	local FIT_TOP, FIT_BOTTOM = fitRoom()
-	-- (the taller of the two fills at most FILL of the room, so a match never looks crammed in)
-	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), FILL * (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
+	-- the background's own zoom, only zoomed out when both wouldn't be seen whole there
+	zoom = math.min(zoom, (GAME_W - 2 * FIT_SIDE) / math.max(w, 1), (GAME_H - FIT_TOP - FIT_BOTTOM) / math.max(h, 1))
 	-- the background's own pictures must still fill the screen: when a giant would need the camera
 	-- further out than that, both players are made smaller together (they keep their sizes next to
 	-- each other) and the camera stops where the background still fills the screen
