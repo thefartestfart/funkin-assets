@@ -198893,12 +198893,13 @@ local GIANT_SCREEN = 580
 local PIXEL_ZOOM = 2.5
 -- (a pixel rival is at most this many times the player's height, so Beast Zalgo next to tiny
 -- Tails doesn't come out a giant)
-local PIXEL_BIG = 1.2
+local PIXEL_BIG = 1.3
+local PIXEL_GIANT = 1.65
 local PIXEL_REL = 0.8
 local PULL_IN = 0.6
 local WIDE_APART = 760
 local MAX_REACH = 0.3
-local PIXEL_SCREEN_TALL = 340
+local PIXEL_SCREEN_TALL = 420
 -- the kind of background: Last Chance's pixel stages (drawn for a camera 3 to 5.5 close), the
 -- school's (pixel characters drawn 6 times bigger), or a normal one
 local SCHOOL = { school = true, schoolEvil = true, schoolHarder = true, schoolEvilHarder = true }
@@ -199023,9 +199024,15 @@ function Versus:placeCharacter(slot: string)
 		if mine and there and here and there > 0 then
 			-- (heights count only what is drawn: Senpai's picture has empty room above and below)
 			k = (here / there) * (mine / (b - t))
-			-- (a Last Chance giant next to tiny Tails is kept to PIXEL_BIG players tall)
-			if self:family(home.stage) == "lastchance" and mine / there > PIXEL_BIG then
-				k *= PIXEL_BIG / (mine / there)
+			-- a Last Chance giant (Beast Zalgo next to tiny Tails) still towers, but at most
+			-- PIXEL_GIANT players tall; a normal pick on a pixel stage (Whitty next to pixel Sonic)
+			-- is kept to PIXEL_BIG players tall, so the pair still reads as fair
+			local rel = mine / there
+			local cap = if self:family(home.stage) == "lastchance" then PIXEL_GIANT
+				elseif self:family(self.v.stage) == "lastchance" then PIXEL_BIG
+				else math.huge
+			if rel > cap then
+				k *= cap / rel
 			end
 		end
 	end
@@ -199112,11 +199119,12 @@ function Versus:faceEachOther()
 		return
 	end
 	local boyLeft = (a[1] + a[3]) / 2 <= (b[1] + b[3]) / 2
-	-- the two never overlap: a background whose two spots are one above the other (Last Chance's
-	-- last stage) gets them side by side, with a little room between
+	-- the two never stand too close: a background whose two spots are one above the other (Last
+	-- Chance's last stage) gets them side by side, with room between
 	local small = math.min(a[4] - a[2], b[4] - b[2])
 	local leftBox, rightBox = if boyLeft then a else b, if boyLeft then b else a
-	local need = small * 0.2 - (rightBox[1] - leftBox[3])
+	-- (the room is about what the main stage leaves between Boyfriend and Daddy Dearest)
+	local need = small * 0.6 - (rightBox[1] - leftBox[3])
 	if need > 0 then
 		for slot, d in { boy = a, dad = b } do
 			local c = self.play.stage:getCharacter(slot)
