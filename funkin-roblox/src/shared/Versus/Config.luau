@@ -58,6 +58,8 @@ local WEEK_ORDER = {
 }
 -- songs that don't play as a plain 1v1 chart (Blazin is fought with punches, not arrows)
 local NOT_FOR_VERSUS = { blazin = true }
+-- one mix of a song left out (the original Final Escape: only its MiiniStar Mix is offered, as in Freeplay)
+local NOT_FOR_VERSUS_MIX = { ["final-escape:OFFICIAL"] = true }
 local DIFF_ORDER = { "easy", "normal", "hard", "harder", "nightmare", "maniac", "extras", "old" }
 local VARIATION_NAMES = { pico = "Pico Mix", harder = "Harder", bf = "Boy Mix" }
 
@@ -221,7 +223,7 @@ local function buildSongs(): { any }
 					table.insert(diffs, m.Name)
 				end
 			end
-			if #diffs > 0 then
+			if #diffs > 0 and not NOT_FOR_VERSUS_MIX[songId .. ":" .. variation] then
 				local name = (meta and meta[variation] and meta[variation].songName) or baseName
 				if variation ~= "default" and name == baseName then
 					name ..= " (" .. (VARIATION_NAMES[variation] or variation) .. ")"
