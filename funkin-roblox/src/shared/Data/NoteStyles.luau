@@ -1911,4 +1911,36 @@ return {
 		},
 		popupsHidden = true,
 	},
+	miku = {
+		id = "miku",
+		fallback = "funkin",
+		note = {
+			atlas = "miku/NOTE_assets",
+			scale = 0.7,
+			pixel = false,
+			animated = false,
+			prefixes = { "purple alone", "blue alone", "green alone", "red alone" },
+		},
+		strum = {
+			atlas = "miku/NOTE_assets",
+			scale = 0.7,
+			offsets = { 0, 0 },
+			static = { "arrowLEFT", "arrowDOWN", "arrowUP", "arrowRIGHT" },
+			press = { "left press", "down press", "up press", "right press" },
+			confirm = { "left confirm", "down confirm", "up confirm", "right confirm" },
+		},
+		hold = {
+			grid = "miku/NOTE_hold_assets",
+			scale = 0.7,
+			frameW = 50,
+			frameH = 64,
+			endOffset = 0.5,
+			bottomClip = 0.9,
+			offsets = { 0, 0 },
+		},
+		countdown = {
+			sounds = { "", "", "", "" },
+			hidden = true,
+		},
+	},
 }

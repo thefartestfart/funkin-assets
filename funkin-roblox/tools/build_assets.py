@@ -1596,6 +1596,16 @@ GAMEOVER_SOUNDS["fnf_loss_sfx-pico-and-nene"] = "week7/sounds/gameplay/gameover/
 # 2hot: dying to the can
 GAMEOVER_SOUNDS["fnf_loss_sfx-pico-explode"] = "weekend1/sounds/gameplay/gameover/fnf_loss_sfx-pico-explode"
 GAMEOVER_SOUNDS["gameOverStart-pico-explode"] = "weekend1/music/gameplay/gameover/gameOverStart-pico-explode"
+# Miku mod (Kade Engine, rebuilt from its PlayState and GameOverSubstate), drawn by Play/Miku.luau: the
+# "Perfect" popup, the song title cards, and in the expo the cheering and the "Awww" when you miss;
+# Miku's own game over sounds when she is the one playing
+for _sid in ("mikuExpo", "mikuExpoVoca", "mikuEndless", "mikuConcert", "mikuStage", "mikuStageChug"):
+    STAGE_SCRIPT_SPRITES[_sid] = [("shared", "miku/stage/chance/Perfect"), ("shared", "miku/stage/Songs/songstart")]
+for _sid in ("mikuExpo", "mikuExpoVoca"):
+    STAGE_SCRIPT_SOUNDS[_sid] = [("miku_Crowd", "sounds/miku/Crowd"), ("miku_Awww", "sounds/miku/Awww")]
+GAMEOVER_SOUNDS["gameOver-miku"] = "music/miku/gameOver-miku"
+GAMEOVER_SOUNDS["gameOverEnd-miku"] = "music/miku/gameOverEnd-miku"
+GAMEOVER_SOUNDS["fnf_loss_sfx-miku"] = "sounds/miku/fnf_loss_sfx-miku"
 STAGE_SCRIPT_SOUNDS["phillyBlazin"] = [(f"w1_Lightning{i}", f"weekend1/sounds/Lightning{i}") for i in range(1, 4)]
 STAGE_SCRIPT_SOUNDS["__gameover"] = list(GAMEOVER_SOUNDS.items())
 # pico-playable.hxc's game over: Nene tossing her knife
@@ -2122,7 +2132,11 @@ def build_gameplay(build, ids_needed, song_audio=True):
                     done[rel] = False
                     ok = False
                     continue
-                done[rel] = build_animate(build, rel, ids_needed, anim_path=anim_path)
+                # animations played by symbol name (flixel-animate's addBySymbol), like the Harder
+                # Christmas mall's front crowd ("BOPPERS_EXPORT", the atlas's own main symbol)
+                prop_symbols = sorted({a["prefix"] for a in prop.get("animations", [])
+                                       if a.get("animType") == "symbol" and a.get("prefix")})
+                done[rel] = build_animate(build, rel, ids_needed, symbol_anims=prop_symbols, anim_path=anim_path)
                 ok &= done[rel]
                 continue
             if kind == "grid":

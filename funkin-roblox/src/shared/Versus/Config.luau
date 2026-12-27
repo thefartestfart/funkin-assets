@@ -55,6 +55,9 @@ local WEEK_ORDER = {
 	"clown",
 	"expurgation",
 	"dpz_unknown",
+	"miku1learning",
+	"miku2concert",
+	"miku3freeplay",
 }
 -- songs that don't play as a plain 1v1 chart (Blazin is fought with punches, not arrows)
 local NOT_FOR_VERSUS = { blazin = true }
@@ -107,6 +110,9 @@ local MOD_OF_WEEK: { [string]: string } = {
 	clown = "tricky",
 	expurgation = "tricky",
 	hijinx = "hijinx",
+	miku1learning = "miku",
+	miku2concert = "miku",
+	miku3freeplay = "miku",
 }
 Config.MODS = {
 	{ id = "all", name = "All Mods" },
@@ -121,6 +127,7 @@ Config.MODS = {
 	{ id = "garcello", name = "Garcello" },
 	{ id = "tricky", name = "Tricky" },
 	{ id = "hijinx", name = "Hijinx" },
+	{ id = "miku", name = "Miku" },
 	{ id = "other", name = "Other" },
 }
 -- (songs no week lists: the mod they come from)
@@ -507,6 +514,11 @@ Config.STAGES = {
 	{ id = "diablopraiaburns", name = "Diablo (Burning Beach)" },
 	{ id = "diablofinal", name = "Diablo (Final)" },
 	{ id = "hide and seek", name = "Hide and Seek" },
+	-- the Miku mod
+	{ id = "mikuExpo", name = "Miku Expo" },
+	{ id = "mikuExpoVoca", name = "Miku Expo (Voca)" },
+	{ id = "mikuEndless", name = "Miku Expo (Endless)" },
+	{ id = "mikuConcert", name = "Miku Concert" },
 }
 
 -- note skins and note splashes (both are note styles)
@@ -522,6 +534,7 @@ Config.NOTESKINS = {
 	{ id = "seek", name = "Hide and Seek" },
 	{ id = "sonicblue", name = "Sonic Blue" },
 	{ id = "lastchance", name = "Last Chance" },
+	{ id = "miku", name = "Miku" },
 }
 -- splashes: only the styles that have splash art of their own
 Config.SPLASHES = {

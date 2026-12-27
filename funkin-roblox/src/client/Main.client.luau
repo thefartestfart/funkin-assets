@@ -39,6 +39,9 @@ if Config.HIDE_ROBLOX_UI then
 			if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.All, false) then
 				-- (Roblox's chat stays: players can talk in the menus and in songs, phones too)
 				pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Chat, true)
+				-- and so does Roblox's player list, which shows each player's multiplayer Wins and
+				-- Streak (the leaderstats Leaderboard.luau keeps)
+				pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, true)
 				break
 			end
 			task.wait(0.25)

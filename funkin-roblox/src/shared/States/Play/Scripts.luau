@@ -21,6 +21,7 @@ local Hijinx = require(script.Parent.Hijinx)
 local Whitty = require(script.Parent.Whitty)
 local Kapi = require(script.Parent.Kapi)
 local Dissonance = require(script.Parent.Dissonance)
+local Miku = require(script.Parent.Miku)
 local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
 local Nene = require(script.Parent.Nene)
@@ -219,6 +220,12 @@ function Scripts.attach(play: any): any
 		if play.songId == "soulless" or play.songId == "final-escape" then
 			self.skipCountdown = true
 		end
+	end
+
+	-- the Miku mod (Kade Engine): its PlayState's crowd, lights, zooms, title cards and Perfect popups
+	if Miku.wants(play) then
+		self.miku = Miku.new(play)
+		table.insert(self.extra, self.miku)
 	end
 
 	-- the "Lyrics" event of songs from other mods (Nerves, Too Slow, Prey, Final Escape)
@@ -451,6 +458,11 @@ end
 function Scripts:countdownStep(stepNo: number)
 	if self.kapi then
 		self.kapi:countdownStep(stepNo)
+	end
+	for _, m in self.extra or {} do
+		if m.countdownStep then
+			m:countdownStep(stepNo)
+		end
 	end
 end
 

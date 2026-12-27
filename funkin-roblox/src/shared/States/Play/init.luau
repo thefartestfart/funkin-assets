@@ -1652,6 +1652,8 @@ local DEATH_SUFFIXES = {
 	["sonicprey"] = { "Prey", "-prey" },
 	["sonic-peelout"] = { "Prey", "-prey" },
 	["starvedtails"] = { "Starved", "-starved" },
+	-- the Miku mod (GameOverSubstate: when Miku plays, her own "-miku" sounds)
+	["miku-playable"] = { "-miku", "-miku" },
 }
 
 -- GameOverSubState.resolveMusicPath: the sound with the suffix, or with its last parts dropped
