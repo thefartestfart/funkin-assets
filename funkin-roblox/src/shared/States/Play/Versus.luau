@@ -952,7 +952,7 @@ function Versus:backToLobby()
 	self.leaving = true
 	Net.botMatch = nil
 	if self.v.freeplay then
-		self.play:switchTo("Freeplay", nil)
+		self.play:switchTo("MainMenu", { openFreeplay = true })
 	else
 		self.play:switchTo("Versus", { loadout = self.v.loadout })
 	end

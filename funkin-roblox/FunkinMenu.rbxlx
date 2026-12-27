@@ -199832,7 +199832,7 @@ function Versus:backToLobby()
 	self.leaving = true
 	Net.botMatch = nil
 	if self.v.freeplay then
-		self.play:switchTo("Freeplay", nil)
+		self.play:switchTo("MainMenu", { openFreeplay = true })
 	else
 		self.play:switchTo("Versus", { loadout = self.v.loadout })
 	end
@@ -205345,9 +205345,19 @@ local subtitle: any = nil -- the smaller line under a popup's title
 local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
+-- which build this is, in a corner of the main menu (so a player can tell an old place file apart)
+local BUILD = "BUILD SINCE-G C"
+local buildLabel: any = nil
 local panel: Frame? = nil -- the box behind a popup
 local bar: Frame? = nil -- the strip behind the line at the top
 local choiceBoxes: { Frame } = {} -- the ACCEPT / DECLINE buttons' boxes
+
+local function MobileTouch(): boolean
+	local ok, touch = pcall(function()
+		return game:GetService("UserInputService").TouchEnabled
+	end)
+	return ok and touch == true
+end
 
 local function serverNow(): number
 	local ok, t = pcall(function()
@@ -205373,11 +205383,16 @@ local function currentScreen(): string
 	if not cur then
 		return ""
 	end
-	local mt = getmetatable(cur)
-	for _, name in { "Freeplay", "Play" } do
-		local m = screenModule(name)
-		if m and mt == m then
-			return name
+	-- (Freeplay opens on top of the main menu, as its sub-screen)
+	for _, obj in { cur.subState, cur } do
+		if type(obj) == "table" then
+			local mt = getmetatable(obj)
+			for _, name in { "Freeplay", "Play" } do
+				local m = screenModule(name)
+				if m and mt == m then
+					return name
+				end
+			end
 		end
 	end
 	return ""
@@ -205597,11 +205612,12 @@ end
 
 local function goToFreeplay()
 	if currentScreen() ~= "Freeplay" and manager then
-		local ok, Freeplay = pcall(function()
-			return require(Funkin.States.Freeplay) :: any
+		-- (Freeplay opens on top of the main menu)
+		local ok, MainMenu = pcall(function()
+			return require(Funkin.States.MainMenu) :: any
 		end)
 		if ok then
-			manager:switch(Freeplay, nil)
+			manager:switch(MainMenu, { openFreeplay = true })
 		end
 	end
 end
@@ -205743,6 +205759,9 @@ function Challenge.init(m: any, screen: GuiObject)
 	br.Parent = f
 	bar = br
 	banner = vcrLabel(28, Color3.fromRGB(255, 230, 120), 90)
+	buildLabel = vcrLabel(18, Color3.fromRGB(200, 200, 200), GAME_H - 26, Enum.TextXAlignment.Right)
+	buildLabel.Position = UDim2.fromScale(0.99, (GAME_H - 26) / GAME_H)
+	buildLabel.Text = BUILD
 	subtitle = vcrLabel(30, Color3.new(1, 1, 1), 240)
 
 	if bar then
@@ -205752,16 +205771,18 @@ function Challenge.init(m: any, screen: GuiObject)
 		banner.Visible = false
 	end
 
-	-- Freeplay's challenge tab (top right, under the bar)
-	local tab = vcrLabel(22, Color3.new(1, 1, 1), 70, Enum.TextXAlignment.Right)
-	tab.Position = UDim2.fromScale(0.985, 70 / GAME_H)
-	challengeTab = tab
+	-- Freeplay's challenge tab (bottom right, on a black tab of its own; on a phone, left of the
+	-- back button)
+	local tabRight = if MobileTouch() then GAME_W - 130 else GAME_W - 16
 	local tb = Instance.new("TextButton")
 	tb.Text = ""
-	tb.BackgroundTransparency = 1
-	tb.ZIndex = 9000045
-	tb.Position = UDim2.fromScale(0.62, 60 / GAME_H)
-	tb.Size = UDim2.fromScale(0.37, 44 / GAME_H)
+	tb.BackgroundColor3 = Color3.new(0, 0, 0)
+	tb.BackgroundTransparency = 0.2
+	tb.BorderSizePixel = 0
+	tb.ZIndex = 9000044
+	tb.Position = UDim2.fromScale((tabRight - 380) / GAME_W, (GAME_H - 66) / GAME_H)
+	tb.Size = UDim2.fromScale(380 / GAME_W, 46 / GAME_H)
+	decorate(tb :: any, 12, Color3.new(1, 1, 1))
 	tb.Visible = false
 	tb.Parent = f
 	local activated = (tb :: any).Activated
@@ -205773,6 +205794,10 @@ function Challenge.init(m: any, screen: GuiObject)
 		end)
 	end
 	tabButton = tb
+	local tab = vcrLabel(22, Color3.new(1, 1, 1), GAME_H - 54)
+	tab.Position = UDim2.fromScale((tabRight - 190) / GAME_W, (GAME_H - 54) / GAME_H)
+	tab.ZIndex = 9000046
+	challengeTab = tab
 
 	task.spawn(Net.connect)
 	Net.on("fpChallenged", function(d: any)
@@ -205839,6 +205864,11 @@ function Challenge.update(_dt: number)
 	end
 	local wasModal = Controls.modal
 	local screen = currentScreen()
+	if buildLabel then
+		local cur = manager and manager.current
+		local menu = screenModule("MainMenu")
+		buildLabel.Visible = cur ~= nil and menu and getmetatable(cur) == menu and screen == "" or false
+	end
 	-- keys for the popups
 	if mode == "picker" then
 		local list = data.list or {}
