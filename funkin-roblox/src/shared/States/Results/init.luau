@@ -786,7 +786,13 @@ function Results:create(layer: Frame)
 	local playerId, resultsData = playerResultsData(self.args.characterId)
 	self.playerId = playerId
 	self.resultsData = resultsData
-	for _, animData in (resultsData and resultsData[RANK_ANIMS[rank]]) or {} do
+	-- Boy's perfect scene (Boy and Girl in bed) was taken out on request: his perfect ranks show
+	-- his EXCELLENT animation, with the PERFECT text and music. Other characters keep theirs.
+	local animKey = RANK_ANIMS[rank]
+	if playerId == "boy" and (animKey == "perfect" or animKey == "perfectGold") then
+		animKey = "excellent"
+	end
+	for _, animData in (resultsData and resultsData[animKey]) or {} do
 		local filter = animData.filter or "both"
 		if filter ~= "both" then
 			if Preferences.naughtyness and filter ~= "naughty" or not Preferences.naughtyness and filter ~= "safe" then

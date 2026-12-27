@@ -2429,7 +2429,6 @@ RESULTS_IMAGES = [
 ] + [f"rankText/rank{kind}{rank}" for kind in ("Scroll", "Text") for rank in ("PERFECT", "EXCELLENT", "GREAT", "GOOD", "LOSS")]
 # the player scripts in scripts/players/results only load a texture atlas (and scale two flash symbols)
 RESULTS_SCRIPT_ATLAS = {
-    "BFBedPerfectResults": ("resultScreen/results-bf/resultsPERFECT/bed", None),
     "BFShitResults": ("resultScreen/results-bf/resultsSHIT", None),
     "PicoGoodResults": ("resultScreen/results-pico/resultsGOOD", {"white small": (10, 500), "blacksmall": (15, 500)}),
     "PicoGreatResults": ("resultScreen/results-pico/resultsGREAT", {"white": (10, 500), "black": (15, 500)}),
@@ -2446,7 +2445,6 @@ def build_results(build, ids_needed):
     for rel in RESULTS_IMAGES:
         ok &= build_image(build, "images/resultScreen/" + rel, ids_needed)
     ok &= build_grid(build, "images/resultScreen/tardlingSpritesheet", 49, 61, ids_needed)
-    ok &= copy_audio(build, "sounds/tickleFight", "tickleFight", ids_needed)
 
     done = set()
     music = set()
@@ -2456,6 +2454,12 @@ def build_results(build, ids_needed):
         player_id = name[:-5]
         player = load_json(path)
         results = player.get("results") or {}
+        # Boy's perfect scene (Boy and Girl in bed) is taken out on request: his perfect ranks use his
+        # excellent animation, so those pictures are never built or uploaded. Other players keep theirs.
+        if player_id == "bf" and results.get("excellent"):
+            for k in ("perfect", "perfectGold"):
+                if k in results:
+                    results[k] = json.loads(json.dumps(results["excellent"]))
         for rank_key, anims in results.items():
             if rank_key == "music":
                 music.update(anims.values())
