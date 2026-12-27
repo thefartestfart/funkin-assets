@@ -285,7 +285,8 @@ function Versus:create(layer: Frame)
 
 	-- searching and found: a dark cover with the big words
 	local dim = Parts.box(root, "SearchDim", GAME_W, GAME_H, BLACK)
-	dim.alpha = 0.6
+	-- (dark enough that the rows under a message don't show through it)
+	dim.alpha = 0.92
 	dim.visible = false
 	dim.zIndex = self:nextZ()
 	self.dim = dim
@@ -447,6 +448,18 @@ function Versus:create(layer: Frame)
 	timer.Visible = false
 	timer.Parent = self.root
 	self.pickTimer = timer
+	-- (on a dark strip of its own, over the background preview)
+	local strip = Instance.new("Frame")
+	strip.Name = "PickTimerBack"
+	strip.BackgroundColor3 = Color3.new(0, 0, 0)
+	strip.BackgroundTransparency = 0.2
+	strip.BorderSizePixel = 0
+	strip.Position = UDim2.fromScale(0.585, 0.1)
+	strip.Size = UDim2.fromScale(0.415, 0.115)
+	strip.ZIndex = timer.ZIndex - 1
+	strip.Visible = false
+	strip.Parent = self.root
+	self.pickTimerBack = strip
 
 	table.insert(
 		self.handles,
@@ -1144,6 +1157,9 @@ function Versus:update(dt: number)
 	if self.pickTimer then
 		local pk = self.picking
 		self.pickTimer.Visible = pk ~= nil
+		if self.pickTimerBack then
+			self.pickTimerBack.Visible = pk ~= nil
+		end
 		if pk then
 			local secs = math.max(0, math.ceil(pk.deadline - serverNow()))
 			local theirs = if pk.theirSong

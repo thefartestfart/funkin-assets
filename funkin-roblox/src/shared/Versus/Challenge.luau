@@ -42,6 +42,9 @@ local subtitle: any = nil -- the smaller line under a popup's title
 local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
+local panel: Frame? = nil -- the box behind a popup
+local bar: Frame? = nil -- the strip behind the line at the top
+local choiceBoxes: { Frame } = {} -- the ACCEPT / DECLINE buttons' boxes
 
 local function serverNow(): number
 	local ok, t = pcall(function()
@@ -93,6 +96,19 @@ local function vcrLabel(size: number, color: Color3, y: number, align: Enum.Text
 	return t
 end
 
+-- rounded corners and a thick edge on a box
+local function decorate(frame: Frame, radius: number, edge: Color3)
+	pcall(function()
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, radius)
+		corner.Parent = frame
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = edge
+		stroke.Thickness = 5
+		stroke.Parent = frame
+	end)
+end
+
 local function clearItems()
 	for _, it in items do
 		it:destroy()
@@ -102,6 +118,25 @@ local function clearItems()
 		b:Destroy()
 	end
 	table.clear(buttons)
+	for _, b in choiceBoxes do
+		b:Destroy()
+	end
+	table.clear(choiceBoxes)
+end
+
+-- a button's box behind a word: rounded, black edge; filled when it's the one picked
+local function choiceBox(item: any, color: Color3): Frame
+	local b = Instance.new("Frame")
+	b.Name = "Choice"
+	b.BackgroundColor3 = color
+	b.BorderSizePixel = 0
+	b.Position = UDim2.fromScale((item.x - 24) / GAME_W, (item.y - 14) / GAME_H)
+	b.Size = UDim2.fromScale((item:getWidth() + 48) / GAME_W, (item:getHeight() + 28) / GAME_H)
+	b.ZIndex = 9000028
+	decorate(b, 18, Color3.new(0, 0, 0))
+	b.Parent = root
+	table.insert(choiceBoxes, b)
+	return b
 end
 
 -- a bold FNF word on the popup, centred at y; tap/click runs onTap
@@ -136,6 +171,9 @@ local function setModal(on: boolean)
 	if dim then
 		dim.Visible = on
 	end
+	if panel then
+		panel.Visible = on
+	end
 	if subtitle then
 		subtitle.Visible = on and subtitle.Text ~= ""
 	end
@@ -153,7 +191,7 @@ local function closePopup()
 	clearItems()
 	if subtitle then
 		subtitle.Text = ""
-		subtitle.Position = UDim2.fromScale(0.5, 250 / GAME_H)
+		subtitle.Position = UDim2.fromScale(0.5, 240 / GAME_H)
 	end
 	setModal(false)
 end
@@ -189,10 +227,11 @@ local function openPicker()
 	data = { list = list, sel = 1 }
 	clearItems()
 	setModal(true)
-	addItem("CHALLENGE WHO", 90)
+	addItem("CHALLENGE WHO", 92)
+	subtitle.Position = UDim2.fromScale(0.5, 192 / GAME_H)
 	if #list == 0 then
 		subtitle.Text = "NOBODY ELSE IS IN THIS SERVER YET"
-		addItem("BACK", 420, function()
+		addItem("BACK", 440, function()
 			closePopup()
 			mode = "idle"
 		end)
@@ -203,7 +242,7 @@ local function openPicker()
 				break
 			end
 			local name = string.sub(e.name, 1, 16)
-			addItem(name, 150 + i * 80, function()
+			addItem(name, 245 + (i - 1) * 60, function()
 				sendChallenge(e.id, e.name)
 			end)
 		end
@@ -235,15 +274,17 @@ local function openPrompt(from: number, name: string)
 	data = { from = from, name = name, sel = 1 }
 	clearItems()
 	setModal(true)
-	addItem("CHALLENGE", 140)
-	subtitle.Text = string.upper(string.sub(name, 1, 20)) .. " WANTS TO BATTLE YOU IN FREEPLAY!"
+	addItem("CHALLENGE", 130)
+	subtitle.Text = string.upper(string.sub(name, 1, 20)) .. " WANTS TO BATTLE YOU\nIN FREEPLAY!"
 	subtitle.Visible = true
-	addItem("ACCEPT", 400, function()
+	local yes = addItem("ACCEPT", 440, function()
 		answer(true)
-	end, GAME_W * 0.32)
-	addItem("DECLINE", 400, function()
+	end, GAME_W * 0.33)
+	local no = addItem("DECLINE", 440, function()
 		answer(false)
-	end, GAME_W * 0.68)
+	end, GAME_W * 0.67)
+	choiceBox(yes, Color3.fromRGB(49, 196, 92))
+	choiceBox(no, Color3.fromRGB(214, 58, 78))
 	Audio.playOnce("confirmMenu", 0.5)
 end
 
@@ -310,10 +351,10 @@ local function onPickResult(d: any)
 	local me = Players.LocalPlayer
 	local mine = me ~= nil and tonumber(d.winner) == me.UserId
 	flashUntil = 0
-	addItem(if mine then "YOUR PICK" else "THEIR PICK", 110)
+	addItem(if mine then "YOUR PICK" else "THEIR PICK", 130)
 	local name = string.upper(string.sub(tostring(d.songName or d.songId), 1, 22))
-	addItem(name, 210)
-	subtitle.Position = UDim2.fromScale(0.5, 330 / GAME_H)
+	addItem(name, 250)
+	subtitle.Position = UDim2.fromScale(0.5, 380 / GAME_H)
 	subtitle.Text = string.upper(tostring(d.difficulty or ""))
 		.. "  -  PICKED BY "
 		.. string.upper(tostring(d.winnerName or "?"))
@@ -366,15 +407,47 @@ function Challenge.init(m: any, screen: GuiObject)
 	local d = Instance.new("Frame")
 	d.Name = "Dim"
 	d.BackgroundColor3 = Color3.new(0, 0, 0)
-	d.BackgroundTransparency = 0.35
+	d.BackgroundTransparency = 0.12
 	d.BorderSizePixel = 0
 	d.Size = UDim2.fromScale(1, 1)
 	d.ZIndex = 9000020
 	d.Visible = false
 	d.Parent = f
 	dim = d
-	banner = vcrLabel(28, Color3.fromRGB(255, 230, 120), 96)
-	subtitle = vcrLabel(30, Color3.new(1, 1, 1), 250)
+	-- the popup's box: dark, with a white edge, like the game's own pop-ups
+	local pn = Instance.new("Frame")
+	pn.Name = "Panel"
+	pn.BackgroundColor3 = Color3.fromRGB(20, 12, 36)
+	pn.BackgroundTransparency = 0.05
+	pn.BorderSizePixel = 0
+	pn.Position = UDim2.fromScale((GAME_W - 980) / 2 / GAME_W, (GAME_H - 560) / 2 / GAME_H)
+	pn.Size = UDim2.fromScale(980 / GAME_W, 560 / GAME_H)
+	pn.ZIndex = 9000025
+	pn.Visible = false
+	decorate(pn, 24, Color3.new(1, 1, 1))
+	pn.Parent = f
+	panel = pn
+	-- the strip at the top behind the clock and messages
+	local br = Instance.new("Frame")
+	br.Name = "Bar"
+	br.BackgroundColor3 = Color3.new(0, 0, 0)
+	br.BackgroundTransparency = 0.15
+	br.BorderSizePixel = 0
+	br.Position = UDim2.fromScale(0, 82 / GAME_H)
+	br.Size = UDim2.fromScale(1, 74 / GAME_H)
+	br.ZIndex = 9000035
+	br.Visible = false
+	br.Parent = f
+	bar = br
+	banner = vcrLabel(28, Color3.fromRGB(255, 230, 120), 90)
+	subtitle = vcrLabel(30, Color3.new(1, 1, 1), 240)
+
+	if bar then
+		bar.Visible = banner.Visible and not Controls.modal
+	end
+	if Controls.modal then
+		banner.Visible = false
+	end
 
 	-- Freeplay's challenge tab (top right, under the bar)
 	local tab = vcrLabel(22, Color3.new(1, 1, 1), 70, Enum.TextXAlignment.Right)
@@ -500,6 +573,12 @@ function Challenge.update(_dt: number)
 		end
 		if items[3] then
 			items[3].alpha = if data.sel == 2 then 1 else 0.6
+		end
+		if choiceBoxes[1] then
+			choiceBoxes[1].BackgroundTransparency = if data.sel == 1 then 0 else 0.7
+		end
+		if choiceBoxes[2] then
+			choiceBoxes[2].BackgroundTransparency = if data.sel == 2 then 0 else 0.7
 		end
 		if Controls.justPressedRaw("ACCEPT") and Controls.lastDevice() ~= "touch" then
 			answer(data.sel == 1)
