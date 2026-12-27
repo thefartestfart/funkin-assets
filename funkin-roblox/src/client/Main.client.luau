@@ -65,8 +65,14 @@ else
 	manager:switch(Title, nil, { skipTransOut = true, skipTransIn = true })
 end
 
+-- Freeplay challenges and their popups, over every screen
+local Challenge = require(Funkin:WaitForChild("Versus"):WaitForChild("Challenge"))
+pcall(Challenge.init, manager, screen)
+
 RunService.RenderStepped:Connect(function(dt: number)
 	fps.update(dt)
+	-- (the challenge popups read the buttons first: while one is up, the screen under it gets none)
+	Challenge.update(math.min(dt, 0.1))
 	-- flixel caps a frame's step at 0.1 s
 	manager:update(math.min(dt, 0.1))
 end)

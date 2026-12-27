@@ -114,7 +114,7 @@ local Tricky = {}
 Tricky.__index = Tricky
 
 function Tricky.wants(play: any): boolean
-	if play.versus then
+	if play.customVersus then
 		return false
 	end
 	return SONGS[play.songId or ""] ~= nil

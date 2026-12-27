@@ -138,11 +138,18 @@ function Versus.new(play: any): any
 	-- (placeCharacter), and the two face each other
 	self.tagRel = {} :: { [string]: { number } }
 	self.drawn = {} :: { [string]: { number } }
-	self:fitCamera()
+	-- (a Freeplay challenge leaves the song's own stage and characters as they are)
+	if not v.freeplay then
+		self:fitCamera()
+	end
 
 	-- their note splashes, and mine, can come from another note style than the notes
-	play.playerStrumline:setSplashStyle(v.me.splash)
-	play.opponentStrumline:setSplashStyle(v.them.splash)
+	if v.me.splash then
+		play.playerStrumline:setSplashStyle(v.me.splash)
+	end
+	if v.them.splash then
+		play.opponentStrumline:setSplashStyle(v.them.splash)
+	end
 
 	-- a player on the left: my arrows on the left and theirs on the right, my half of the health bar
 	-- on the left
@@ -944,7 +951,11 @@ function Versus:backToLobby()
 	end
 	self.leaving = true
 	Net.botMatch = nil
-	self.play:switchTo("Versus", { loadout = self.v.loadout })
+	if self.v.freeplay then
+		self.play:switchTo("Freeplay", nil)
+	else
+		self.play:switchTo("Versus", { loadout = self.v.loadout })
+	end
 end
 
 function Versus:destroy()

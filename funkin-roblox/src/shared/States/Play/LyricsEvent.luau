@@ -50,7 +50,7 @@ LyricsEvent.__index = LyricsEvent
 
 -- true when the song's chart has a "Lyrics" event and no other script shows them
 function LyricsEvent.wants(play: any, rerun: boolean): boolean
-	if rerun or play.versus then
+	if rerun or play.customVersus then
 		return false
 	end
 	for _, e in (play.chart and play.chart.events) or {} do

@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Funkin"):WaitForChild("Versus"):WaitForChild("Config"))
+local Leaderboard = require(script.Parent:WaitForChild("Leaderboard"))
 
 local folder = ReplicatedStorage:FindFirstChild(Config.REMOTE_FOLDER) or Instance.new("Folder")
 folder.Name = Config.REMOTE_FOLDER
@@ -122,7 +123,7 @@ function startCountdown(m: any)
 	end
 end
 
-local function startMatch(a: Player, b: Player, forced: { song: string, difficulty: string }?)
+local function startMatch(a: Player, b: Player, forced: any?)
 	stopWaiting(a)
 	stopWaiting(b)
 	-- the song: one of the two players' picks, at random
@@ -155,19 +156,28 @@ local function startMatch(a: Player, b: Player, forced: { song: string, difficul
 	if (la.side == "left") == (lb.side == "left") then
 		aRight = math.random() < 0.5
 	end
+	-- (a Freeplay challenge: whoever's song won sings the chart's player part)
+	if forced and forced.freeplay then
+		aRight = forced.winner == a
+	end
+	local fp = forced ~= nil and forced.freeplay == true
 	send(a, "match", {
 		song = song,
 		difficulty = difficulty,
+		variation = if fp then forced.variation else nil,
+		freeplay = fp,
 		startAt = m.startAt,
 		side = if aRight then "player" else "opponent",
-		them = publicInfo(b),
+		them = if fp then { name = b.DisplayName, userId = b.UserId } else publicInfo(b),
 	})
 	send(b, "match", {
 		song = song,
 		difficulty = difficulty,
+		variation = if fp then forced.variation else nil,
+		freeplay = fp,
 		startAt = m.startAt,
 		side = if aRight then "opponent" else "player",
-		them = publicInfo(a),
+		them = if fp then { name = a.DisplayName, userId = a.UserId } else publicInfo(a),
 	})
 end
 
@@ -201,6 +211,12 @@ local function endMatch(m: Match, reason: string)
 			matches[q] = nil
 		end
 		send(q, "result", { reason = reason, results = results })
+	end
+	-- the leaderboard: only a match both players played to the end
+	local a, b = m.players[1], m.players[2]
+	local fa, fb = m.finished[a], m.finished[b]
+	if reason == "finished" and fa and fb and a.Parent == Players and b.Parent == Players then
+		Leaderboard.record(a, b, fa.score, fb.score)
 	end
 end
 
@@ -570,6 +586,210 @@ local function answer(p: Player, data: any)
 	sendLobby()
 end
 
+------------------------------------------------------------------------
+-- Freeplay challenges: challenge anyone in this server from Freeplay; both pick a song there
+------------------------------------------------------------------------
+
+local fpPending: { [Player]: { target: Player, at: number } } = {}
+local fpCool: { [Player]: { [Player]: number } } = {}
+type FpRoom = {
+	players: { Player },
+	deadline: number,
+	picks: { [Player]: any },
+	done: boolean,
+}
+local fpRooms: { [Player]: FpRoom } = {}
+local FP_PICK_SECONDS = 20
+
+local function fpBusy(p: Player): boolean
+	return matches[p] ~= nil or waiting[p] ~= nil or rooms[p] ~= nil or fpRooms[p] ~= nil
+end
+
+local function fpDrop(from: Player, why: string?)
+	local c = fpPending[from]
+	if not c then
+		return
+	end
+	fpPending[from] = nil
+	send(c.target, "fpGone", { from = from.UserId })
+	if why then
+		send(from, "fpEnded", { why = why })
+	end
+end
+
+local function fpEnd(p: Player, why: string)
+	local r = fpRooms[p]
+	if not r or r.done then
+		return
+	end
+	r.done = true
+	for _, q in r.players do
+		fpRooms[q] = nil
+		if q ~= p then
+			send(q, "fpEnded", { why = why })
+		end
+	end
+end
+
+local function fpFinish(r: FpRoom)
+	if r.done then
+		return
+	end
+	r.done = true
+	local a, b = r.players[1], r.players[2]
+	if a.Parent ~= Players or b.Parent ~= Players then
+		fpRooms[a], fpRooms[b] = nil, nil
+		return
+	end
+	-- nobody picked: a coin flip between the two (or the one) picks; none at all: a song at random
+	local choices = {}
+	for _, q in r.players do
+		if r.picks[q] then
+			table.insert(choices, { player = q, pick = r.picks[q] })
+		end
+	end
+	local chosen = choices[math.random(1, math.max(#choices, 1))]
+	local pick
+	local winner
+	if chosen then
+		pick, winner = chosen.pick, chosen.player
+	else
+		local e = Config.SONGS[math.random(1, #Config.SONGS)]
+		pick = { songId = e.songId, variation = e.variation, difficulty = e.difficulties[1] or "normal", name = e.name }
+		winner = if math.random() < 0.5 then a else b
+	end
+	local result = {
+		songId = pick.songId,
+		variation = pick.variation,
+		difficulty = pick.difficulty,
+		songName = pick.name,
+		winner = winner.UserId,
+		winnerName = winner.DisplayName,
+		both = #choices == 2,
+	}
+	for _, q in r.players do
+		send(q, "fpPickResult", result)
+	end
+	task.delay(REVEAL_SECONDS, function()
+		fpRooms[a], fpRooms[b] = nil, nil
+		if a.Parent == Players and b.Parent == Players and not matches[a] and not matches[b] then
+			startMatch(a, b, {
+				freeplay = true,
+				song = pick.songId,
+				variation = pick.variation,
+				difficulty = pick.difficulty,
+				winner = winner,
+			})
+		else
+			for _, q in { a, b } do
+				if q.Parent == Players then
+					send(q, "fpEnded", { why = "YOUR OPPONENT LEFT" })
+				end
+			end
+		end
+	end)
+end
+
+local function fpStart(a: Player, b: Player)
+	local r: FpRoom =
+		{ players = { a, b }, deadline = workspace:GetServerTimeNow() + FP_PICK_SECONDS, picks = {}, done = false }
+	fpRooms[a], fpRooms[b] = r, r
+	send(a, "fpPickStart", { deadline = r.deadline, them = b.DisplayName })
+	send(b, "fpPickStart", { deadline = r.deadline, them = a.DisplayName })
+	task.delay(FP_PICK_SECONDS + 0.5, function()
+		fpFinish(r)
+	end)
+end
+
+local function cleanPick(d: any): any?
+	if type(d) ~= "table" or type(d.songId) ~= "string" or type(d.difficulty) ~= "string" then
+		return nil
+	end
+	return {
+		songId = string.sub(d.songId, 1, 80),
+		variation = if type(d.variation) == "string" then string.sub(d.variation, 1, 40) else "default",
+		difficulty = string.sub(d.difficulty, 1, 40),
+		name = if type(d.name) == "string" then string.sub(d.name, 1, 60) else d.songId,
+	}
+end
+
+local function fpAction(p: Player, action: string, data: any)
+	if action == "fpChallenge" then
+		if type(data) ~= "table" then
+			return
+		end
+		fpDrop(p)
+		local target = Players:GetPlayerByUserId(tonumber(data.userId) or 0)
+		if not target or target == p then
+			send(p, "fpEnded", { why = "THEY'RE NOT HERE ANYMORE" })
+			return
+		end
+		if fpBusy(target) or fpBusy(p) then
+			send(p, "fpEnded", { why = string.upper(target.DisplayName) .. " IS BUSY" })
+			return
+		end
+		local cool = fpCool[p] and fpCool[p][target]
+		if cool and os.clock() < cool then
+			send(p, "fpEnded", { why = "WAIT A BIT BEFORE ASKING " .. string.upper(target.DisplayName) .. " AGAIN" })
+			return
+		end
+		local c = { target = target, at = os.clock() }
+		fpPending[p] = c
+		send(target, "fpChallenged", { from = p.UserId, name = p.DisplayName })
+		task.delay(CHALLENGE_SECONDS, function()
+			if fpPending[p] == c then
+				fpDrop(p, "NO ANSWER")
+			end
+		end)
+	elseif action == "fpCancel" then
+		fpDrop(p)
+	elseif action == "fpAnswer" then
+		if type(data) ~= "table" then
+			return
+		end
+		local from = Players:GetPlayerByUserId(tonumber(data.from) or 0)
+		local c = from and fpPending[from]
+		if not from or not c or c.target ~= p then
+			return
+		end
+		fpPending[from] = nil
+		if data.accept ~= true then
+			fpCool[from] = fpCool[from] or {}
+			fpCool[from][p] = os.clock() + DECLINE_COOLDOWN
+			send(
+				from,
+				"fpEnded",
+				{ why = string.upper(p.DisplayName) .. (if data.busy then " IS IN A SONG" else " SAID NO") }
+			)
+			return
+		end
+		if fpBusy(from) or fpBusy(p) or from.Parent ~= Players then
+			send(p, "fpGone", { from = from.UserId })
+			return
+		end
+		for q, other in table.clone(fpPending) do
+			if other.target == p or other.target == from or q == p then
+				fpDrop(q, "THEY'RE IN ANOTHER MATCH")
+			end
+		end
+		fpStart(from, p)
+	elseif action == "fpPick" then
+		local r = fpRooms[p]
+		local pick = cleanPick(data)
+		if not r or r.done or not pick then
+			return
+		end
+		r.picks[p] = pick
+		local other = r.players[1] == p and r.players[2] or r.players[1]
+		send(other, "fpPickState", { picked = true })
+		if r.picks[r.players[1]] and r.picks[r.players[2]] then
+			fpFinish(r)
+		end
+	elseif action == "fpLeave" then
+		fpEnd(p, string.upper(p.DisplayName) .. " LEFT")
+	end
+end
+
 local RELAY_ACTIONS = { hit = true, miss = true, drop = true, ghost = true, score = true }
 local MAX_RELAY_PER_POLL = 40 * Config.QUEUE_POLL_SECONDS
 
@@ -596,6 +816,14 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 			end
 		end
 		sendLobby()
+	elseif string.sub(action, 1, 2) == "fp" then
+		fpAction(p, action, data)
+	elseif action == "leaderboard" then
+		local key = if type(data) == "table" and (data.key == "streak" or data.key == "score") then data.key else "wins"
+		task.spawn(function()
+			local rows = Leaderboard.top(key)
+			send(p, "leaderboard", { key = key, rows = rows, me = Leaderboard.statsOf(p) })
+		end)
 	elseif action == "pick" or action == "pickReady" then
 		local r = rooms[p]
 		if not r or r.done then
@@ -738,6 +966,14 @@ end)
 
 Players.PlayerRemoving:Connect(function(p: Player)
 	endPick(p, string.upper(p.DisplayName) .. " LEFT THE GAME")
+	fpEnd(p, string.upper(p.DisplayName) .. " LEFT THE GAME")
+	fpDrop(p)
+	for q, c in table.clone(fpPending) do
+		if c.target == p then
+			fpDrop(q, "THEY LEFT THE GAME")
+		end
+	end
+	fpCool[p] = nil
 	dropChallenge(p)
 	for q, c in table.clone(pending) do
 		if c.target == p then

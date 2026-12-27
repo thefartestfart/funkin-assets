@@ -114,7 +114,13 @@ function Nene.new(play: any): any
 		end
 		local FLASH_AT = { { 950, 0 }, { 950, -50 }, { -350, -50 }, { -350, -100 } }
 		local play0 = girl.playAnimation
-		girl.playAnimation = function(c: any, name: string, restart: boolean?, ignoreOther: boolean?, reversed: boolean?)
+		girl.playAnimation = function(
+			c: any,
+			name: string,
+			restart: boolean?,
+			ignoreOther: boolean?,
+			reversed: boolean?
+		)
 			play0(c, name, restart, ignoreOther, reversed)
 			local n = tonumber(string.match(name, "^shoot(%d)$"))
 			local fl = nene.flash
@@ -619,7 +625,19 @@ function Nene:render(camera: any)
 end
 
 function Nene:setVisible(on: boolean)
-	for _, s in { self.back, self.speaker, self.head, self.stereo, self.eyeWhites, self.pupil, self.abot, self.heart, self.flash } do
+	for _, s in
+		{
+			self.back,
+			self.speaker,
+			self.head,
+			self.stereo,
+			self.eyeWhites,
+			self.pupil,
+			self.abot,
+			self.heart,
+			self.flash,
+		}
+	do
 		if s and s.gui then
 			s.gui.Visible = on and s.visible
 		end
@@ -642,7 +660,19 @@ function Nene:reset()
 end
 
 function Nene:destroy()
-	for _, s in { self.back, self.speaker, self.head, self.stereo, self.eyeWhites, self.pupil, self.abot, self.heart, self.flash } do
+	for _, s in
+		{
+			self.back,
+			self.speaker,
+			self.head,
+			self.stereo,
+			self.eyeWhites,
+			self.pupil,
+			self.abot,
+			self.heart,
+			self.flash,
+		}
+	do
 		if s then
 			s:destroy()
 		end

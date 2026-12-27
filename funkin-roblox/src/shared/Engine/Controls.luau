@@ -63,6 +63,8 @@ local function defaults(): { [string]: { Enum.KeyCode } }
 		FREEPLAY_JUMP_TO_TOP = { Enum.KeyCode.Home },
 		FREEPLAY_JUMP_TO_BOTTOM = { Enum.KeyCode.End },
 		FREEPLAY_CHAR_SELECT = { Enum.KeyCode.Tab, Enum.KeyCode.ButtonX },
+		-- challenge another player in this server to a Freeplay battle
+		FREEPLAY_CHALLENGE = { Enum.KeyCode.C, Enum.KeyCode.ButtonSelect },
 	}
 end
 
@@ -287,7 +289,23 @@ function Controls.tap(action: string)
 end
 
 -- true only on the frame the button went down
+-- a popup over every screen (the challenge popup) takes the buttons: the screen under it gets none
+Controls.modal = false
+
 function Controls.justPressed(action: string): boolean
+	if Controls.modal then
+		return false
+	end
+	return justPressed[action] == true
+end
+
+-- the presses so far this frame are used up (a popup took them): the screen under it gets none
+function Controls.swallowPresses()
+	table.clear(justPressed)
+end
+
+-- for the popup itself: the buttons, popup or not
+function Controls.justPressedRaw(action: string): boolean
 	return justPressed[action] == true
 end
 

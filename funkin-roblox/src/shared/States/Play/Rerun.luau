@@ -3316,7 +3316,7 @@ function Rerun:stageStep(step: number)
 	end
 	-- smoke.hxc (only in its own song: in multiplayer and other songs the stage keeps its first
 	-- scenery, with no mirrors, transition or upside-down turns)
-	if self.smoke and self.song == "smoke-and-mirrors" and not self.play.versus then
+	if self.smoke and self.song == "smoke-and-mirrors" and not self.play.customVersus then
 		local t = self.smoke.transition
 		if step == 1040 and t then
 			t.visible = true

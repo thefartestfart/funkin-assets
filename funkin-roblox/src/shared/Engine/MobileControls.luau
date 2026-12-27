@@ -171,28 +171,43 @@ local function setFinger(id: any, lane: number?)
 	refreshGlow()
 end
 
-local function button(name: string, text: string, onTap: () -> ())
-	local b = Instance.new("TextButton")
+-- the back and pause buttons: FNF-style pictures (mobile_back, mobile_pause); until those are
+-- uploaded, a plain round button with a sign on it
+local function button(name: string, text: string, onTap: () -> (), imageKey: string?)
+	local ok, Assets = pcall(function()
+		return require(script.Parent.Assets) :: any
+	end)
+	local image = if ok and imageKey then Assets.imageIdCold(imageKey) else nil
+	local b: any
+	if image then
+		b = Instance.new("ImageButton")
+		b.Image = image
+		b.BackgroundTransparency = 1
+		b.ScaleType = Enum.ScaleType.Fit
+		b.ImageTransparency = 0.1
+	else
+		b = Instance.new("TextButton")
+		b.BackgroundColor3 = Color3.new(0, 0, 0)
+		b.BackgroundTransparency = 0.45
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 46
+		b.Text = text
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = b
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.new(1, 1, 1)
+		stroke.Transparency = 0.4
+		stroke.Thickness = 3
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = b
+	end
 	b.Name = name
 	b.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
-	b.BackgroundColor3 = Color3.new(0, 0, 0)
-	b.BackgroundTransparency = 0.45
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 46
-	b.Text = text
 	b.ZIndex = 99999999
 	b.AutoButtonColor = true
 	b.Visible = false
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = b
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(1, 1, 1)
-	stroke.Transparency = 0.4
-	stroke.Thickness = 3
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = b
 	b.Parent = state.screen
 	local activated = (b :: any).Activated
 	if activated then
@@ -337,6 +352,10 @@ function MobileControls.tapAt(p: Vector2)
 	if not state then
 		return
 	end
+	-- (a popup over the screen has its own buttons)
+	if Controls.modal then
+		return
+	end
 	local targets = state.targets
 	if targets == nil then
 		Controls.tap("ACCEPT")
@@ -374,12 +393,12 @@ function MobileControls.init(screen: GuiObject, force: boolean?)
 	end
 	state.back = button("TouchBack", "<", function()
 		Controls.tap("BACK")
-	end)
+	end, "mobile_back_1")
 	-- (bottom right, where the official mobile release has it: clear of every menu's items)
 	state.back.Position = UDim2.fromOffset(GAME_W - BUTTON_SIZE - 16, GAME_H - BUTTON_SIZE - 16)
 	state.pauseButton = button("TouchPause", "II", function()
 		Controls.tap("PAUSE")
-	end)
+	end, "mobile_pause_1")
 	state.back.Visible = true
 	if force then
 		return

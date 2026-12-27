@@ -165,7 +165,7 @@ local SonicExe = {}
 SonicExe.__index = SonicExe
 
 function SonicExe.wants(play: any): boolean
-	if play.versus then
+	if play.customVersus then
 		return false
 	end
 	return SONGS[play.songId or ""] == true
@@ -737,7 +737,7 @@ end
 function SonicExe:setupRing()
 	local play = self.play
 	local line = play.playerStrumline
-	if self.ring or play.versus or not RING_SONGS[self.song] or not line or not ready(RING_SHEET) then
+	if self.ring or play.customVersus or not RING_SONGS[self.song] or not line or not ready(RING_SHEET) then
 		return
 	end
 	-- (the mod's mobile sizes and offsets go with the phone's arrow buttons, its mobile layout; with
@@ -1423,7 +1423,11 @@ function SonicExe:setupStage()
 	local layer = play.overlayLayer
 	if id == "hillAct2" or id == "finalZoneHarder" then
 		-- (finalZoneErect.hxc puts its vignette at zIndex 1000, over the 500 overlay of step 2335)
-		local s = image(layer, P .. (if id == "hillAct2" then "RedVG" else "RedderVG"), if id == "hillAct2" then 1999100 else 2000000)
+		local s = image(
+			layer,
+			P .. (if id == "hillAct2" then "RedVG" else "RedderVG"),
+			if id == "hillAct2" then 1999100 else 2000000
+		)
 		if s then
 			s:setGraphicSize(GAME_W, GAME_H)
 			s:updateHitbox()

@@ -144728,6 +144728,8 @@ local function defaults(): { [string]: { Enum.KeyCode } }
 		FREEPLAY_JUMP_TO_TOP = { Enum.KeyCode.Home },
 		FREEPLAY_JUMP_TO_BOTTOM = { Enum.KeyCode.End },
 		FREEPLAY_CHAR_SELECT = { Enum.KeyCode.Tab, Enum.KeyCode.ButtonX },
+		-- challenge another player in this server to a Freeplay battle
+		FREEPLAY_CHALLENGE = { Enum.KeyCode.C, Enum.KeyCode.ButtonSelect },
 	}
 end
 
@@ -144952,7 +144954,23 @@ function Controls.tap(action: string)
 end
 
 -- true only on the frame the button went down
+-- a popup over every screen (the challenge popup) takes the buttons: the screen under it gets none
+Controls.modal = false
+
 function Controls.justPressed(action: string): boolean
+	if Controls.modal then
+		return false
+	end
+	return justPressed[action] == true
+end
+
+-- the presses so far this frame are used up (a popup took them): the screen under it gets none
+function Controls.swallowPresses()
+	table.clear(justPressed)
+end
+
+-- for the popup itself: the buttons, popup or not
+function Controls.justPressedRaw(action: string): boolean
 	return justPressed[action] == true
 end
 
@@ -146091,28 +146109,43 @@ local function setFinger(id: any, lane: number?)
 	refreshGlow()
 end
 
-local function button(name: string, text: string, onTap: () -> ())
-	local b = Instance.new("TextButton")
+-- the back and pause buttons: FNF-style pictures (mobile_back, mobile_pause); until those are
+-- uploaded, a plain round button with a sign on it
+local function button(name: string, text: string, onTap: () -> (), imageKey: string?)
+	local ok, Assets = pcall(function()
+		return require(script.Parent.Assets) :: any
+	end)
+	local image = if ok and imageKey then Assets.imageIdCold(imageKey) else nil
+	local b: any
+	if image then
+		b = Instance.new("ImageButton")
+		b.Image = image
+		b.BackgroundTransparency = 1
+		b.ScaleType = Enum.ScaleType.Fit
+		b.ImageTransparency = 0.1
+	else
+		b = Instance.new("TextButton")
+		b.BackgroundColor3 = Color3.new(0, 0, 0)
+		b.BackgroundTransparency = 0.45
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 46
+		b.Text = text
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = b
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.new(1, 1, 1)
+		stroke.Transparency = 0.4
+		stroke.Thickness = 3
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = b
+	end
 	b.Name = name
 	b.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
-	b.BackgroundColor3 = Color3.new(0, 0, 0)
-	b.BackgroundTransparency = 0.45
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 46
-	b.Text = text
 	b.ZIndex = 99999999
 	b.AutoButtonColor = true
 	b.Visible = false
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = b
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(1, 1, 1)
-	stroke.Transparency = 0.4
-	stroke.Thickness = 3
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = b
 	b.Parent = state.screen
 	local activated = (b :: any).Activated
 	if activated then
@@ -146257,6 +146290,10 @@ function MobileControls.tapAt(p: Vector2)
 	if not state then
 		return
 	end
+	-- (a popup over the screen has its own buttons)
+	if Controls.modal then
+		return
+	end
 	local targets = state.targets
 	if targets == nil then
 		Controls.tap("ACCEPT")
@@ -146294,12 +146331,12 @@ function MobileControls.init(screen: GuiObject, force: boolean?)
 	end
 	state.back = button("TouchBack", "<", function()
 		Controls.tap("BACK")
-	end)
+	end, "mobile_back_1")
 	-- (bottom right, where the official mobile release has it: clear of every menu's items)
 	state.back.Position = UDim2.fromOffset(GAME_W - BUTTON_SIZE - 16, GAME_H - BUTTON_SIZE - 16)
 	state.pauseButton = button("TouchPause", "II", function()
 		Controls.tap("PAUSE")
-	end)
+	end, "mobile_pause_1")
 	state.back.Visible = true
 	if force then
 		return
@@ -168132,6 +168169,30 @@ function Freeplay:capsuleOnOpenDefault(cap: any)
 end
 
 function Freeplay:capsuleOnConfirmDefault(cap: any)
+	-- a Freeplay challenge: the pick goes to the challenge instead of starting the song
+	local Challenge = require(Funkin.Versus.Challenge) :: any
+	if Challenge.isPicking() then
+		local song = cap.freeplayData
+		if song then
+			Audio.playOnce("confirmMenu")
+			local cur = self:currentCapsule()
+			if cur then
+				cur:confirm()
+			end
+			local name = song.data.songName or song.data.id
+			pcall(function()
+				name = song:fullSongName() or name
+			end)
+			Challenge.choose({
+				songId = song.data.id,
+				variation = self.currentVariation or "default",
+				difficulty = self.currentDifficulty,
+				name = name,
+			})
+		end
+		self.uiState = "Idle"
+		return
+	end
 	self.uiState = "Exiting"
 	local clock = self.clock
 	local song = cap.freeplayData
@@ -168169,6 +168230,9 @@ function Freeplay:goBack()
 	if not self:canInteract() then
 		return
 	end
+	-- (leaving Freeplay leaves a challenge's song pick)
+	local Challenge = require(Funkin.Versus.Challenge) :: any
+	Challenge.leave()
 	self.uiState = "Exiting"
 	local clock = self.clock
 	clock:clear()
@@ -172238,6 +172302,7 @@ local CONTROL_LIST = {
 	"FREEPLAY_LEFT",
 	"FREEPLAY_RIGHT",
 	"FREEPLAY_CHAR_SELECT",
+	"FREEPLAY_CHALLENGE",
 	"FREEPLAY_JUMP_TO_TOP",
 	"FREEPLAY_JUMP_TO_BOTTOM",
 }
@@ -172247,7 +172312,7 @@ local CONTROL_GROUPS = {
 	{ "NOTE_UP", "NOTE_DOWN", "NOTE_LEFT", "NOTE_RIGHT" },
 	{ "UI_UP", "UI_DOWN", "UI_LEFT", "UI_RIGHT", "ACCEPT", "BACK" },
 	{ "CUTSCENE_ADVANCE" },
-	{ "FREEPLAY_FAVORITE", "FREEPLAY_LEFT", "FREEPLAY_RIGHT", "FREEPLAY_CHAR_SELECT" },
+	{ "FREEPLAY_FAVORITE", "FREEPLAY_LEFT", "FREEPLAY_RIGHT", "FREEPLAY_CHAR_SELECT", "FREEPLAY_CHALLENGE" },
 }
 
 local HEADERS = {
@@ -174932,7 +174997,10 @@ function Play:create(layer: Frame)
 	self.difficulties = playData.difficulties or { self.difficulty }
 	local stageId = playData.stage or "mainStage"
 	local vs = self.versus
-	if vs then
+	-- (a Freeplay challenge plays the song as Freeplay does: its own stage, characters, notes and events)
+	local custom = vs ~= nil and not vs.freeplay
+	self.customVersus = custom
+	if custom then
 		-- each player is on the right of their own screen, on the background they picked
 		stageId = vs.stage
 		self.characters = {
@@ -174946,7 +175014,7 @@ function Play:create(layer: Frame)
 	-- the stage and characters (camGame)
 	self.stage = Stage.new(self.gameLayer, stageId, self.characters)
 	-- stages and characters the chart's events switch to (ChangeStage / ChangeCharacter events), made up front
-	for _, e in (if vs then {} else chart.events or {}) do
+	for _, e in (if custom then {} else chart.events or {}) do
 		local v = e.value
 		if type(v) == "table" then
 			if e.kind == "Change Character" and type(v.char) == "string" then
@@ -174988,8 +175056,8 @@ function Play:create(layer: Frame)
 	self.totalPlayerNotes = #playerNotes
 	local speed = chart.scrollSpeed
 	-- the note style: "pixel" for week 6, "funkin" otherwise (playData.noteStyle)
-	self.noteStyle = NoteStyles.get(if vs then vs.me.noteskin else playData.noteStyle)
-	local theirStyle = if vs then NoteStyles.get(vs.them.noteskin).id else self.noteStyle.id
+	self.noteStyle = NoteStyles.get(if custom then vs.me.noteskin else playData.noteStyle)
+	local theirStyle = if custom then NoteStyles.get(vs.them.noteskin).id else self.noteStyle.id
 	self.playerStrumline = Strumline.new(self.hudLayer, true, speed, playerNotes, self.noteStyle.id, self.laneLayer)
 	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes, theirStyle, self.laneLayer)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
@@ -175118,7 +175186,7 @@ function Play:startCountdownFresh()
 			self.hud:setOpponentIcon(dad.charId)
 		end
 	end
-	if self.vs then
+	if self.vs and self.customVersus then
 		-- a match keeps one camera on both players (put back after the background's reset)
 		self.vs:fitCamera()
 	end
@@ -175361,12 +175429,12 @@ local VERSUS_EVENTS = {
 
 function Play:handleEvent(e: any)
 	local kind = e.kind
-	if self.versus and not VERSUS_EVENTS[kind] then
+	if self.customVersus and not VERSUS_EVENTS[kind] then
 		return
 	end
 	-- (a match keeps the song's camera moves, as in the background's own songs, but not what a
 	-- stage script does with them)
-	if not (self.versus and kind == "FocusCamera") then
+	if not (self.customVersus and kind == "FocusCamera") then
 		self.scripts:songEvent(e)
 	end
 	local v = e.value
@@ -175756,7 +175824,7 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	local boy = self.stage:getCharacter("boy")
 	if not self:girlSings(n) and boy and boy.noteHit then
 		-- a match plays only the plain sing poses, never a note kind's special animation
-		boy:noteHit(n.direction, if self.versus then nil else n.noteData and n.noteData.kind)
+		boy:noteHit(n.direction, if self.customVersus then nil else n.noteData and n.noteData.kind)
 	end
 	self.scripts:playerNoteHit(n)
 	if n.scoreable then
@@ -175794,7 +175862,7 @@ function Play:setPopupStyle(styleId: string)
 end
 
 function Play:girlSings(n: any, opponent: boolean?): boolean
-	if self.versus then
+	if self.customVersus then
 		return false -- no girl in a match: the player whose note it is sings it
 	end
 	-- VS Sonic.exe 2.5 has no girl note kinds; its Slaybells stage has the girl take the opponent's notes
@@ -175871,7 +175939,7 @@ function Play:onNoteMiss(n: any)
 		self.vs:localMiss(n)
 	end
 	local boy = self.stage:getCharacter("boy")
-	local kind = if self.versus then nil else n.noteData and n.noteData.kind
+	local kind = if self.customVersus then nil else n.noteData and n.noteData.kind
 	if boy then
 		boy:noteMiss(n.direction, kind)
 	end
@@ -178680,7 +178748,7 @@ function Blazin.new(play: any, nene: any?): any
 	self:makeRain()
 	-- the fight itself: only in Blazin, with its own two characters
 	local boy, dad = stage:getCharacter("boy"), stage:getCharacter("dad")
-	self.fight = not play.versus
+	self.fight = not play.customVersus
 		and play.songId == "blazin"
 		and boy ~= nil
 		and boy.charId == "pico-blazin"
@@ -178841,7 +178909,7 @@ function Blazin:initializeCamera()
 		play.camGame:follow(x + 50, y - 90)
 		play.camGame:snapToTarget()
 	end
-	if play.hud and not play.versus then
+	if play.hud and not play.customVersus then
 		play.hud.popupOffsetX, play.hud.popupOffsetY = 480, -50
 	end
 	local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")
@@ -181642,7 +181710,7 @@ local Garcello = {}
 Garcello.__index = Garcello
 
 function Garcello.wants(play: any): boolean
-	if play.versus then
+	if play.customVersus then
 		return false
 	end
 	local stageId = Names.clean(play.stage.id or "")
@@ -183503,7 +183571,7 @@ LyricsEvent.__index = LyricsEvent
 
 -- true when the song's chart has a "Lyrics" event and no other script shows them
 function LyricsEvent.wants(play: any, rerun: boolean): boolean
-	if rerun or play.versus then
+	if rerun or play.customVersus then
 		return false
 	end
 	for _, e in (play.chart and play.chart.events) or {} do
@@ -183736,7 +183804,13 @@ function Nene.new(play: any): any
 		end
 		local FLASH_AT = { { 950, 0 }, { 950, -50 }, { -350, -50 }, { -350, -100 } }
 		local play0 = girl.playAnimation
-		girl.playAnimation = function(c: any, name: string, restart: boolean?, ignoreOther: boolean?, reversed: boolean?)
+		girl.playAnimation = function(
+			c: any,
+			name: string,
+			restart: boolean?,
+			ignoreOther: boolean?,
+			reversed: boolean?
+		)
 			play0(c, name, restart, ignoreOther, reversed)
 			local n = tonumber(string.match(name, "^shoot(%d)$"))
 			local fl = nene.flash
@@ -184241,7 +184315,19 @@ function Nene:render(camera: any)
 end
 
 function Nene:setVisible(on: boolean)
-	for _, s in { self.back, self.speaker, self.head, self.stereo, self.eyeWhites, self.pupil, self.abot, self.heart, self.flash } do
+	for _, s in
+		{
+			self.back,
+			self.speaker,
+			self.head,
+			self.stereo,
+			self.eyeWhites,
+			self.pupil,
+			self.abot,
+			self.heart,
+			self.flash,
+		}
+	do
 		if s and s.gui then
 			s.gui.Visible = on and s.visible
 		end
@@ -184264,7 +184350,19 @@ function Nene:reset()
 end
 
 function Nene:destroy()
-	for _, s in { self.back, self.speaker, self.head, self.stereo, self.eyeWhites, self.pupil, self.abot, self.heart, self.flash } do
+	for _, s in
+		{
+			self.back,
+			self.speaker,
+			self.head,
+			self.stereo,
+			self.eyeWhites,
+			self.pupil,
+			self.abot,
+			self.heart,
+			self.flash,
+		}
+	do
 		if s then
 			s:destroy()
 		end
@@ -188923,7 +189021,7 @@ function Rerun:stageStep(step: number)
 	end
 	-- smoke.hxc (only in its own song: in multiplayer and other songs the stage keeps its first
 	-- scenery, with no mirrors, transition or upside-down turns)
-	if self.smoke and self.song == "smoke-and-mirrors" and not self.play.versus then
+	if self.smoke and self.song == "smoke-and-mirrors" and not self.play.customVersus then
 		local t = self.smoke.transition
 		if step == 1040 and t then
 			t.visible = true
@@ -190421,29 +190519,29 @@ function Scripts.attach(play: any): any
 	end
 
 	-- Vs Whitty's song and stage scripts
-	if not play.versus and Whitty.wants(play) then
+	if not play.customVersus and Whitty.wants(play) then
 		self.whitty = Whitty.new(play)
 	end
 
 	-- Vs Kapi's song and stage scripts (its traffic light holds the countdown back a moment)
-	if not play.versus and Kapi.wants(play) then
+	if not play.customVersus and Kapi.wants(play) then
 		self.kapi = Kapi.new(play)
 		self.countdownDelay = Kapi.COUNTDOWN_DELAY
 	end
 
 	-- Dissonance (Remake)'s stage script (it starts the song with no countdown)
-	if not play.versus and Dissonance.wants(play) then
+	if not play.customVersus and Dissonance.wants(play) then
 		self.dissonance = Dissonance.new(play)
 		self.skipCountdown = true
 	end
 
 	-- Sky Reborn's stage, song and character scripts
-	if not play.versus and Sky.wants(play) then
+	if not play.customVersus and Sky.wants(play) then
 		self.sky = Sky.new(play)
 	end
 
 	-- VS Sonic.exe Rerun's HUD, song, stage and event scripts (most of its songs skip the countdown)
-	if not play.versus and Rerun.wants(play) then
+	if not play.customVersus and Rerun.wants(play) then
 		self.rerun = Rerun.new(play)
 		if Rerun.skipsCountdown(play) then
 			self.skipCountdown = true
@@ -192069,7 +192167,8 @@ local MixLengths = require(Funkin.Data.MixLengths) :: { [string]: number }
 -- file that an earlier upload left in AssetIds must not play over it
 local MIXED_IN: { [string]: boolean } = { twisted = true }
 -- (Hellclown: the user asked for its separate music and vocals back, 2026-12-25)
-local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true, twisted = true, hellclown = true, hijinx = true }
+local NEVER_MIX: { [string]: boolean } =
+	{ ["dissonance-remake"] = true, twisted = true, hellclown = true, hijinx = true }
 -- one-file audios made without a singer (the encore boy's vocals have no variation ending, so the
 -- mixing tool missed them): these play from their separate files instead
 local BAD_MIX: { [string]: boolean } = {
@@ -192222,7 +192321,13 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	local opponentChar = (chars.opponentVocals and chars.opponentVocals[1]) or chars.opponent
 	local pKey = if isMix then nil else voiceKey(songId, playerChar, suffix)
 	local oKey = if isMix then nil else voiceKey(songId, opponentChar, suffix)
-	if not isMix and not pKey and not oKey and not MIXED_IN[songId] and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix) then
+	if
+		not isMix
+		and not pKey
+		and not oKey
+		and not MIXED_IN[songId]
+		and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix)
+	then
 		pKey = "songs_" .. songId .. "_Voices" .. suffix -- one vocals file for both
 	end
 	self.voices = {} :: { Sound }
@@ -192388,7 +192493,12 @@ function SongAudio:_checkInst()
 		task.spawn(function()
 			if not fetchSound(other, alive) and alive() then
 				local meta = ref.obj.args and ref.obj.args[3]
-				warnSkipped((meta and meta.songName) or "this song", other.Name, "vocals or part", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
+				warnSkipped(
+					(meta and meta.songName) or "this song",
+					other.Name,
+					"vocals or part",
+					"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+				)
 			end
 		end)
 	end
@@ -192404,10 +192514,20 @@ function SongAudio:_checkInst()
 		local name = (meta and meta.songName) or (o.args and o.args[1]) or "this song"
 		if o.isMix and o.hasSeparate then
 			Assets.markSoundFailed(key)
-			warnSkipped(name, key, "music and vocals (one file)", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
+			warnSkipped(
+				name,
+				key,
+				"music and vocals (one file)",
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+			)
 			o:_rebuild()
 		else
-			warnSkipped(name, key, if o.isMix then "music and vocals (one file)" else "music", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
+			warnSkipped(
+				name,
+				key,
+				if o.isMix then "music and vocals (one file)" else "music",
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+			)
 		end
 	end)
 end
@@ -192956,7 +193076,7 @@ local SonicExe = {}
 SonicExe.__index = SonicExe
 
 function SonicExe.wants(play: any): boolean
-	if play.versus then
+	if play.customVersus then
 		return false
 	end
 	return SONGS[play.songId or ""] == true
@@ -193528,7 +193648,7 @@ end
 function SonicExe:setupRing()
 	local play = self.play
 	local line = play.playerStrumline
-	if self.ring or play.versus or not RING_SONGS[self.song] or not line or not ready(RING_SHEET) then
+	if self.ring or play.customVersus or not RING_SONGS[self.song] or not line or not ready(RING_SHEET) then
 		return
 	end
 	-- (the mod's mobile sizes and offsets go with the phone's arrow buttons, its mobile layout; with
@@ -194214,7 +194334,11 @@ function SonicExe:setupStage()
 	local layer = play.overlayLayer
 	if id == "hillAct2" or id == "finalZoneHarder" then
 		-- (finalZoneErect.hxc puts its vignette at zIndex 1000, over the 500 overlay of step 2335)
-		local s = image(layer, P .. (if id == "hillAct2" then "RedVG" else "RedderVG"), if id == "hillAct2" then 1999100 else 2000000)
+		local s = image(
+			layer,
+			P .. (if id == "hillAct2" then "RedVG" else "RedderVG"),
+			if id == "hillAct2" then 1999100 else 2000000
+		)
 		if s then
 			s:setGraphicSize(GAME_W, GAME_H)
 			s:updateHitbox()
@@ -196293,7 +196417,11 @@ local function makeProp(parent: Instance, lib: string, prop: any)
 			-- draws animated instead): nothing to show as a still picture
 			s = Sprite.solid(parent, Color3.new(0, 0, 0), 1, 1, prop.name)
 			scale = { 0, 0 }
-		elseif not Assets.hasData("Images", path) and not Assets.hasData("Atlases", path) and not string.find(asset, "/", 1, true) then
+		elseif
+			not Assets.hasData("Images", path)
+			and not Assets.hasData("Atlases", path)
+			and not string.find(asset, "/", 1, true)
+		then
 			-- a picture the mod itself doesn't have (Powerjack's first "skyp3" and "fog" name files called
 			-- image6 and image7 that were never shipped): it draws nothing there either
 			s = Sprite.solid(parent, Color3.new(0, 0, 0), 1, 1, prop.name)
@@ -198121,7 +198249,7 @@ local Tricky = {}
 Tricky.__index = Tricky
 
 function Tricky.wants(play: any): boolean
-	if play.versus then
+	if play.customVersus then
 		return false
 	end
 	return SONGS[play.songId or ""] ~= nil
@@ -198890,11 +199018,18 @@ function Versus.new(play: any): any
 	-- (placeCharacter), and the two face each other
 	self.tagRel = {} :: { [string]: { number } }
 	self.drawn = {} :: { [string]: { number } }
-	self:fitCamera()
+	-- (a Freeplay challenge leaves the song's own stage and characters as they are)
+	if not v.freeplay then
+		self:fitCamera()
+	end
 
 	-- their note splashes, and mine, can come from another note style than the notes
-	play.playerStrumline:setSplashStyle(v.me.splash)
-	play.opponentStrumline:setSplashStyle(v.them.splash)
+	if v.me.splash then
+		play.playerStrumline:setSplashStyle(v.me.splash)
+	end
+	if v.them.splash then
+		play.opponentStrumline:setSplashStyle(v.them.splash)
+	end
 
 	-- a player on the left: my arrows on the left and theirs on the right, my half of the health bar
 	-- on the left
@@ -199696,7 +199831,11 @@ function Versus:backToLobby()
 	end
 	self.leaving = true
 	Net.botMatch = nil
-	self.play:switchTo("Versus", { loadout = self.v.loadout })
+	if self.v.freeplay then
+		self.play:switchTo("Freeplay", nil)
+	else
+		self.play:switchTo("Versus", { loadout = self.v.loadout })
+	end
 end
 
 function Versus:destroy()
@@ -203588,6 +203727,7 @@ local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
 	{ id = "challenge", label = "CHALLENGE A PLAYER", list = { { id = "none", name = "Nobody else here" } } },
 	{ id = "cpu", text = "Vs Bot", label = "PRACTICE" },
+	{ id = "leaderboard", text = "Leaderboard", label = "TOP PLAYERS" },
 	{ id = "character", label = "CHARACTER", list = VersusConfig.withRandom(VersusConfig.CHARACTERS) },
 	{ id = "cpuCharacter", label = "BOT CHARACTER", list = VersusConfig.CPU_CHARACTERS },
 	{ id = "side", label = "SIDE", list = VersusConfig.withRandom(VersusConfig.SIDES) },
@@ -203970,6 +204110,12 @@ function Versus:create(layer: Frame)
 	timer.Parent = self.root
 	self.pickTimer = timer
 
+	table.insert(
+		self.handles,
+		Net.on("leaderboard", function(d: any)
+			self:onBoard(d)
+		end)
+	)
 	Net.send("lobby", { on = true })
 
 	-- came over from another server to play someone there: the server pairs us on arrival
@@ -204414,6 +204560,10 @@ function Versus:pick()
 		end
 		return
 	end
+	if id == "leaderboard" then
+		self:openBoard()
+		return
+	end
 	if id == "challenge" then
 		local target = tonumber(self.loadout.challenge)
 		if not target then
@@ -204508,7 +204658,7 @@ function Versus:stopSearching()
 end
 
 function Versus:onMatch(d: any)
-	if (self.mode == "found" and self.matched) or type(d) ~= "table" then
+	if (self.mode == "found" and self.matched) or type(d) ~= "table" or d.freeplay then
 		return
 	end
 	self.mode = "found"
@@ -204629,6 +204779,14 @@ function Versus:update(dt: number)
 				self:exit()
 			end
 		end
+	elseif self.mode == "board" then
+		if Controls.justPressed("UI_LEFT") then
+			self:boardPage(-1)
+		elseif Controls.justPressed("UI_RIGHT") or Controls.justPressed("ACCEPT") then
+			self:boardPage(1)
+		elseif Controls.justPressed("BACK") then
+			self:closeBoard()
+		end
 	elseif self.mode == "challenged" then
 		if Controls.justPressed("ACCEPT") then
 			self:answerChallenge(true)
@@ -204729,6 +204887,10 @@ end
 -- touch: tap a row to pick it, again to choose it; tap the arrows beside a row's choice to change it.
 -- While searching there's nothing to tap (the back button cancels).
 function Versus:listTapTargets()
+	if self.mode == "board" then
+		MobileControls.setTargets(nil) -- (a tap shows the next list; the back button closes it)
+		return
+	end
 	if self.mode ~= "menu" then
 		MobileControls.setTargets({})
 		return
@@ -204852,6 +205014,97 @@ function Versus:refreshLobby()
 		end
 	end
 	self:refreshValues()
+end
+
+-- the leaderboard: the top players by wins, best win streak and total score (multiplayer only)
+local BOARD_PAGES = {
+	{ key = "wins", title = "MOST WINS" },
+	{ key = "streak", title = "BEST STREAKS" },
+	{ key = "score", title = "TOP SCORES" },
+}
+
+function Versus:openBoard()
+	Audio.playOnce("confirmMenu", 0.6)
+	self.mode = "board"
+	self.dim.visible = true
+	self.boardIndex = self.boardIndex or 1
+	if not self.boardText then
+		local t = BitmapText.label("vcr-bmp")
+		t.Name = "Leaderboard"
+		t.Gutter = 0
+		t.Outline = 2
+		t.TextSize = 26
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.TextXAlignment = Enum.TextXAlignment.Center
+		t.TextYAlignment = Enum.TextYAlignment.Top
+		t.ZIndex = self.overlayZ + 1
+		t.Position = UDim2.fromScale(0.5, 0.30)
+		t.Size = UDim2.fromScale(0, 0)
+		t.Parent = self.root
+		self.boardText = t
+	end
+	self.boardText.Visible = true
+	self:boardPage(0)
+end
+
+function Versus:boardPage(delta: number)
+	if delta ~= 0 then
+		Audio.playOnce("scrollMenu", 0.4)
+	end
+	self.boardIndex = ((self.boardIndex or 1) - 1 + delta) % #BOARD_PAGES + 1
+	local page = BOARD_PAGES[self.boardIndex]
+	if self.searchTitle then
+		self.searchTitle:destroy()
+	end
+	local t = AtlasText.new(self.root, 0, GAME_H * 0.1, page.title, "bold")
+	t.zIndex = self.overlayZ
+	t:screenCenterX()
+	self.searchTitle = t
+	self.boardText.Text = "LOADING..."
+	Net.send("leaderboard", { key = page.key })
+end
+
+function Versus:onBoard(d: any)
+	if self.mode ~= "board" or type(d) ~= "table" then
+		return
+	end
+	local page = BOARD_PAGES[self.boardIndex or 1]
+	if d.key ~= page.key then
+		return
+	end
+	local lines = {}
+	for _, r in (if type(d.rows) == "table" then d.rows else {}) do
+		local name = string.upper(string.sub(tostring(r.name or "?"), 1, 16))
+		table.insert(lines, string.format("%2d. %-16s %9d", tonumber(r.rank) or 0, name, tonumber(r.value) or 0))
+	end
+	if #lines == 0 then
+		table.insert(lines, "NOBODY YET: WIN A MATCH TO BE FIRST!")
+	end
+	local me = if type(d.me) == "table" then d.me else {}
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		string.format(
+			"YOU: %d WINS   STREAK %d (BEST %d)   SCORE %d",
+			tonumber(me.wins) or 0,
+			tonumber(me.streak) or 0,
+			tonumber(me.best) or 0,
+			tonumber(me.score) or 0
+		)
+	)
+	table.insert(
+		lines,
+		if MobileControls.isTouchDevice() then "TAP FOR THE NEXT LIST" else "LEFT / RIGHT FOR THE OTHER LISTS"
+	)
+	self.boardText.Text = table.concat(lines, "\n")
+end
+
+function Versus:closeBoard()
+	Audio.playOnce("cancelMenu", 0.6)
+	if self.boardText then
+		self.boardText.Visible = false
+	end
+	self:stopSearching()
 end
 
 -- a message on the dimmed screen for a moment, then back to the menu
@@ -205030,6 +205283,580 @@ return Versus
           <string name="Name">Versus</string>
         </Properties>
         <Item class="ModuleScript" referent="3161">
+          <Properties>
+            <string name="Name">Challenge</string>
+            <string name="Source"><![CDATA[--!strict
+-- Freeplay challenges, on the player's side. Lives above every screen (Main updates it each frame).
+--
+--   * From Freeplay, the challenge button (C, a controller's Select, or the CHALLENGE tab on a
+--     phone) lists the other players in this server; picking one sends them a challenge.
+--   * The other player gets a popup over whatever screen they're on (not mid-song: that's a
+--     "no" for now): ACCEPT or DECLINE.
+--   * Accepted: both go to Freeplay with a 20 second clock. Picking a song there (any song, mix
+--     and difficulty) locks it in. When both have picked, or the clock runs out, one of the two
+--     songs wins on a coin flip; the reveal shows it, then the song plays as in Freeplay (its own
+--     stage, characters and notes), one player on each side of the chart: whoever's song won
+--     sings the player's part, the other the opponent's.
+--
+-- Everything is drawn in the game's own look: the bold FNF letters and the VCR font.
+
+local Players = game:GetService("Players")
+
+local Funkin = script.Parent.Parent
+local Engine = Funkin.Engine
+local AtlasText = require(Engine.AtlasText)
+local Audio = require(Engine.Audio)
+local BitmapText = require(Engine.BitmapText)
+local Canvas = require(Engine.Canvas)
+local Controls = require(Engine.Controls)
+local Net = require(script.Parent.Net)
+
+local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
+
+local Challenge = {}
+
+local manager: any = nil
+local root: Frame? = nil
+-- "idle", "picker" (choosing who), "asking" (waiting for their answer), "prompt" (someone asked
+-- us), "picking" (both choosing a song), "reveal" (the coin flip's song)
+local mode = "idle"
+local data: any = {}
+local items: { any } = {} -- AtlasText rows on screen
+local buttons: { TextButton } = {}
+local dim: Frame? = nil
+local banner: any = nil -- the line at the top (the clock, messages)
+local subtitle: any = nil -- the smaller line under a popup's title
+local challengeTab: any = nil -- Freeplay's CHALLENGE tab
+local tabButton: TextButton? = nil
+local flashUntil = 0
+
+local function serverNow(): number
+	local ok, t = pcall(function()
+		return workspace:GetServerTimeNow()
+	end)
+	return if ok and type(t) == "number" then t else os.clock()
+end
+
+local screenModules: { [string]: any } = {}
+local function screenModule(name: string): any
+	if screenModules[name] == nil then
+		local ok, m = pcall(function()
+			return require((Funkin.States :: any)[name]) :: any
+		end)
+		screenModules[name] = if ok then m else false
+	end
+	return screenModules[name]
+end
+
+-- "Freeplay", "Play" or "" for the screen that's up
+local function currentScreen(): string
+	local cur = manager and manager.current
+	if not cur then
+		return ""
+	end
+	local mt = getmetatable(cur)
+	for _, name in { "Freeplay", "Play" } do
+		local m = screenModule(name)
+		if m and mt == m then
+			return name
+		end
+	end
+	return ""
+end
+
+local function vcrLabel(size: number, color: Color3, y: number, align: Enum.TextXAlignment?): any
+	local t = BitmapText.label("vcr-bmp")
+	t.Gutter = 0
+	t.Outline = 2
+	t.TextSize = size
+	t.TextColor3 = color
+	t.TextXAlignment = align or Enum.TextXAlignment.Center
+	t.TextYAlignment = Enum.TextYAlignment.Top
+	t.ZIndex = 9000040
+	t.Position = UDim2.fromScale(0.5, y / GAME_H)
+	t.Size = UDim2.fromScale(0, 0)
+	t.Visible = false
+	t.Parent = root
+	return t
+end
+
+local function clearItems()
+	for _, it in items do
+		it:destroy()
+	end
+	table.clear(items)
+	for _, b in buttons do
+		b:Destroy()
+	end
+	table.clear(buttons)
+end
+
+-- a bold FNF word on the popup, centred at y; tap/click runs onTap
+local function addItem(text: string, y: number, onTap: (() -> ())?, x: number?): any
+	local t = AtlasText.new(root :: Frame, 0, y, text, "bold")
+	t.zIndex = 9000030
+	if x then
+		t.x = x - t:getWidth() / 2
+	else
+		t:screenCenterX()
+	end
+	table.insert(items, t)
+	if onTap then
+		local b = Instance.new("TextButton")
+		b.Text = ""
+		b.BackgroundTransparency = 1
+		b.ZIndex = 9000045
+		b.Position = UDim2.fromScale((t.x - 10) / GAME_W, (y - 6) / GAME_H)
+		b.Size = UDim2.fromScale((t:getWidth() + 20) / GAME_W, (t:getHeight() + 12) / GAME_H)
+		b.Parent = root
+		local activated = (b :: any).Activated
+		if activated then
+			activated:Connect(onTap)
+		end
+		table.insert(buttons, b)
+	end
+	return t
+end
+
+local function setModal(on: boolean)
+	Controls.modal = on
+	if dim then
+		dim.Visible = on
+	end
+	if subtitle then
+		subtitle.Visible = on and subtitle.Text ~= ""
+	end
+end
+
+local function flash(text: string, seconds: number?)
+	if banner then
+		banner.Text = text
+		banner.Visible = true
+	end
+	flashUntil = os.clock() + (seconds or 2.5)
+end
+
+local function closePopup()
+	clearItems()
+	if subtitle then
+		subtitle.Text = ""
+		subtitle.Position = UDim2.fromScale(0.5, 250 / GAME_H)
+	end
+	setModal(false)
+end
+
+------------------------------------------------------------------------
+-- the picker: who to challenge
+------------------------------------------------------------------------
+
+local function sendChallenge(userId: number, name: string)
+	closePopup()
+	Audio.playOnce("confirmMenu", 0.7)
+	mode = "asking"
+	data = { target = userId, name = name }
+	Net.send("fpChallenge", { userId = userId })
+	flash("CHALLENGE SENT TO " .. string.upper(name) .. "...", 30)
+end
+
+local function openPicker()
+	local me = Players.LocalPlayer
+	local list = {}
+	local okList, plist = pcall(function()
+		return Players:GetPlayers()
+	end)
+	for _, p in (if okList then plist else {}) do
+		if p ~= me then
+			table.insert(list, { id = p.UserId, name = p.DisplayName })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.name < b.name
+	end)
+	mode = "picker"
+	data = { list = list, sel = 1 }
+	clearItems()
+	setModal(true)
+	addItem("CHALLENGE WHO", 90)
+	if #list == 0 then
+		subtitle.Text = "NOBODY ELSE IS IN THIS SERVER YET"
+		addItem("BACK", 420, function()
+			closePopup()
+			mode = "idle"
+		end)
+	else
+		subtitle.Text = "PICK A PLAYER TO BATTLE IN FREEPLAY"
+		for i, e in list do
+			if i > 6 then
+				break
+			end
+			local name = string.sub(e.name, 1, 16)
+			addItem(name, 150 + i * 80, function()
+				sendChallenge(e.id, e.name)
+			end)
+		end
+	end
+	subtitle.Visible = true
+	Audio.playOnce("scrollMenu", 0.5)
+end
+
+------------------------------------------------------------------------
+-- the popup: someone challenged us
+------------------------------------------------------------------------
+
+local function answer(accept: boolean)
+	local from = data.from
+	closePopup()
+	if accept then
+		Audio.playOnce("confirmMenu", 0.7)
+		mode = "asking"
+		flash("STARTING...", 10)
+	else
+		Audio.playOnce("cancelMenu", 0.6)
+		mode = "idle"
+	end
+	Net.send("fpAnswer", { from = from, accept = accept })
+end
+
+local function openPrompt(from: number, name: string)
+	mode = "prompt"
+	data = { from = from, name = name, sel = 1 }
+	clearItems()
+	setModal(true)
+	addItem("CHALLENGE", 140)
+	subtitle.Text = string.upper(string.sub(name, 1, 20)) .. " WANTS TO BATTLE YOU IN FREEPLAY!"
+	subtitle.Visible = true
+	addItem("ACCEPT", 400, function()
+		answer(true)
+	end, GAME_W * 0.32)
+	addItem("DECLINE", 400, function()
+		answer(false)
+	end, GAME_W * 0.68)
+	Audio.playOnce("confirmMenu", 0.5)
+end
+
+------------------------------------------------------------------------
+-- both choose a song in Freeplay
+------------------------------------------------------------------------
+
+local function goToFreeplay()
+	if currentScreen() ~= "Freeplay" and manager then
+		local ok, Freeplay = pcall(function()
+			return require(Funkin.States.Freeplay) :: any
+		end)
+		if ok then
+			manager:switch(Freeplay, nil)
+		end
+	end
+end
+
+-- Freeplay asks: is a challenge's song pick on?
+function Challenge.isPicking(): boolean
+	return mode == "picking"
+end
+
+-- Freeplay asks: may the challenge tab show?
+function Challenge.canChallenge(): boolean
+	return mode == "idle" or mode == "asking"
+end
+
+-- Freeplay: the player picked a song for the challenge
+function Challenge.choose(pick: { songId: string, variation: string, difficulty: string, name: string })
+	if mode ~= "picking" or data.myPick then
+		return
+	end
+	data.myPick = pick
+	Net.send("fpPick", pick)
+end
+
+-- Freeplay: the player left Freeplay while picking (BACK)
+function Challenge.leave()
+	if mode == "picking" then
+		Net.send("fpLeave")
+		mode = "idle"
+		data = {}
+		flash("YOU LEFT THE CHALLENGE")
+	end
+end
+
+function Challenge.openPicker()
+	if mode == "idle" then
+		openPicker()
+	elseif mode == "asking" and data.target then
+		-- (pressed again while waiting: take the challenge back)
+		Net.send("fpCancel")
+		mode = "idle"
+		flash("CHALLENGE CANCELLED")
+	end
+end
+
+local function onPickResult(d: any)
+	mode = "reveal"
+	data = { result = d }
+	clearItems()
+	setModal(true)
+	local me = Players.LocalPlayer
+	local mine = me ~= nil and tonumber(d.winner) == me.UserId
+	flashUntil = 0
+	addItem(if mine then "YOUR PICK" else "THEIR PICK", 110)
+	local name = string.upper(string.sub(tostring(d.songName or d.songId), 1, 22))
+	addItem(name, 210)
+	subtitle.Position = UDim2.fromScale(0.5, 330 / GAME_H)
+	subtitle.Text = string.upper(tostring(d.difficulty or ""))
+		.. "  -  PICKED BY "
+		.. string.upper(tostring(d.winnerName or "?"))
+		.. (if mine then "\nYOU SING THE PLAYER'S PART" else "\nYOU SING THE OPPONENT'S PART")
+	subtitle.Visible = true
+	Audio.playOnce("confirmMenu", 0.8)
+end
+
+-- the match message: the song, as Freeplay plays it, one player on each side
+local function onMatch(d: any)
+	if type(d) ~= "table" or not d.freeplay then
+		return
+	end
+	closePopup()
+	mode = "idle"
+	data = {}
+	local them = if type(d.them) == "table" then d.them else {}
+	local args = {
+		songId = tostring(d.song),
+		variation = if type(d.variation) == "string" then d.variation else "default",
+		difficulty = tostring(d.difficulty or "normal"),
+		versus = {
+			freeplay = true,
+			side = if d.side == "opponent" then "opponent" else "player",
+			swapped = false,
+			startAt = tonumber(d.startAt) or (serverNow() + 5),
+			me = { name = Net.localName() },
+			them = { name = if type(them.name) == "string" then string.sub(them.name, 1, 20) else "Opponent" },
+		},
+	}
+	local ok, Play = pcall(function()
+		return require(Funkin.States.Play) :: any
+	end)
+	if ok and manager then
+		manager:switch(Play, args)
+	end
+end
+
+------------------------------------------------------------------------
+
+function Challenge.init(m: any, screen: GuiObject)
+	manager = m
+	local f = Instance.new("Frame")
+	f.Name = "Challenge"
+	f.BackgroundTransparency = 1
+	f.Size = UDim2.fromScale(1, 1)
+	f.ZIndex = 50
+	f.Parent = screen
+	root = f
+	local d = Instance.new("Frame")
+	d.Name = "Dim"
+	d.BackgroundColor3 = Color3.new(0, 0, 0)
+	d.BackgroundTransparency = 0.35
+	d.BorderSizePixel = 0
+	d.Size = UDim2.fromScale(1, 1)
+	d.ZIndex = 9000020
+	d.Visible = false
+	d.Parent = f
+	dim = d
+	banner = vcrLabel(28, Color3.fromRGB(255, 230, 120), 96)
+	subtitle = vcrLabel(30, Color3.new(1, 1, 1), 250)
+
+	-- Freeplay's challenge tab (top right, under the bar)
+	local tab = vcrLabel(22, Color3.new(1, 1, 1), 70, Enum.TextXAlignment.Right)
+	tab.Position = UDim2.fromScale(0.985, 70 / GAME_H)
+	challengeTab = tab
+	local tb = Instance.new("TextButton")
+	tb.Text = ""
+	tb.BackgroundTransparency = 1
+	tb.ZIndex = 9000045
+	tb.Position = UDim2.fromScale(0.62, 60 / GAME_H)
+	tb.Size = UDim2.fromScale(0.37, 44 / GAME_H)
+	tb.Visible = false
+	tb.Parent = f
+	local activated = (tb :: any).Activated
+	if activated then
+		activated:Connect(function()
+			if currentScreen() == "Freeplay" and not Controls.modal then
+				Challenge.openPicker()
+			end
+		end)
+	end
+	tabButton = tb
+
+	task.spawn(Net.connect)
+	Net.on("fpChallenged", function(d: any)
+		if type(d) ~= "table" or not tonumber(d.from) then
+			return
+		end
+		-- (busy: mid-song, or already in a challenge)
+		if currentScreen() == "Play" or mode ~= "idle" then
+			Net.send("fpAnswer", { from = d.from, accept = false, busy = currentScreen() == "Play" })
+			return
+		end
+		openPrompt(tonumber(d.from) :: number, if type(d.name) == "string" then d.name else "Someone")
+	end)
+	Net.on("fpGone", function(d: any)
+		if mode == "prompt" and type(d) == "table" and tonumber(d.from) == data.from then
+			closePopup()
+			mode = "idle"
+			flash("THE CHALLENGE WAS TAKEN BACK")
+		end
+	end)
+	Net.on("fpEnded", function(d: any)
+		local why = if type(d) == "table" and type(d.why) == "string" then d.why else "THE CHALLENGE ENDED"
+		if mode == "asking" or mode == "picking" or mode == "reveal" then
+			closePopup()
+			mode = "idle"
+			data = {}
+			flash(why)
+		end
+	end)
+	Net.on("fpPickStart", function(d: any)
+		if type(d) ~= "table" then
+			return
+		end
+		closePopup()
+		flashUntil = 0
+		mode = "picking"
+		data = {
+			deadline = tonumber(d.deadline) or (serverNow() + 20),
+			them = if type(d.them) == "string" then string.sub(d.them, 1, 20) else "them",
+			theirPicked = false,
+			myPick = nil,
+		}
+		Audio.playOnce("confirmMenu", 0.6)
+		goToFreeplay()
+	end)
+	Net.on("fpPickState", function(d: any)
+		if mode == "picking" and type(d) == "table" then
+			data.theirPicked = d.picked == true
+		end
+	end)
+	Net.on("fpPickResult", function(d: any)
+		if type(d) == "table" and (mode == "picking" or mode == "asking") then
+			onPickResult(d)
+		end
+	end)
+	Net.on("match", function(d: any)
+		onMatch(d)
+	end)
+end
+
+function Challenge.update(_dt: number)
+	if not root then
+		return
+	end
+	local wasModal = Controls.modal
+	local screen = currentScreen()
+	-- keys for the popups
+	if mode == "picker" then
+		local list = data.list or {}
+		local n = math.min(#list, 6)
+		if n > 0 then
+			if Controls.justPressedRaw("UI_UP") then
+				data.sel = (data.sel - 2) % n + 1
+				Audio.playOnce("scrollMenu", 0.4)
+			elseif Controls.justPressedRaw("UI_DOWN") then
+				data.sel = data.sel % n + 1
+				Audio.playOnce("scrollMenu", 0.4)
+			end
+			for i = 1, n do
+				local it = items[i + 1]
+				if it then
+					it.alpha = if i == data.sel then 1 else 0.6
+				end
+			end
+		end
+		if Controls.justPressedRaw("ACCEPT") and Controls.lastDevice() ~= "touch" and n > 0 then
+			local e = list[data.sel]
+			sendChallenge(e.id, e.name)
+		elseif Controls.justPressedRaw("BACK") then
+			Audio.playOnce("cancelMenu", 0.6)
+			closePopup()
+			mode = "idle"
+		end
+	elseif mode == "prompt" then
+		if Controls.justPressedRaw("UI_LEFT") or Controls.justPressedRaw("UI_RIGHT") then
+			data.sel = 3 - data.sel
+			Audio.playOnce("scrollMenu", 0.4)
+		end
+		if items[2] then
+			items[2].alpha = if data.sel == 1 then 1 else 0.6
+		end
+		if items[3] then
+			items[3].alpha = if data.sel == 2 then 1 else 0.6
+		end
+		if Controls.justPressedRaw("ACCEPT") and Controls.lastDevice() ~= "touch" then
+			answer(data.sel == 1)
+		elseif Controls.justPressedRaw("BACK") then
+			answer(false)
+		end
+		-- (a song started under the popup: no)
+		if screen == "Play" then
+			answer(false)
+		end
+	end
+
+	-- the line at the top
+	if mode == "picking" then
+		local secs = math.max(0, math.ceil((data.deadline or 0) - serverNow()))
+		local mine = if data.myPick
+			then "YOUR PICK: " .. string.upper(tostring(data.myPick.name)) .. " (" .. string.upper(
+				data.myPick.difficulty
+			) .. ")"
+			else "PICK A SONG!"
+		banner.Text = string.format(
+			"%s   %d\n%s %s",
+			mine,
+			secs,
+			string.upper(data.them),
+			if data.theirPicked then "HAS PICKED" else "IS PICKING..."
+		)
+		banner.Visible = true
+		-- (left Freeplay some other way than BACK, like the character select: still picking there)
+	elseif os.clock() < flashUntil then
+		banner.Visible = true
+	elseif mode == "asking" and data.target then
+		banner.Visible = true
+	else
+		banner.Visible = false
+	end
+
+	-- Freeplay's challenge tab
+	local showTab = screen == "Freeplay" and (mode == "idle" or mode == "asking") and not Controls.modal
+	if challengeTab then
+		challengeTab.Visible = showTab
+		if showTab then
+			local key = if Controls.lastDevice() == "touch" then "TAP" else Controls.buttonName("FREEPLAY_CHALLENGE")
+			challengeTab.Text = if mode == "asking"
+				then "[" .. key .. "] CANCEL CHALLENGE"
+				else "[" .. key .. "] CHALLENGE A PLAYER"
+		end
+	end
+	if tabButton then
+		tabButton.Visible = showTab
+	end
+	if showTab and Controls.justPressed("FREEPLAY_CHALLENGE") then
+		Challenge.openPicker()
+	end
+
+	for _, it in items do
+		it:update(_dt)
+		it:render(nil)
+	end
+	-- (a press that answered a popup doesn't also reach the screen under it)
+	if wasModal then
+		Controls.swallowPresses()
+	end
+end
+
+return Challenge
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="3162">
           <Properties>
             <string name="Name">Config</string>
             <string name="Source"><![CDATA[--!strict
@@ -205729,7 +206556,7 @@ return Config
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="3162">
+        <Item class="ModuleScript" referent="3163">
           <Properties>
             <string name="Name">Net</string>
             <string name="Source"><![CDATA[--!strict
@@ -205963,7 +206790,7 @@ return Net
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="3163">
+        <Item class="ModuleScript" referent="3164">
           <Properties>
             <string name="Name">Placement</string>
             <string name="Source"><![CDATA[--!strict
@@ -206823,7 +207650,7 @@ return Placement
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="3164">
+        <Item class="ModuleScript" referent="3165">
           <Properties>
             <string name="Name">PreviewFit</string>
             <string name="Source"><![CDATA[--!strict
@@ -206934,7 +207761,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="3165">
+        <Item class="ModuleScript" referent="3166">
           <Properties>
             <string name="Name">Trim</string>
             <string name="Source"><![CDATA[-- How much of each character's first idle frame is empty, as fractions of the frame's box
@@ -207017,15 +207844,247 @@ return {
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="3166">
+  <Item class="ServerScriptService" referent="3167">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="3167">
+    <Item class="Folder" referent="3168">
       <Properties>
         <string name="Name">FunkinServer</string>
       </Properties>
-      <Item class="Script" referent="3168">
+      <Item class="ModuleScript" referent="3169">
+        <Properties>
+          <string name="Name">Leaderboard</string>
+          <string name="Source"><![CDATA[--!strict
+-- Leaderboard: multiplayer wins, win streaks and score, kept between visits and across servers.
+--
+-- Only matches between two real players count (Vs Bot never reaches the server), and only when
+-- both played the song to the end: a win against someone who left isn't one. Each player's stats
+-- live in a DataStore; the top lists are OrderedDataStores. The Roblox player list shows Wins and
+-- Streak (leaderstats).
+--
+-- Needs DataStores: on in a published game; in Studio, "Enable Studio Access to API Services".
+-- Without them the stats still count for the visit, they just aren't kept.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+local Leaderboard = {}
+
+local STATS_STORE = "VersusStats_v1"
+local ORDERED = {
+	wins = "VersusWins_v1",
+	streak = "VersusBestStreak_v1",
+	score = "VersusScore_v1",
+}
+local TOP_COUNT = 10
+local TOP_CACHE_SECONDS = 60
+
+type Stats = { wins: number, losses: number, streak: number, best: number, score: number, matches: number }
+
+local function newStats(): Stats
+	return { wins = 0, losses = 0, streak = 0, best = 0, score = 0, matches = 0 }
+end
+
+local statsStore: DataStore? = nil
+local orderedStores: { [string]: OrderedDataStore } = {}
+do
+	local ok, s = pcall(function()
+		return DataStoreService:GetDataStore(STATS_STORE)
+	end)
+	if ok then
+		statsStore = s
+	end
+	for key, name in ORDERED do
+		local ok2, o = pcall(function()
+			return DataStoreService:GetOrderedDataStore(name)
+		end)
+		if ok2 then
+			orderedStores[key] = o
+		end
+	end
+end
+
+local stats: { [Player]: Stats } = {}
+
+local function clean(v: any): Stats
+	local s = newStats()
+	if type(v) == "table" then
+		for k in s do
+			local n = tonumber(v[k])
+			if n then
+				(s :: any)[k] = math.max(0, math.floor(n))
+			end
+		end
+	end
+	return s
+end
+
+local function showStats(p: Player)
+	local s = stats[p]
+	if not s then
+		return
+	end
+	local folder = p:FindFirstChild("leaderstats")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "leaderstats"
+		folder.Parent = p
+	end
+	for _, pair in { { "Wins", s.wins }, { "Streak", s.streak } } do
+		local v = folder:FindFirstChild(pair[1]) :: IntValue?
+		if not v then
+			local nv = Instance.new("IntValue")
+			nv.Name = pair[1]
+			nv.Parent = folder
+			v = nv
+		end
+		(v :: IntValue).Value = pair[2]
+	end
+end
+
+local function load(p: Player)
+	local s = newStats()
+	if statsStore then
+		local ok, v = pcall(function()
+			return (statsStore :: DataStore):GetAsync(tostring(p.UserId))
+		end)
+		if ok then
+			s = clean(v)
+		end
+	end
+	if p.Parent == Players then
+		stats[p] = s
+		showStats(p)
+	end
+end
+
+local function save(p: Player)
+	local s = stats[p]
+	if not s then
+		return
+	end
+	local id = p.UserId
+	local copy = table.clone(s)
+	task.spawn(function()
+		if statsStore then
+			pcall(function()
+				(statsStore :: DataStore):SetAsync(tostring(id), copy, { id })
+			end)
+		end
+		for key, store in orderedStores do
+			local value = if key == "wins" then copy.wins elseif key == "streak" then copy.best else copy.score
+			pcall(function()
+				store:SetAsync(tostring(id), value)
+			end)
+		end
+	end)
+end
+
+-- a finished match between two players: the higher score wins (a tie counts for nobody)
+function Leaderboard.record(a: Player, b: Player, scoreA: number, scoreB: number)
+	for _, pair in { { a, scoreA, scoreB }, { b, scoreB, scoreA } } do
+		local p, mine, theirs = pair[1], pair[2], pair[3]
+		local s = stats[p]
+		if s then
+			s.matches += 1
+			s.score += math.max(0, math.floor(mine))
+			if mine > theirs then
+				s.wins += 1
+				s.streak += 1
+				s.best = math.max(s.best, s.streak)
+			elseif mine < theirs then
+				s.losses += 1
+				s.streak = 0
+			end
+			showStats(p)
+			save(p)
+		end
+	end
+end
+
+function Leaderboard.statsOf(p: Player): Stats
+	return table.clone(stats[p] or newStats())
+end
+
+-- the top players of one list: { { rank, name, value } }, read again once a minute at most
+local topCache: { [string]: { at: number, rows: { any } } } = {}
+local names: { [number]: string } = {}
+local function nameOf(userId: number): string
+	if names[userId] then
+		return names[userId]
+	end
+	local p = Players:GetPlayerByUserId(userId)
+	if p then
+		names[userId] = p.DisplayName
+		return p.DisplayName
+	end
+	local ok, n = pcall(function()
+		return Players:GetNameFromUserIdAsync(userId)
+	end)
+	names[userId] = if ok and type(n) == "string" then n else "Player"
+	return names[userId]
+end
+
+function Leaderboard.top(key: string): { any }
+	local store = orderedStores[key]
+	local cached = topCache[key]
+	if cached and os.clock() - cached.at < TOP_CACHE_SECONDS then
+		return cached.rows
+	end
+	local rows = {}
+	if store then
+		local ok, pages = pcall(function()
+			return store:GetSortedAsync(false, TOP_COUNT)
+		end)
+		if ok and pages then
+			local ok2, page = pcall(function()
+				return pages:GetCurrentPage()
+			end)
+			if ok2 and type(page) == "table" then
+				for i, entry in page do
+					local id = tonumber(entry.key) or 0
+					table.insert(rows, { rank = i, name = nameOf(id), value = tonumber(entry.value) or 0 })
+				end
+			end
+		end
+	end
+	-- (no DataStores, as in Studio without API access: the players in this server)
+	if #rows == 0 then
+		local list = {}
+		for p, s in stats do
+			local v = if key == "wins" then s.wins elseif key == "streak" then s.best else s.score
+			table.insert(list, { name = p.DisplayName, value = v })
+		end
+		table.sort(list, function(x, y)
+			return x.value > y.value
+		end)
+		for i, r in list do
+			if i > TOP_COUNT then
+				break
+			end
+			table.insert(rows, { rank = i, name = r.name, value = r.value })
+		end
+	end
+	topCache[key] = { at = os.clock(), rows = rows }
+	return rows
+end
+
+Players.PlayerAdded:Connect(function(p)
+	task.spawn(load, p)
+end)
+for _, p in Players:GetPlayers() do
+	task.spawn(load, p)
+end
+Players.PlayerRemoving:Connect(function(p)
+	stats[p] = nil
+end)
+
+return Leaderboard
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="3170">
         <Properties>
           <string name="Name">SaveData</string>
           <token name="RunContext">0</token>
@@ -207170,7 +208229,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="3169">
+      <Item class="Script" referent="3171">
         <Properties>
           <string name="Name">Versus</string>
           <token name="RunContext">0</token>
@@ -207194,6 +208253,7 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Funkin"):WaitForChild("Versus"):WaitForChild("Config"))
+local Leaderboard = require(script.Parent:WaitForChild("Leaderboard"))
 
 local folder = ReplicatedStorage:FindFirstChild(Config.REMOTE_FOLDER) or Instance.new("Folder")
 folder.Name = Config.REMOTE_FOLDER
@@ -207298,7 +208358,7 @@ function startCountdown(m: any)
 	end
 end
 
-local function startMatch(a: Player, b: Player, forced: { song: string, difficulty: string }?)
+local function startMatch(a: Player, b: Player, forced: any?)
 	stopWaiting(a)
 	stopWaiting(b)
 	-- the song: one of the two players' picks, at random
@@ -207331,19 +208391,28 @@ local function startMatch(a: Player, b: Player, forced: { song: string, difficul
 	if (la.side == "left") == (lb.side == "left") then
 		aRight = math.random() < 0.5
 	end
+	-- (a Freeplay challenge: whoever's song won sings the chart's player part)
+	if forced and forced.freeplay then
+		aRight = forced.winner == a
+	end
+	local fp = forced ~= nil and forced.freeplay == true
 	send(a, "match", {
 		song = song,
 		difficulty = difficulty,
+		variation = if fp then forced.variation else nil,
+		freeplay = fp,
 		startAt = m.startAt,
 		side = if aRight then "player" else "opponent",
-		them = publicInfo(b),
+		them = if fp then { name = b.DisplayName, userId = b.UserId } else publicInfo(b),
 	})
 	send(b, "match", {
 		song = song,
 		difficulty = difficulty,
+		variation = if fp then forced.variation else nil,
+		freeplay = fp,
 		startAt = m.startAt,
 		side = if aRight then "opponent" else "player",
-		them = publicInfo(a),
+		them = if fp then { name = a.DisplayName, userId = a.UserId } else publicInfo(a),
 	})
 end
 
@@ -207377,6 +208446,12 @@ local function endMatch(m: Match, reason: string)
 			matches[q] = nil
 		end
 		send(q, "result", { reason = reason, results = results })
+	end
+	-- the leaderboard: only a match both players played to the end
+	local a, b = m.players[1], m.players[2]
+	local fa, fb = m.finished[a], m.finished[b]
+	if reason == "finished" and fa and fb and a.Parent == Players and b.Parent == Players then
+		Leaderboard.record(a, b, fa.score, fb.score)
 	end
 end
 
@@ -207746,6 +208821,210 @@ local function answer(p: Player, data: any)
 	sendLobby()
 end
 
+------------------------------------------------------------------------
+-- Freeplay challenges: challenge anyone in this server from Freeplay; both pick a song there
+------------------------------------------------------------------------
+
+local fpPending: { [Player]: { target: Player, at: number } } = {}
+local fpCool: { [Player]: { [Player]: number } } = {}
+type FpRoom = {
+	players: { Player },
+	deadline: number,
+	picks: { [Player]: any },
+	done: boolean,
+}
+local fpRooms: { [Player]: FpRoom } = {}
+local FP_PICK_SECONDS = 20
+
+local function fpBusy(p: Player): boolean
+	return matches[p] ~= nil or waiting[p] ~= nil or rooms[p] ~= nil or fpRooms[p] ~= nil
+end
+
+local function fpDrop(from: Player, why: string?)
+	local c = fpPending[from]
+	if not c then
+		return
+	end
+	fpPending[from] = nil
+	send(c.target, "fpGone", { from = from.UserId })
+	if why then
+		send(from, "fpEnded", { why = why })
+	end
+end
+
+local function fpEnd(p: Player, why: string)
+	local r = fpRooms[p]
+	if not r or r.done then
+		return
+	end
+	r.done = true
+	for _, q in r.players do
+		fpRooms[q] = nil
+		if q ~= p then
+			send(q, "fpEnded", { why = why })
+		end
+	end
+end
+
+local function fpFinish(r: FpRoom)
+	if r.done then
+		return
+	end
+	r.done = true
+	local a, b = r.players[1], r.players[2]
+	if a.Parent ~= Players or b.Parent ~= Players then
+		fpRooms[a], fpRooms[b] = nil, nil
+		return
+	end
+	-- nobody picked: a coin flip between the two (or the one) picks; none at all: a song at random
+	local choices = {}
+	for _, q in r.players do
+		if r.picks[q] then
+			table.insert(choices, { player = q, pick = r.picks[q] })
+		end
+	end
+	local chosen = choices[math.random(1, math.max(#choices, 1))]
+	local pick
+	local winner
+	if chosen then
+		pick, winner = chosen.pick, chosen.player
+	else
+		local e = Config.SONGS[math.random(1, #Config.SONGS)]
+		pick = { songId = e.songId, variation = e.variation, difficulty = e.difficulties[1] or "normal", name = e.name }
+		winner = if math.random() < 0.5 then a else b
+	end
+	local result = {
+		songId = pick.songId,
+		variation = pick.variation,
+		difficulty = pick.difficulty,
+		songName = pick.name,
+		winner = winner.UserId,
+		winnerName = winner.DisplayName,
+		both = #choices == 2,
+	}
+	for _, q in r.players do
+		send(q, "fpPickResult", result)
+	end
+	task.delay(REVEAL_SECONDS, function()
+		fpRooms[a], fpRooms[b] = nil, nil
+		if a.Parent == Players and b.Parent == Players and not matches[a] and not matches[b] then
+			startMatch(a, b, {
+				freeplay = true,
+				song = pick.songId,
+				variation = pick.variation,
+				difficulty = pick.difficulty,
+				winner = winner,
+			})
+		else
+			for _, q in { a, b } do
+				if q.Parent == Players then
+					send(q, "fpEnded", { why = "YOUR OPPONENT LEFT" })
+				end
+			end
+		end
+	end)
+end
+
+local function fpStart(a: Player, b: Player)
+	local r: FpRoom =
+		{ players = { a, b }, deadline = workspace:GetServerTimeNow() + FP_PICK_SECONDS, picks = {}, done = false }
+	fpRooms[a], fpRooms[b] = r, r
+	send(a, "fpPickStart", { deadline = r.deadline, them = b.DisplayName })
+	send(b, "fpPickStart", { deadline = r.deadline, them = a.DisplayName })
+	task.delay(FP_PICK_SECONDS + 0.5, function()
+		fpFinish(r)
+	end)
+end
+
+local function cleanPick(d: any): any?
+	if type(d) ~= "table" or type(d.songId) ~= "string" or type(d.difficulty) ~= "string" then
+		return nil
+	end
+	return {
+		songId = string.sub(d.songId, 1, 80),
+		variation = if type(d.variation) == "string" then string.sub(d.variation, 1, 40) else "default",
+		difficulty = string.sub(d.difficulty, 1, 40),
+		name = if type(d.name) == "string" then string.sub(d.name, 1, 60) else d.songId,
+	}
+end
+
+local function fpAction(p: Player, action: string, data: any)
+	if action == "fpChallenge" then
+		if type(data) ~= "table" then
+			return
+		end
+		fpDrop(p)
+		local target = Players:GetPlayerByUserId(tonumber(data.userId) or 0)
+		if not target or target == p then
+			send(p, "fpEnded", { why = "THEY'RE NOT HERE ANYMORE" })
+			return
+		end
+		if fpBusy(target) or fpBusy(p) then
+			send(p, "fpEnded", { why = string.upper(target.DisplayName) .. " IS BUSY" })
+			return
+		end
+		local cool = fpCool[p] and fpCool[p][target]
+		if cool and os.clock() < cool then
+			send(p, "fpEnded", { why = "WAIT A BIT BEFORE ASKING " .. string.upper(target.DisplayName) .. " AGAIN" })
+			return
+		end
+		local c = { target = target, at = os.clock() }
+		fpPending[p] = c
+		send(target, "fpChallenged", { from = p.UserId, name = p.DisplayName })
+		task.delay(CHALLENGE_SECONDS, function()
+			if fpPending[p] == c then
+				fpDrop(p, "NO ANSWER")
+			end
+		end)
+	elseif action == "fpCancel" then
+		fpDrop(p)
+	elseif action == "fpAnswer" then
+		if type(data) ~= "table" then
+			return
+		end
+		local from = Players:GetPlayerByUserId(tonumber(data.from) or 0)
+		local c = from and fpPending[from]
+		if not from or not c or c.target ~= p then
+			return
+		end
+		fpPending[from] = nil
+		if data.accept ~= true then
+			fpCool[from] = fpCool[from] or {}
+			fpCool[from][p] = os.clock() + DECLINE_COOLDOWN
+			send(
+				from,
+				"fpEnded",
+				{ why = string.upper(p.DisplayName) .. (if data.busy then " IS IN A SONG" else " SAID NO") }
+			)
+			return
+		end
+		if fpBusy(from) or fpBusy(p) or from.Parent ~= Players then
+			send(p, "fpGone", { from = from.UserId })
+			return
+		end
+		for q, other in table.clone(fpPending) do
+			if other.target == p or other.target == from or q == p then
+				fpDrop(q, "THEY'RE IN ANOTHER MATCH")
+			end
+		end
+		fpStart(from, p)
+	elseif action == "fpPick" then
+		local r = fpRooms[p]
+		local pick = cleanPick(data)
+		if not r or r.done or not pick then
+			return
+		end
+		r.picks[p] = pick
+		local other = r.players[1] == p and r.players[2] or r.players[1]
+		send(other, "fpPickState", { picked = true })
+		if r.picks[r.players[1]] and r.picks[r.players[2]] then
+			fpFinish(r)
+		end
+	elseif action == "fpLeave" then
+		fpEnd(p, string.upper(p.DisplayName) .. " LEFT")
+	end
+end
+
 local RELAY_ACTIONS = { hit = true, miss = true, drop = true, ghost = true, score = true }
 local MAX_RELAY_PER_POLL = 40 * Config.QUEUE_POLL_SECONDS
 
@@ -207772,6 +209051,14 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 			end
 		end
 		sendLobby()
+	elseif string.sub(action, 1, 2) == "fp" then
+		fpAction(p, action, data)
+	elseif action == "leaderboard" then
+		local key = if type(data) == "table" and (data.key == "streak" or data.key == "score") then data.key else "wins"
+		task.spawn(function()
+			local rows = Leaderboard.top(key)
+			send(p, "leaderboard", { key = key, rows = rows, me = Leaderboard.statsOf(p) })
+		end)
 	elseif action == "pick" or action == "pickReady" then
 		local r = rooms[p]
 		if not r or r.done then
@@ -207914,6 +209201,14 @@ end)
 
 Players.PlayerRemoving:Connect(function(p: Player)
 	endPick(p, string.upper(p.DisplayName) .. " LEFT THE GAME")
+	fpEnd(p, string.upper(p.DisplayName) .. " LEFT THE GAME")
+	fpDrop(p)
+	for q, c in table.clone(fpPending) do
+		if c.target == p then
+			fpDrop(q, "THEY LEFT THE GAME")
+		end
+	end
+	fpCool[p] = nil
 	dropChallenge(p)
 	for q, c in table.clone(pending) do
 		if c.target == p then
@@ -207947,21 +209242,21 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="3170">
+  <Item class="StarterPlayer" referent="3172">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <token name="DevComputerMovementMode">3</token>
       <token name="DevTouchMovementMode">5</token>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="3171">
+    <Item class="StarterPlayerScripts" referent="3173">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="3172">
+      <Item class="Folder" referent="3174">
         <Properties>
           <string name="Name">FunkinClient</string>
         </Properties>
-        <Item class="LocalScript" referent="3173">
+        <Item class="LocalScript" referent="3175">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -208031,8 +209326,14 @@ else
 	manager:switch(Title, nil, { skipTransOut = true, skipTransIn = true })
 end
 
+-- Freeplay challenges and their popups, over every screen
+local Challenge = require(Funkin:WaitForChild("Versus"):WaitForChild("Challenge"))
+pcall(Challenge.init, manager, screen)
+
 RunService.RenderStepped:Connect(function(dt: number)
 	fps.update(dt)
+	-- (the challenge popups read the buttons first: while one is up, the screen under it gets none)
+	Challenge.update(math.min(dt, 0.1))
 	-- flixel caps a frame's step at 0.1 s
 	manager:update(math.min(dt, 0.1))
 end)
@@ -208042,7 +209343,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="TextChatService" referent="3174">
+  <Item class="TextChatService" referent="3176">
     <Properties>
       <string name="Name">TextChatService</string>
       <token name="ChatVersion">1</token>

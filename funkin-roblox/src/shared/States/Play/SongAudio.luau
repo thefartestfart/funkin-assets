@@ -20,7 +20,8 @@ local MixLengths = require(Funkin.Data.MixLengths) :: { [string]: number }
 -- file that an earlier upload left in AssetIds must not play over it
 local MIXED_IN: { [string]: boolean } = { twisted = true }
 -- (Hellclown: the user asked for its separate music and vocals back, 2026-12-25)
-local NEVER_MIX: { [string]: boolean } = { ["dissonance-remake"] = true, twisted = true, hellclown = true, hijinx = true }
+local NEVER_MIX: { [string]: boolean } =
+	{ ["dissonance-remake"] = true, twisted = true, hellclown = true, hijinx = true }
 -- one-file audios made without a singer (the encore boy's vocals have no variation ending, so the
 -- mixing tool missed them): these play from their separate files instead
 local BAD_MIX: { [string]: boolean } = {
@@ -173,7 +174,13 @@ function SongAudio.new(songId: string, variation: string, meta: any, fallbackLen
 	local opponentChar = (chars.opponentVocals and chars.opponentVocals[1]) or chars.opponent
 	local pKey = if isMix then nil else voiceKey(songId, playerChar, suffix)
 	local oKey = if isMix then nil else voiceKey(songId, opponentChar, suffix)
-	if not isMix and not pKey and not oKey and not MIXED_IN[songId] and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix) then
+	if
+		not isMix
+		and not pKey
+		and not oKey
+		and not MIXED_IN[songId]
+		and Assets.hasSoundKey("songs_" .. songId .. "_Voices" .. suffix)
+	then
 		pKey = "songs_" .. songId .. "_Voices" .. suffix -- one vocals file for both
 	end
 	self.voices = {} :: { Sound }
@@ -339,7 +346,12 @@ function SongAudio:_checkInst()
 		task.spawn(function()
 			if not fetchSound(other, alive) and alive() then
 				local meta = ref.obj.args and ref.obj.args[3]
-				warnSkipped((meta and meta.songName) or "this song", other.Name, "vocals or part", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
+				warnSkipped(
+					(meta and meta.songName) or "this song",
+					other.Name,
+					"vocals or part",
+					"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+				)
 			end
 		end)
 	end
@@ -355,10 +367,20 @@ function SongAudio:_checkInst()
 		local name = (meta and meta.songName) or (o.args and o.args[1]) or "this song"
 		if o.isMix and o.hasSeparate then
 			Assets.markSoundFailed(key)
-			warnSkipped(name, key, "music and vocals (one file)", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
+			warnSkipped(
+				name,
+				key,
+				"music and vocals (one file)",
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+			)
 			o:_rebuild()
 		else
-			warnSkipped(name, key, if o.isMix then "music and vocals (one file)" else "music", "Roblox wouldn't send it after " .. FETCH_TRIES .. " tries")
+			warnSkipped(
+				name,
+				key,
+				if o.isMix then "music and vocals (one file)" else "music",
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+			)
 		end
 	end)
 end

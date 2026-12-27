@@ -113,7 +113,11 @@ local function makeProp(parent: Instance, lib: string, prop: any)
 			-- draws animated instead): nothing to show as a still picture
 			s = Sprite.solid(parent, Color3.new(0, 0, 0), 1, 1, prop.name)
 			scale = { 0, 0 }
-		elseif not Assets.hasData("Images", path) and not Assets.hasData("Atlases", path) and not string.find(asset, "/", 1, true) then
+		elseif
+			not Assets.hasData("Images", path)
+			and not Assets.hasData("Atlases", path)
+			and not string.find(asset, "/", 1, true)
+		then
 			-- a picture the mod itself doesn't have (Powerjack's first "skyp3" and "fog" name files called
 			-- image6 and image7 that were never shipped): it draws nothing there either
 			s = Sprite.solid(parent, Color3.new(0, 0, 0), 1, 1, prop.name)

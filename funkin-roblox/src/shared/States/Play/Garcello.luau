@@ -62,7 +62,7 @@ local Garcello = {}
 Garcello.__index = Garcello
 
 function Garcello.wants(play: any): boolean
-	if play.versus then
+	if play.customVersus then
 		return false
 	end
 	local stageId = Names.clean(play.stage.id or "")

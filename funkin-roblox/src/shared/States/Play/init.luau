@@ -231,7 +231,10 @@ function Play:create(layer: Frame)
 	self.difficulties = playData.difficulties or { self.difficulty }
 	local stageId = playData.stage or "mainStage"
 	local vs = self.versus
-	if vs then
+	-- (a Freeplay challenge plays the song as Freeplay does: its own stage, characters, notes and events)
+	local custom = vs ~= nil and not vs.freeplay
+	self.customVersus = custom
+	if custom then
 		-- each player is on the right of their own screen, on the background they picked
 		stageId = vs.stage
 		self.characters = {
@@ -245,7 +248,7 @@ function Play:create(layer: Frame)
 	-- the stage and characters (camGame)
 	self.stage = Stage.new(self.gameLayer, stageId, self.characters)
 	-- stages and characters the chart's events switch to (ChangeStage / ChangeCharacter events), made up front
-	for _, e in (if vs then {} else chart.events or {}) do
+	for _, e in (if custom then {} else chart.events or {}) do
 		local v = e.value
 		if type(v) == "table" then
 			if e.kind == "Change Character" and type(v.char) == "string" then
@@ -287,8 +290,8 @@ function Play:create(layer: Frame)
 	self.totalPlayerNotes = #playerNotes
 	local speed = chart.scrollSpeed
 	-- the note style: "pixel" for week 6, "funkin" otherwise (playData.noteStyle)
-	self.noteStyle = NoteStyles.get(if vs then vs.me.noteskin else playData.noteStyle)
-	local theirStyle = if vs then NoteStyles.get(vs.them.noteskin).id else self.noteStyle.id
+	self.noteStyle = NoteStyles.get(if custom then vs.me.noteskin else playData.noteStyle)
+	local theirStyle = if custom then NoteStyles.get(vs.them.noteskin).id else self.noteStyle.id
 	self.playerStrumline = Strumline.new(self.hudLayer, true, speed, playerNotes, self.noteStyle.id, self.laneLayer)
 	self.opponentStrumline = Strumline.new(self.hudLayer, false, speed, opponentNotes, theirStyle, self.laneLayer)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
@@ -417,7 +420,7 @@ function Play:startCountdownFresh()
 			self.hud:setOpponentIcon(dad.charId)
 		end
 	end
-	if self.vs then
+	if self.vs and self.customVersus then
 		-- a match keeps one camera on both players (put back after the background's reset)
 		self.vs:fitCamera()
 	end
@@ -660,12 +663,12 @@ local VERSUS_EVENTS = {
 
 function Play:handleEvent(e: any)
 	local kind = e.kind
-	if self.versus and not VERSUS_EVENTS[kind] then
+	if self.customVersus and not VERSUS_EVENTS[kind] then
 		return
 	end
 	-- (a match keeps the song's camera moves, as in the background's own songs, but not what a
 	-- stage script does with them)
-	if not (self.versus and kind == "FocusCamera") then
+	if not (self.customVersus and kind == "FocusCamera") then
 		self.scripts:songEvent(e)
 	end
 	local v = e.value
@@ -1055,7 +1058,7 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	local boy = self.stage:getCharacter("boy")
 	if not self:girlSings(n) and boy and boy.noteHit then
 		-- a match plays only the plain sing poses, never a note kind's special animation
-		boy:noteHit(n.direction, if self.versus then nil else n.noteData and n.noteData.kind)
+		boy:noteHit(n.direction, if self.customVersus then nil else n.noteData and n.noteData.kind)
 	end
 	self.scripts:playerNoteHit(n)
 	if n.scoreable then
@@ -1093,7 +1096,7 @@ function Play:setPopupStyle(styleId: string)
 end
 
 function Play:girlSings(n: any, opponent: boolean?): boolean
-	if self.versus then
+	if self.customVersus then
 		return false -- no girl in a match: the player whose note it is sings it
 	end
 	-- VS Sonic.exe 2.5 has no girl note kinds; its Slaybells stage has the girl take the opponent's notes
@@ -1170,7 +1173,7 @@ function Play:onNoteMiss(n: any)
 		self.vs:localMiss(n)
 	end
 	local boy = self.stage:getCharacter("boy")
-	local kind = if self.versus then nil else n.noteData and n.noteData.kind
+	local kind = if self.customVersus then nil else n.noteData and n.noteData.kind
 	if boy then
 		boy:noteMiss(n.direction, kind)
 	end

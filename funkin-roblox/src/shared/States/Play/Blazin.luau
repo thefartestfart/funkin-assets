@@ -93,7 +93,7 @@ function Blazin.new(play: any, nene: any?): any
 	self:makeRain()
 	-- the fight itself: only in Blazin, with its own two characters
 	local boy, dad = stage:getCharacter("boy"), stage:getCharacter("dad")
-	self.fight = not play.versus
+	self.fight = not play.customVersus
 		and play.songId == "blazin"
 		and boy ~= nil
 		and boy.charId == "pico-blazin"
@@ -254,7 +254,7 @@ function Blazin:initializeCamera()
 		play.camGame:follow(x + 50, y - 90)
 		play.camGame:snapToTarget()
 	end
-	if play.hud and not play.versus then
+	if play.hud and not play.customVersus then
 		play.hud.popupOffsetX, play.hud.popupOffsetY = 480, -50
 	end
 	local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")

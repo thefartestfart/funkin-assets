@@ -157,29 +157,29 @@ function Scripts.attach(play: any): any
 	end
 
 	-- Vs Whitty's song and stage scripts
-	if not play.versus and Whitty.wants(play) then
+	if not play.customVersus and Whitty.wants(play) then
 		self.whitty = Whitty.new(play)
 	end
 
 	-- Vs Kapi's song and stage scripts (its traffic light holds the countdown back a moment)
-	if not play.versus and Kapi.wants(play) then
+	if not play.customVersus and Kapi.wants(play) then
 		self.kapi = Kapi.new(play)
 		self.countdownDelay = Kapi.COUNTDOWN_DELAY
 	end
 
 	-- Dissonance (Remake)'s stage script (it starts the song with no countdown)
-	if not play.versus and Dissonance.wants(play) then
+	if not play.customVersus and Dissonance.wants(play) then
 		self.dissonance = Dissonance.new(play)
 		self.skipCountdown = true
 	end
 
 	-- Sky Reborn's stage, song and character scripts
-	if not play.versus and Sky.wants(play) then
+	if not play.customVersus and Sky.wants(play) then
 		self.sky = Sky.new(play)
 	end
 
 	-- VS Sonic.exe Rerun's HUD, song, stage and event scripts (most of its songs skip the countdown)
-	if not play.versus and Rerun.wants(play) then
+	if not play.customVersus and Rerun.wants(play) then
 		self.rerun = Rerun.new(play)
 		if Rerun.skipsCountdown(play) then
 			self.skipCountdown = true

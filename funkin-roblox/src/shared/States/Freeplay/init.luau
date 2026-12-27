@@ -1532,6 +1532,30 @@ function Freeplay:capsuleOnOpenDefault(cap: any)
 end
 
 function Freeplay:capsuleOnConfirmDefault(cap: any)
+	-- a Freeplay challenge: the pick goes to the challenge instead of starting the song
+	local Challenge = require(Funkin.Versus.Challenge) :: any
+	if Challenge.isPicking() then
+		local song = cap.freeplayData
+		if song then
+			Audio.playOnce("confirmMenu")
+			local cur = self:currentCapsule()
+			if cur then
+				cur:confirm()
+			end
+			local name = song.data.songName or song.data.id
+			pcall(function()
+				name = song:fullSongName() or name
+			end)
+			Challenge.choose({
+				songId = song.data.id,
+				variation = self.currentVariation or "default",
+				difficulty = self.currentDifficulty,
+				name = name,
+			})
+		end
+		self.uiState = "Idle"
+		return
+	end
 	self.uiState = "Exiting"
 	local clock = self.clock
 	local song = cap.freeplayData
@@ -1569,6 +1593,9 @@ function Freeplay:goBack()
 	if not self:canInteract() then
 		return
 	end
+	-- (leaving Freeplay leaves a challenge's song pick)
+	local Challenge = require(Funkin.Versus.Challenge) :: any
+	Challenge.leave()
 	self.uiState = "Exiting"
 	local clock = self.clock
 	clock:clear()

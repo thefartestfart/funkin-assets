@@ -65,6 +65,7 @@ local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
 	{ id = "challenge", label = "CHALLENGE A PLAYER", list = { { id = "none", name = "Nobody else here" } } },
 	{ id = "cpu", text = "Vs Bot", label = "PRACTICE" },
+	{ id = "leaderboard", text = "Leaderboard", label = "TOP PLAYERS" },
 	{ id = "character", label = "CHARACTER", list = VersusConfig.withRandom(VersusConfig.CHARACTERS) },
 	{ id = "cpuCharacter", label = "BOT CHARACTER", list = VersusConfig.CPU_CHARACTERS },
 	{ id = "side", label = "SIDE", list = VersusConfig.withRandom(VersusConfig.SIDES) },
@@ -447,6 +448,12 @@ function Versus:create(layer: Frame)
 	timer.Parent = self.root
 	self.pickTimer = timer
 
+	table.insert(
+		self.handles,
+		Net.on("leaderboard", function(d: any)
+			self:onBoard(d)
+		end)
+	)
 	Net.send("lobby", { on = true })
 
 	-- came over from another server to play someone there: the server pairs us on arrival
@@ -891,6 +898,10 @@ function Versus:pick()
 		end
 		return
 	end
+	if id == "leaderboard" then
+		self:openBoard()
+		return
+	end
 	if id == "challenge" then
 		local target = tonumber(self.loadout.challenge)
 		if not target then
@@ -985,7 +996,7 @@ function Versus:stopSearching()
 end
 
 function Versus:onMatch(d: any)
-	if (self.mode == "found" and self.matched) or type(d) ~= "table" then
+	if (self.mode == "found" and self.matched) or type(d) ~= "table" or d.freeplay then
 		return
 	end
 	self.mode = "found"
@@ -1106,6 +1117,14 @@ function Versus:update(dt: number)
 				self:exit()
 			end
 		end
+	elseif self.mode == "board" then
+		if Controls.justPressed("UI_LEFT") then
+			self:boardPage(-1)
+		elseif Controls.justPressed("UI_RIGHT") or Controls.justPressed("ACCEPT") then
+			self:boardPage(1)
+		elseif Controls.justPressed("BACK") then
+			self:closeBoard()
+		end
 	elseif self.mode == "challenged" then
 		if Controls.justPressed("ACCEPT") then
 			self:answerChallenge(true)
@@ -1206,6 +1225,10 @@ end
 -- touch: tap a row to pick it, again to choose it; tap the arrows beside a row's choice to change it.
 -- While searching there's nothing to tap (the back button cancels).
 function Versus:listTapTargets()
+	if self.mode == "board" then
+		MobileControls.setTargets(nil) -- (a tap shows the next list; the back button closes it)
+		return
+	end
 	if self.mode ~= "menu" then
 		MobileControls.setTargets({})
 		return
@@ -1329,6 +1352,97 @@ function Versus:refreshLobby()
 		end
 	end
 	self:refreshValues()
+end
+
+-- the leaderboard: the top players by wins, best win streak and total score (multiplayer only)
+local BOARD_PAGES = {
+	{ key = "wins", title = "MOST WINS" },
+	{ key = "streak", title = "BEST STREAKS" },
+	{ key = "score", title = "TOP SCORES" },
+}
+
+function Versus:openBoard()
+	Audio.playOnce("confirmMenu", 0.6)
+	self.mode = "board"
+	self.dim.visible = true
+	self.boardIndex = self.boardIndex or 1
+	if not self.boardText then
+		local t = BitmapText.label("vcr-bmp")
+		t.Name = "Leaderboard"
+		t.Gutter = 0
+		t.Outline = 2
+		t.TextSize = 26
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.TextXAlignment = Enum.TextXAlignment.Center
+		t.TextYAlignment = Enum.TextYAlignment.Top
+		t.ZIndex = self.overlayZ + 1
+		t.Position = UDim2.fromScale(0.5, 0.30)
+		t.Size = UDim2.fromScale(0, 0)
+		t.Parent = self.root
+		self.boardText = t
+	end
+	self.boardText.Visible = true
+	self:boardPage(0)
+end
+
+function Versus:boardPage(delta: number)
+	if delta ~= 0 then
+		Audio.playOnce("scrollMenu", 0.4)
+	end
+	self.boardIndex = ((self.boardIndex or 1) - 1 + delta) % #BOARD_PAGES + 1
+	local page = BOARD_PAGES[self.boardIndex]
+	if self.searchTitle then
+		self.searchTitle:destroy()
+	end
+	local t = AtlasText.new(self.root, 0, GAME_H * 0.1, page.title, "bold")
+	t.zIndex = self.overlayZ
+	t:screenCenterX()
+	self.searchTitle = t
+	self.boardText.Text = "LOADING..."
+	Net.send("leaderboard", { key = page.key })
+end
+
+function Versus:onBoard(d: any)
+	if self.mode ~= "board" or type(d) ~= "table" then
+		return
+	end
+	local page = BOARD_PAGES[self.boardIndex or 1]
+	if d.key ~= page.key then
+		return
+	end
+	local lines = {}
+	for _, r in (if type(d.rows) == "table" then d.rows else {}) do
+		local name = string.upper(string.sub(tostring(r.name or "?"), 1, 16))
+		table.insert(lines, string.format("%2d. %-16s %9d", tonumber(r.rank) or 0, name, tonumber(r.value) or 0))
+	end
+	if #lines == 0 then
+		table.insert(lines, "NOBODY YET: WIN A MATCH TO BE FIRST!")
+	end
+	local me = if type(d.me) == "table" then d.me else {}
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		string.format(
+			"YOU: %d WINS   STREAK %d (BEST %d)   SCORE %d",
+			tonumber(me.wins) or 0,
+			tonumber(me.streak) or 0,
+			tonumber(me.best) or 0,
+			tonumber(me.score) or 0
+		)
+	)
+	table.insert(
+		lines,
+		if MobileControls.isTouchDevice() then "TAP FOR THE NEXT LIST" else "LEFT / RIGHT FOR THE OTHER LISTS"
+	)
+	self.boardText.Text = table.concat(lines, "\n")
+end
+
+function Versus:closeBoard()
+	Audio.playOnce("cancelMenu", 0.6)
+	if self.boardText then
+		self.boardText.Visible = false
+	end
+	self:stopSearching()
 end
 
 -- a message on the dimmed screen for a moment, then back to the menu
