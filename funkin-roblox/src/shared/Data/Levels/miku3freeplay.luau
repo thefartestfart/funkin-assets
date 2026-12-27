@@ -3,7 +3,7 @@ return {
 	version = "1.0.0",
 	name = "MIKU",
 	visible = false,
-	songs = { "endless-miku", "popipo", "aishite", "siu", "disappearance", "chug", "infinite" },
+	songs = { "popipo", "siu", "disappearance", "infinite" },
 	background = "#F9CF51",
 	props = {},
 	titleAsset = "storymenu/titles/miku2concert",

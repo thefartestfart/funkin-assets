@@ -68,18 +68,16 @@ os.makedirs(OUT)
 IMG_OUT = os.path.join(OUT, "images", "miku")
 copies = {
     "characters/ev_miku_assets": "characters/ev_miku_assets",
-    "characters/ev_miku_mad": "characters/ev_miku_mad",
     "characters/voca_miku": "characters/voca_miku",
     "characters/voca_bf": "characters/voca_bf",
     "characters/tricky_miku_assets": "characters/tricky_miku_assets",
-    "characters/GF_assets": "characters/GF_assets",
     "expo/carol_speaker": "characters/carol_speaker",
     "expo/gf_miku": "characters/gf_miku",
     "expo/voca/voca_gf": "characters/voca_gf",
     "NOTE_assets": "NOTE_assets",
 }
 for rel in ["nightsky", "backlight", "concerttop", "stadiumback", "speakers", "mainstage", "crowdbump",
-            "spotlightdance", "chance/focus_light", "chance/blacksocool", "chance/endless", "chance/Perfect",
+            "spotlightdance", "chance/focus_light", "chance/blacksocool", "chance/Perfect",
             "Songs/songstart", "voca/nightsky", "voca/backlight", "voca/concerttop", "voca/stadiumback",
             "voca/speakers", "voca/mainstage", "voca/crowd", "voca/hell"]:
     copies["expo/" + rel] = "stage/" + rel
@@ -93,7 +91,7 @@ for src_rel, dst_rel in copies.items():
         os.makedirs(os.path.dirname(d), exist_ok=True)
         shutil.copyfile(s, d)
 # Girl's legs: Stephano's grey-legs edits replace the mod's originals (same size and layout)
-shutil.copyfile(os.path.join(GREY, "GF_assets.png"), os.path.join(IMG_OUT, "characters", "GF_assets.png"))
+# (GF_assets is Chug's Girl, out for now) shutil.copyfile(os.path.join(GREY, "GF_assets.png"), os.path.join(IMG_OUT, "characters", "GF_assets.png"))
 shutil.copyfile(os.path.join(GREY, "gf_miku.png"), os.path.join(IMG_OUT, "characters", "gf_miku.png"))
 
 CH = os.path.join(IMG_OUT, "characters")
@@ -223,6 +221,10 @@ CHARS["miku-gf"] = dict(asset="GF_assets", icon="gf", flip=False, idle=("GF Danc
     anim("scared", "GF FEAR", go["scared"], looped=True)])
 
 BOX = {}
+# (Chug is out for now, 2026-12-27: its Miku and its Girl went with it)
+for cid in ("miku-mad", "miku-gf"):
+    CHARS.pop(cid)
+
 for cid, c in CHARS.items():
     xmlp = os.path.join(CH, c["asset"] + ".xml")
     BOX[cid] = idle_box(xmlp, c["idle"][0], c["idle"][1])
@@ -344,11 +346,12 @@ stage("mikuExpoVoca", "Miku Expo (Voca)", voca, ("bf-voca", 870, 300), ("miku-vo
       ("miku-gf-voca", 400, 100), bfcam=(-100, 75), dadcam=(150, 35))
 
 # endless: Miku plays, Carol on the speaker, the chance-time picture behind them
-endless = expo_props()
-endless.append(prop("chance", "miku/stage/chance/endless", -300, 10, 0.8, scale=1.35, z=100, anims=[
-    {"name": "deeznuts", "prefix": "golf chance time", "frameRate": 24, "looped": False}]))
-stage("mikuEndless", "Miku Expo (Endless)", endless, ("miku-playable", 870, 110), ("miku-carol", 100, 100),
-      ("miku-carol", 400, 130))
+# (Endless is out for now, 2026-12-27; its stage went with it)
+# endless = expo_props()
+# endless.append(prop("chance", "miku/stage/chance/endless", -300, 10, 0.8, scale=1.35, z=100, anims=[
+#     {"name": "deeznuts", "prefix": "golf chance time", "frameRate": 24, "looped": False}]))
+# stage("mikuEndless", "Miku Expo (Endless)", endless, ("miku-playable", 870, 110), ("miku-carol", 100, 100),
+#       ("miku-carol", 400, 130))
 
 # concert (Disappearance, PoPiPo, Aishite, SIU): the bunch of fans bobbing
 concert = expo_props()
@@ -362,21 +365,20 @@ main = [prop("stageBack", "stageback", -600, -200, 0.9, scale=1, z=10),
         prop("stageCurtains", "stagecurtains", -500, -300, 1.3, scale=0.9, z=30)]
 stage("mikuStage", "Stage (Miku)", main, ("miku-playable", 870, 110), ("miku-tricky", 100, 192),
       ("miku-carol", 400, 100), zoom=0.9, directory="week1")
-stage("mikuStageChug", "Stage (Chug)", main, ("bf", 870, 110), ("miku-mad", 100, 192), ("miku-gf", 400, 100), zoom=0.9, directory="week1")
+# (Chug is out for now, 2026-12-27)
+# stage("mikuStageChug", "Stage (Chug)", main, ("bf", 870, 110), ("miku-mad", 100, 192), ("miku-gf", 400, 100), zoom=0.9, directory="week1")
 
 # ------------------------------------------------------------------ songs
+# (the user took Chug, Endless and Aishite out, 2026-12-27)
 SONGS = [
     # id, chart folder, name, player, opponent, girlfriend, stage, diffs
     ("loid", "loid", "Loid", "bf", "miku", "miku-gf-expo", "mikuExpo"),
     ("endurance", "endurance", "Endurance", "bf", "miku", "miku-gf-expo", "mikuExpo"),
     ("voca", "voca", "Voca", "bf-voca", "miku-voca", "miku-gf-voca", "mikuExpoVoca"),
-    ("endless-miku", "endless", "Endless", "miku-playable", "miku-carol", "miku-carol", "mikuEndless"),
     ("popipo", "popipo", "PoPiPo", "bf", "miku", "miku-gf-expo", "mikuConcert"),
-    ("aishite", "aishite", "Aishite", "bf", "miku", "miku-gf-expo", "mikuConcert"),
     ("siu", "siu", "SIU", "bf", "miku", "miku-gf-expo", "mikuConcert"),
     ("disappearance", "disappearance", "Disappearance", "bf", "miku", "miku-gf-expo", "mikuConcert"),
     ("infinite", "infinite", "Infinite", "bf", "miku", "miku-gf-expo", "mikuExpo"),
-    ("chug", "chug", "Chug", "bf", "miku-mad", "miku-gf", "mikuStageChug"),
     ("tutorial-miku", "tutorial", "Tutorial (Miku)", "miku-playable", "miku-tricky", "miku-carol", "mikuStage"),
 ]
 DIFF_FILES = {"easy": "-easy", "normal": "", "hard": "-hard"}
@@ -433,7 +435,7 @@ for sid, folder, name, pl, op, gf, st in SONGS:
     sd = os.path.join(OUT, "songs", sid)
     os.makedirs(sd, exist_ok=True)
     shutil.copyfile(os.path.join(SRC, "songs", folder, "Inst.ogg"), os.path.join(sd, "Inst.ogg"))
-    shutil.copyfile(os.path.join(SRC, "songs", folder, "Voices.ogg"), os.path.join(sd, f"Voices-{pl}.ogg"))
+    shutil.copyfile(os.path.join(SRC, "songs", folder, "Voices.ogg"), os.path.join(sd, "Voices.ogg"))  # (one vocals track: the merge finds it by this name)
     report[sid] = {d: len(v) for d, v in notes.items()}
 
 # the stage script's sounds and Miku's game over (shared/sounds, shared/music; meekooTex for her game over)
@@ -447,15 +449,16 @@ for sub, names in (("sounds", ("Awww", "Crowd", "fnf_loss_sfx-miku")), ("music",
 # PlayState.beatHit: on beat N the text becomes line N if that line isn't empty, and a "-" clears it.
 # Written as the game's "Lyrics" chart events (Play/LyricsEvent.luau draws them), at Endless's 185 BPM.
 lyr = [l.rstrip("\r\n") for l in open(os.path.join(SRC, "data", "endless", "endlessLyrics.txt"), encoding="utf-8")]
-cp = os.path.join(OUT, "data/songs/endless-miku/endless-miku-chart.json")
-chart = load(cp)
-for beat, line in enumerate(lyr):
-    if line.strip() == "":
-        continue
-    chart["events"].append({"t": beat * 60000 / 185, "e": "Lyrics",
-                            "v": {"lyric": "" if line.strip() == "-" else line.strip(), "font": "vcr", "size": 32, "borderSize": 1}})
-chart["events"].sort(key=lambda e: e["t"])
-save("data/songs/endless-miku/endless-miku-chart.json", chart)
+if any(s[0] == "endless-miku" for s in SONGS):  # (Endless is out for now)
+    cp = os.path.join(OUT, "data/songs/endless-miku/endless-miku-chart.json")
+    chart = load(cp)
+    for beat, line in enumerate(lyr):
+        if line.strip() == "":
+            continue
+        chart["events"].append({"t": beat * 60000 / 185, "e": "Lyrics",
+                                "v": {"lyric": "" if line.strip() == "-" else line.strip(), "font": "vcr", "size": 32, "borderSize": 1}})
+    chart["events"].sort(key=lambda e: e["t"])
+    save("data/songs/endless-miku/endless-miku-chart.json", chart)
 
 # ------------------------------------------------------------------ story levels
 # the mod's StoryMenuState weekNames: "Learning" (its Tutorial) and "Concert Conundrum" (Loid, Endurance, Voca).
@@ -481,7 +484,7 @@ save("data/levels/miku2concert.json", {
 # the rest of the mod's Freeplay list (its order), Freeplay only
 save("data/levels/miku3freeplay.json", {
     "version": "1.0.0", "name": "MIKU", "visible": False,
-    "songs": ["endless-miku", "popipo", "aishite", "siu", "disappearance", "chug", "infinite"],
+    "songs": ["popipo", "siu", "disappearance", "infinite"],
     "background": "#F9CF51", "props": [], "titleAsset": "storymenu/titles/miku2concert"})
 for lid, src in (("miku1learning", "week0.png"), ("miku2concert", "week1.png")):
     d = os.path.join(OUT, "images", "storymenu", "titles", lid + ".png")

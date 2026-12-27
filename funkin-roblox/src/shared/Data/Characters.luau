@@ -1669,18 +1669,6 @@ return {
 		flipX = false,
 		name = "miku-girl-voca",
 	},
-	["miku-girl"] = {
-		id = "girl",
-		isPixel = false,
-		flipX = false,
-		name = "miku-girl",
-	},
-	["miku-mad"] = {
-		id = "mikumad",
-		isPixel = false,
-		flipX = false,
-		name = "miku-mad",
-	},
 	["miku-playable"] = {
 		id = "mikuev",
 		isPixel = false,

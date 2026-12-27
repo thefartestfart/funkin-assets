@@ -1181,6 +1181,11 @@ function Play:onNoteMiss(n: any)
 end
 
 function Play:ghostNoteMiss(direction: number)
+	-- ghost tapping (the options' Ghost Tapping, on by default): a key pressed with no note to hit
+	-- costs nothing, in every mode, multiplayer too (the arrow still shows the press)
+	if Preferences.ghostTapping then
+		return
+	end
 	-- (onNoteGhostMiss cancelled: VS Sonic.exe 2.5's rings take the miss)
 	if self.scripts:cancelsGhostMiss(direction) then
 		return

@@ -411,6 +411,11 @@ Config.CHARACTERS = {
 	{ id = "boy-fatal", name = "Boy (Fatality)" },
 	{ id = "boy-needle", name = "Boy (Needlem0use)" },
 	{ id = "boy-sunkeh", name = "Boy (Milk)" },
+	-- the Miku mod (Carol, who sits on the speakers, is left out at the user's word)
+	{ id = "miku", name = "Miku" },
+	{ id = "miku-voca", name = "Miku (Voca)" },
+	{ id = "boy-voca", name = "Boy (Voca)" },
+	{ id = "miku-tricky", name = "Tricky (Miku)" },
 }
 
 -- picks whose art faces the other way from Boy once placed (their mods draw or turn them unusually):
@@ -517,7 +522,6 @@ Config.STAGES = {
 	-- the Miku mod
 	{ id = "mikuExpo", name = "Miku Expo" },
 	{ id = "mikuExpoVoca", name = "Miku Expo (Voca)" },
-	{ id = "mikuEndless", name = "Miku Expo (Endless)" },
 	{ id = "mikuConcert", name = "Miku Concert" },
 }
 

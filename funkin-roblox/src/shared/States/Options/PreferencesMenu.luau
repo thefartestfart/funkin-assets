@@ -245,6 +245,14 @@ function PreferencesMenu:createPrefItems()
 		Preferences.downscroll
 	)
 	self:createPrefItemCheckbox(
+		"Ghost Tapping",
+		"When enabled, pressing a key with no note to hit doesn't count as a miss.",
+		function(value)
+			Preferences.ghostTapping = value
+		end,
+		Preferences.ghostTapping
+	)
+	self:createPrefItemCheckbox(
 		"Middlescroll",
 		"When enabled, your arrows sit in the middle of the screen.",
 		function(value)

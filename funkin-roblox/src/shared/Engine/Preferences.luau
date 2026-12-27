@@ -31,6 +31,7 @@ local DEFAULTS = {
 	mobileControls = defaultControls(),
 	mobileControlsChosen = false,
 	scrollSpeed = 0,
+	ghostTapping = true,
 }
 
 local Preferences = {
@@ -66,6 +67,8 @@ local Preferences = {
 	mobileControlsChosen = false,
 	-- the notes' speed: 0 is each song's own speed, else 0.5 to 4
 	scrollSpeed = 0,
+	-- a key pressed with no note to hit is no miss (no health or score lost)
+	ghostTapping = true,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
