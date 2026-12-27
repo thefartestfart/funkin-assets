@@ -141,6 +141,14 @@ local function rebind()
 	end
 	ContextActionService:UnbindAction("Funkin_Keys")
 	ContextActionService:BindActionAtPriority("Funkin_Keys", function(_, state, input)
+		-- (typing in the chat box isn't playing)
+		if
+			state == Enum.UserInputState.Begin
+			and UserInputService.GetFocusedTextBox
+			and UserInputService:GetFocusedTextBox()
+		then
+			return Enum.ContextActionResult.Pass
+		end
 		local actions = keyActions[input.KeyCode]
 		if actions then
 			for _, action in actions do

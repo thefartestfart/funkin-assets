@@ -114,7 +114,7 @@ function Net.bot(loadout: any, them: any)
 			song = loadout.song,
 			difficulty = loadout.difficulty,
 			startAt = workspace:GetServerTimeNow() + Config.START_DELAY_SECONDS,
-			side = "player",
+			side = them.side or "player",
 			them = them,
 			cpu = true,
 		})

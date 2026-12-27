@@ -85,7 +85,14 @@ end
 Hud.newIcon = newIcon
 
 -- player / opponent: character ids for the icons
-function Hud.new(parent: Instance, clock: any, playerChar: string, opponentChar: string, noteStyle: any, arrowControls: boolean?)
+function Hud.new(
+	parent: Instance,
+	clock: any,
+	playerChar: string,
+	opponentChar: string,
+	noteStyle: any,
+	arrowControls: boolean?
+)
 	local self = setmetatable({}, Hud) :: any
 	self.noteStyle = noteStyle or require(script.Parent.NoteStyles).get("funkin")
 	self.parent = parent
@@ -178,6 +185,9 @@ function Hud:setOpponentIcon(charId: string)
 	end
 	old:destroy()
 	self.iconP2 = newIcon(self.parent, charId, false)
+	if self.mirrored then
+		self.iconP2.flipX = not self.iconP2.flipX
+	end
 	self.iconP2.bopTween = nil
 	self:_placeIcons()
 end
@@ -190,7 +200,23 @@ function Hud:setPlayerIcon(charId: string)
 	end
 	old:destroy()
 	self.iconP1 = newIcon(self.parent, charId, true)
+	if self.mirrored then
+		self.iconP1.flipX = not self.iconP1.flipX
+	end
 	self.iconP1.bopTween = nil
+	self:_placeIcons()
+end
+
+-- a match played on the left side: my half of the bar, my icon and my score go to the left
+function Hud:mirror()
+	if self.mirrored then
+		return
+	end
+	self.mirrored = true
+	self.iconP1.flipX = not self.iconP1.flipX
+	self.iconP2.flipX = not self.iconP2.flipX
+	self.rightScoreX = self.scoreX
+	self.scoreX = self.barX - 4
 	self:_placeIcons()
 end
 
@@ -198,10 +224,17 @@ end
 function Hud:_placeIcons()
 	local value = self.healthLerp
 	local p = (100 - value / HEALTH_MAX * 100) * 0.01
-	local point = self.barX + self.barW * p
 	local p1, p2 = self.iconP1, self.iconP2
-	p1.x = point - ICON_POSITION_OFFSET
-	p2.x = point - (p2.width - ICON_POSITION_OFFSET)
+	if self.mirrored then
+		-- (a match played on the left: my side of the bar is the left one)
+		local point = self.barX + self.barW * (1 - p)
+		p2.x = point - ICON_POSITION_OFFSET
+		p1.x = point - (p1.width - ICON_POSITION_OFFSET)
+	else
+		local point = self.barX + self.barW * p
+		p1.x = point - ICON_POSITION_OFFSET
+		p2.x = point - (p2.width - ICON_POSITION_OFFSET)
+	end
 	p1.y = self.barY - p1.height / 2
 	p2.y = self.barY - p2.height / 2
 end
@@ -268,8 +301,13 @@ function Hud:render(camera: any, alpha: number?)
 	bg:render(camera)
 	local filled = math.clamp(self.healthLerp / HEALTH_MAX, 0, 1)
 	local redW = self.barW * (1 - filled)
-	Sprite.place(self.red, camera, self.barX, self.barY, redW, self.barH)
-	Sprite.place(self.green, camera, self.barX + redW, self.barY, self.barW - redW, self.barH)
+	if self.mirrored then
+		Sprite.place(self.green, camera, self.barX, self.barY, self.barW - redW, self.barH)
+		Sprite.place(self.red, camera, self.barX + self.barW - redW, self.barY, redW, self.barH)
+	else
+		Sprite.place(self.red, camera, self.barX, self.barY, redW, self.barH)
+		Sprite.place(self.green, camera, self.barX + redW, self.barY, self.barW - redW, self.barH)
+	end
 	self.red.Visible = redW > 0 and a > 0
 	self.green.Visible = self.barW - redW > 0 and a > 0
 	self.red.BackgroundTransparency = 1 - a

@@ -32,6 +32,14 @@
       "FunkinServer": {
         "$path": "src/server"
       }
+    },
+    "TextChatService": {
+      "$className": "TextChatService",
+      "$properties": {
+        "ChatVersion": "TextChatService",
+        "CreateDefaultTextChannels": true,
+        "CreateDefaultCommands": true
+      }
     }
   }
 }

@@ -56,13 +56,14 @@ local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
 local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
 	{ id = "cpu", text = "Vs Bot", label = "PRACTICE" },
-	{ id = "character", label = "CHARACTER", list = VersusConfig.CHARACTERS },
+	{ id = "character", label = "CHARACTER", list = VersusConfig.withRandom(VersusConfig.CHARACTERS) },
 	{ id = "cpuCharacter", label = "BOT CHARACTER", list = VersusConfig.CPU_CHARACTERS },
-	{ id = "stage", label = "BACKGROUND", list = VersusConfig.STAGES },
-	{ id = "noteskin", label = "NOTE SKIN", list = VersusConfig.NOTESKINS },
-	{ id = "splash", label = "NOTE SPLASH", list = VersusConfig.SPLASHES },
-	{ id = "song", label = "SONG", list = VersusConfig.SONGS },
-	{ id = "difficulty", label = "DIFFICULTY", list = VersusConfig.difficultyList(VersusConfig.DEFAULT_LOADOUT.song) },
+	{ id = "side", label = "SIDE", list = VersusConfig.withRandom(VersusConfig.SIDES) },
+	{ id = "stage", label = "BACKGROUND", list = VersusConfig.withRandom(VersusConfig.STAGES) },
+	{ id = "noteskin", label = "NOTE SKIN", list = VersusConfig.withRandom(VersusConfig.NOTESKINS) },
+	{ id = "splash", label = "NOTE SPLASH", list = VersusConfig.withRandom(VersusConfig.SPLASHES) },
+	{ id = "song", label = "SONG", list = VersusConfig.withRandom(VersusConfig.SONGS) },
+	{ id = "difficulty", label = "DIFFICULTY", list = VersusConfig.difficultyRow(VersusConfig.DEFAULT_LOADOUT.song) },
 }
 
 -- the opponent of a song's chart, for the song capsule's little picture
@@ -189,7 +190,6 @@ function Versus:create(layer: Frame)
 	-- your character, where Freeplay's DJ stands: over the card and its moving words, under the
 	-- background preview
 	self.charLayer = layerFrame(root, "CharacterPreview", self:nextZ())
-
 
 	-- the backdrop, and its black copy that slides in first
 	local backingImage = self.backingImage
@@ -443,10 +443,20 @@ end
 
 function Versus:refreshValues()
 	-- the difficulty row offers what the picked song has
-	self.loadout.difficulty = VersusConfig.pickDifficulty(self.loadout.song, self.loadout.difficulty)
+	local row = VersusConfig.difficultyRow(self.loadout.song)
+	local d = self.loadout.difficulty
+	local has = false
+	for _, e in row do
+		if e.id == d then
+			has = true
+		end
+	end
+	if not has then
+		self.loadout.difficulty = VersusConfig.pickDifficulty(self.loadout.song, d)
+	end
 	for _, item in self.capsules do
 		if item.row.id == "difficulty" then
-			item.row.list = VersusConfig.difficultyList(self.loadout.song)
+			item.row.list = row
 		end
 	end
 	for _, item in self.capsules do
@@ -460,7 +470,10 @@ function Versus:refreshValues()
 		if row.list then
 			item:fitText()
 		end
-		if row.id == "character" then
+		if row.id == "character" and self.loadout.character == "random" then
+			item.iconValid = false
+			item.pixelIcon.visible = false
+		elseif row.id == "character" then
 			pickIcon(item, self.loadout.character)
 		elseif row.id == "cpuCharacter" then
 			if self.loadout.cpuCharacter ~= "random" then
@@ -469,6 +482,9 @@ function Versus:refreshValues()
 				item.iconValid = false
 				item.pixelIcon.visible = false
 			end
+		elseif row.id == "song" and self.loadout.song == "random" then
+			item.iconValid = false
+			item.pixelIcon.visible = false
 		elseif row.id == "song" then
 			local entry = VersusConfig.songEntry(self.loadout.song)
 			local icon = songIcon(if entry then entry.songId else self.loadout.song)
@@ -586,6 +602,9 @@ function Versus:buildStagePreview()
 		self.stagePreview = nil
 	end
 	local id = self.loadout.stage
+	if id == "random" then
+		return -- (nothing to show until the match picks one)
+	end
 	local ok, stage = pcall(Stage.new, self.stageWorld, id, {})
 	if not ok or not stage then
 		warn("[Funkin] Versus: background preview " .. tostring(id) .. " failed: " .. tostring(stage))
@@ -646,7 +665,13 @@ end
 -- the character dancing on the card, the note skin's receptors and now and then a splash
 function Versus:buildPreview()
 	self:clearPreview()
-	local ok, c = pcall(Character.new, self.charLayer, self.loadout.character, "boy")
+	-- (a Random pick shows Boy until the match picks one)
+	local ok, c = pcall(
+		Character.new,
+		self.charLayer,
+		if self.loadout.character == "random" then "boy" else self.loadout.character,
+		"boy"
+	)
 	if ok and c then
 		c:placeOnStage({ position = { 0, 0 }, scale = 1 })
 		-- every pick faces the same way as Boy
@@ -686,8 +711,14 @@ function Versus:buildPreview()
 		c.zIndex = 1
 		self.char = c
 	end
-	local line = Strumline.new(self.strumLayer, true, 1, {}, self.loadout.noteskin)
-	line:setSplashStyle(self.loadout.splash)
+	local line = Strumline.new(
+		self.strumLayer,
+		true,
+		1,
+		{},
+		if self.loadout.noteskin == "random" then "funkin" else self.loadout.noteskin
+	)
+	line:setSplashStyle(if self.loadout.splash == "random" then "funkin" else self.loadout.splash)
 	line:setPosition(STRUM_X, STRUM_Y)
 	for _, st in line.strums do
 		st.alpha = 1
@@ -719,6 +750,8 @@ function Versus:pick()
 		Audio.playOnce("confirmMenu", 0.7)
 		cur:confirm()
 		self.backingCard:confirm()
+		-- every Random row is picked for real now, once, so the other player gets the same picks
+		self.resolved = VersusConfig.resolveRandom(self.loadout)
 		self.clock:wait(0.6, function()
 			if id == "quick" then
 				self:startSearching("LOOKING FOR AN OPPONENT", true)
@@ -730,7 +763,8 @@ function Versus:pick()
 				end
 				local cpuChar = { id = cpuId }
 				local skin = VersusConfig.NOTESKINS[math.random(1, #VersusConfig.NOTESKINS)]
-				Net.bot(self.loadout, {
+				Net.bot(self.resolved, {
+					side = if self.resolved.side == "left" then "opponent" else "player",
 					name = "Bot",
 					character = cpuChar.id,
 					noteskin = skin.id,
@@ -762,7 +796,7 @@ function Versus:startSearching(text: string, send: boolean)
 	self.dim.visible = true
 	self:bigWords("SEARCHING")
 	if send then
-		Net.send("quick", self.loadout)
+		Net.send("quick", self.resolved or VersusConfig.resolveRandom(self.loadout))
 	end
 end
 
@@ -801,9 +835,8 @@ function Versus:onMatch(d: any)
 	self.dim.visible = true
 	self:bigWords("VS " .. string.upper(themName))
 	-- the song entry (a song id, or "<song>:<mix>"), and its difficulty
-	local songEntryId = if type(d.song) == "string" and VersusConfig.songEntry(d.song)
-		then d.song
-		else self.loadout.song
+	local mine = self.resolved or VersusConfig.resolveRandom(self.loadout)
+	local songEntryId = if type(d.song) == "string" and VersusConfig.songEntry(d.song) then d.song else mine.song
 	local entry = VersusConfig.songEntry(songEntryId)
 	local difficulty =
 		VersusConfig.pickDifficulty(songEntryId, if type(d.difficulty) == "string" then d.difficulty else nil)
@@ -815,14 +848,16 @@ function Versus:onMatch(d: any)
 		variation = if entry then entry.variation else "default",
 		versus = {
 			side = if d.side == "opponent" then "opponent" else "player",
-			stage = self.loadout.stage,
+			-- (on the left: on the background's opponent spot, with the left arrows)
+			swapped = d.side == "opponent",
+			stage = mine.stage,
 			startAt = tonumber(d.startAt) or (workspace:GetServerTimeNow() + 5),
 			loadout = table.clone(self.loadout),
 			me = {
 				name = Net.localName(),
-				character = self.loadout.character,
-				noteskin = self.loadout.noteskin,
-				splash = self.loadout.splash,
+				character = mine.character,
+				noteskin = mine.noteskin,
+				splash = mine.splash,
 			},
 			them = {
 				name = themName,
@@ -832,10 +867,50 @@ function Versus:onMatch(d: any)
 			},
 		},
 	}
-	self.clock:wait(1.5, function()
-		local Play = require(PlayFolder :: ModuleScript) :: any
-		self.manager:switch(Play, args)
-	end)
+	-- the song's notes must be there before it starts: a chart Roblox hasn't sent this game yet is
+	-- waited for (a few seconds at most), and a match with none at all doesn't start
+	local ChartLoader = require(PlayFolder:FindFirstChild("ChartLoader") :: ModuleScript) :: any
+	local t0 = os.clock()
+	local function hasNotes(): boolean
+		local ok, chart = pcall(ChartLoader.load, args.songId, args.variation, args.difficulty)
+		return ok and type(chart) == "table" and type(chart.notes) == "table" and #chart.notes > 0
+	end
+	local function gameLoaded(): boolean
+		local ok, loaded = pcall(function()
+			return game:IsLoaded()
+		end)
+		return not ok or loaded
+	end
+	local function check()
+		-- (a player who just joined may still be getting the game's files from Roblox, the charts
+		-- among them: those come first)
+		local waited = os.clock() - t0
+		if (not gameLoaded() or not hasNotes()) and waited < 36 then
+			self.clock:wait(0.25, check)
+			return
+		end
+		if not hasNotes() then
+			warn(
+				string.format(
+					"[Funkin] Versus: no notes for %s %s %s; the match can't start",
+					tostring(args.songId),
+					tostring(args.variation),
+					tostring(args.difficulty)
+				)
+			)
+			self.statusText = "THIS SONG'S NOTES DIDN'T LOAD"
+			Net.send("leave")
+			self.clock:wait(2.5, function()
+				self:stopSearching()
+			end)
+			return
+		end
+		self.clock:wait(math.max(0, 1.5 - waited), function()
+			local Play = require(PlayFolder :: ModuleScript) :: any
+			self.manager:switch(Play, args)
+		end)
+	end
+	check()
 end
 
 ------------------------------------------------------------------------

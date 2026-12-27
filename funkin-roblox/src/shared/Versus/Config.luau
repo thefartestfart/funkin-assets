@@ -446,6 +446,7 @@ Config.SPLASHES = {
 Config.DEFAULT_LOADOUT = {
 	character = "boy",
 	cpuCharacter = "random",
+	side = "right",
 	stage = "mainStage",
 	noteskin = "funkin",
 	splash = "funkin",
@@ -500,7 +501,88 @@ local VALID = {
 	noteskin = ids(Config.NOTESKINS),
 	splash = ids(Config.SPLASHES),
 	song = ids(Config.SONGS),
+	side = { right = true, left = true },
 }
+-- every row can be left to chance: "random" is picked for real when the match starts (resolveRandom)
+for _, key in { "character", "stage", "noteskin", "splash", "song", "side" } do
+	VALID[key].random = true
+end
+
+Config.RANDOM = { id = "random", name = "Random" }
+-- which side a player plays on: the right (the song's player part) or the left (its opponent part)
+Config.SIDES = { { id = "right", name = "Right" }, { id = "left", name = "Left" } }
+
+-- a list with Random first, for the menu's rows
+function Config.withRandom(list: { any }): { any }
+	local out = { Config.RANDOM }
+	for _, e in list do
+		if e.id ~= "random" then
+			table.insert(out, e)
+		end
+	end
+	return out
+end
+
+-- every difficulty any song has, for the difficulty row while the song is Random
+local function allDifficulties(): { any }
+	local seen, out = {}, {}
+	for _, e in Config.SONGS do
+		local entry = songById[e.id]
+		for _, d in (entry and entry.difficulties) or {} do
+			if not seen[d] then
+				seen[d] = true
+				table.insert(out, { id = d, name = string.upper(string.sub(d, 1, 1)) .. string.sub(d, 2) })
+			end
+		end
+	end
+	return out
+end
+
+-- the difficulty row: Random, then what the song has (with a Random song, every difficulty; the
+-- song that comes up plays the one picked when it has it, else Hard)
+function Config.difficultyRow(songEntryId: string): { any }
+	return Config.withRandom(if songEntryId == "random" then allDifficulties() else Config.difficultyList(songEntryId))
+end
+
+local function pickFrom(list: { any }): string
+	local pool = {}
+	for _, e in list do
+		if e.id ~= "random" then
+			table.insert(pool, e.id)
+		end
+	end
+	return pool[math.random(1, math.max(#pool, 1))] or "random"
+end
+
+-- the loadout with every Random picked for real (the background, note skin and splash among the
+-- ones offered, the song among the songs, then a difficulty that song has)
+function Config.resolveRandom(l: { [string]: string }): { [string]: string }
+	local out = table.clone(l)
+	if out.character == "random" then
+		out.character = pickFrom(Config.CHARACTERS)
+	end
+	if out.stage == "random" then
+		out.stage = pickFrom(Config.STAGES)
+	end
+	if out.noteskin == "random" then
+		out.noteskin = pickFrom(Config.NOTESKINS)
+	end
+	if out.splash == "random" then
+		out.splash = pickFrom(Config.SPLASHES)
+	end
+	if out.song == "random" then
+		out.song = pickFrom(Config.SONGS)
+	end
+	if out.side == "random" then
+		out.side = if math.random() < 0.5 then "left" else "right"
+	end
+	if out.difficulty == "random" then
+		out.difficulty = pickFrom(Config.difficultyList(out.song))
+	else
+		out.difficulty = Config.pickDifficulty(out.song, out.difficulty)
+	end
+	return out
+end
 
 -- a loadout sent over the network, with anything unknown put back to the default
 function Config.cleanLoadout(l: any): { [string]: string }
@@ -512,7 +594,12 @@ function Config.cleanLoadout(l: any): { [string]: string }
 		end
 	end
 	local d = if type(l) == "table" then l.difficulty else nil
-	out.difficulty = Config.pickDifficulty(out.song, if type(d) == "string" then d else nil)
+	if d == "random" or out.song == "random" then
+		-- (left to chance, or kept for a Random song: resolveRandom settles it)
+		out.difficulty = if type(d) == "string" then d else "hard"
+	else
+		out.difficulty = Config.pickDifficulty(out.song, if type(d) == "string" then d else nil)
+	end
 	return out
 end
 

@@ -32,6 +32,8 @@ local Trim = require(Funkin.Versus.Trim)
 local Assets = require(Engine.Assets)
 
 local GAME_W, GAME_H = Canvas.WIDTH, Canvas.HEIGHT
+-- where the middle of the stock note skin's receptors sits below the strumline's own line
+local STRUM_MID = 82.6
 local HIT_WINDOW_MS = 160
 local DELAY = VersusConfig.REMOTE_DISPLAY_DELAY_MS
 -- how long a note of theirs waits for their message after it reaches the receptors
@@ -98,8 +100,9 @@ local function maxPointsOf(notes: { any }?): number
 end
 
 local function fairOf(points: number, maxPoints: number): number
+	-- (no notes on a side scores nothing: a chart that didn't load is never a perfect game)
 	if maxPoints <= 0 then
-		return FAIR_MAX
+		return 0
 	end
 	return math.clamp(math.floor(FAIR_MAX * points / maxPoints + 0.5), 0, FAIR_MAX)
 end
@@ -140,6 +143,32 @@ function Versus.new(play: any): any
 	-- their note splashes, and mine, can come from another note style than the notes
 	play.playerStrumline:setSplashStyle(v.me.splash)
 	play.opponentStrumline:setSplashStyle(v.them.splash)
+
+	-- a player on the left: my arrows on the left and theirs on the right, my half of the health bar
+	-- on the left
+	if v.swapped then
+		local p, o = play.playerStrumline, play.opponentStrumline
+		local px, ox = p.x, o.x
+		p:setPosition(ox, p.y)
+		o:setPosition(px, o.y)
+		if play.hud then
+			play.hud:mirror()
+		end
+	end
+
+	-- both players' receptors at the same height whatever the note skin (each skin has its own
+	-- picture sizes and offsets): the middle of every skin's receptors goes where the stock
+	-- skin's middle is, and its notes move with them
+	for _, line in { play.playerStrumline, play.opponentStrumline } do
+		local st = line and line.strums and line.strums[1]
+		if st and (st.height or 0) > 0 then
+			local mid = st.y + st.height / 2
+			local want = line.y + STRUM_MID
+			if math.abs(mid - want) > 1 then
+				line:setPosition(line.x, line.y + (want - mid))
+			end
+		end
+	end
 
 	-- name tags over the two characters
 	self.myTag = nameTag(play.gameLayer, v.me.name, Color3.fromRGB(120, 220, 255))
@@ -437,7 +466,10 @@ function Versus:update(dt: number)
 			self:backToLobby()
 		else
 			self.leaveTimer = 2
-			self:showBanner(if MobileControls.isTouchDevice() then "TAP PAUSE AGAIN TO LEAVE" else "BACK AGAIN TO LEAVE", 2)
+			self:showBanner(
+				if MobileControls.isTouchDevice() then "TAP PAUSE AGAIN TO LEAVE" else "BACK AGAIN TO LEAVE",
+				2
+			)
 		end
 	end
 	if self.bannerTimer then
@@ -544,13 +576,23 @@ function Versus:placeCharacter(slot: string)
 	if not c or not c.placeOnStage then
 		return
 	end
+	-- (a player who picked the left side stands on the background's opponent spot, and the other
+	-- player on its player spot)
+	local spot = self:spotOf(slot)
 	local sdata = Assets.getData("Stages/" .. self.v.stage)
-	local sd = sdata and sdata.characters and sdata.characters[slot]
+	local sd = sdata and sdata.characters and sdata.characters[spot]
 	if sd then
 		c:placeOnStage(sd)
 	end
 	-- (a background can hide its own player, like Sunshine's black stage: a pick is always seen)
 	c.alpha = 1
+	-- (a pick on a flying spot stands on the floor, so it's drawn in front of the floor's props as
+	-- the other side's character is)
+	local fly = FLYING[self.v.stage]
+	local other = sdata and sdata.characters and sdata.characters[if spot == "boy" then "dad" else "boy"]
+	if fly and fly.slot == spot and other then
+		c.zIndex = (other.zIndex or 0) + 1
+	end
 	c:dance(true)
 	-- the one exception to its own size: a pixel pick from Last Chance on a normal background, or
 	-- a normal pick on Last Chance's pixel backgrounds (drawn for a camera 5.5 times closer). It is
@@ -566,19 +608,23 @@ function Versus:placeCharacter(slot: string)
 	if c.render then
 		c:render(nil)
 	end
-	local ref = self:refFeet(slot)
+	local ref = self:refFeet(spot)
 	local l, _, r, b = drawnBox(c)
 	if ref and l then
 		local dx, dy = ref[1] - (l + r) / 2, ref[2] - b
 		c.x += dx
 		c.y += dy
 		c.originalX, c.originalY = c.x, c.y
-		if c.cameraFocusX then
-			c.cameraFocusX += dx
-			c.cameraFocusY += dy
-			if c.focusSet then
-				c:focusSet()
-			end
+	end
+	-- the camera looks at the middle of what is drawn, a little above it (a character's own camera
+	-- offsets are made for its own song, where it can fly or stand far off; here both stand on
+	-- the floor)
+	local fl, ft, fr, fb = drawnBox(c)
+	if fl then
+		c.cameraFocusX = (fl + fr) / 2
+		c.cameraFocusY = ft + (fb - ft) * 0.45
+		if c.focusSet then
+			c:focusSet()
 		end
 	end
 end
@@ -670,26 +716,42 @@ end
 -- the two face each other: the one on the left faces right. A character
 -- faces right in the opponent's slot with its data's own flip, unless its art faces the other way
 -- (Config.FACE_FIX, such as Last Chance's characters, drawn for a stage with the sides swapped)
+function Versus:spotOf(slot: string): string
+	if self.v.swapped then
+		return if slot == "boy" then "dad" else "boy"
+	end
+	return slot
+end
+
 function Versus:faceEachOther()
-	-- (which side is on the left comes from where the background's own pair stands: Last
-	-- Chance's stages put the player on the left)
-	local fb, fd = self:refFeet("boy"), self:refFeet("dad")
-	local boyLeft = fb ~= nil and fd ~= nil and fb[1] < fd[1]
+	local cb, cd = self.play.stage:getCharacter("boy"), self.play.stage:getCharacter("dad")
+	if not (cb and cd) then
+		return
+	end
+	local bl, _, br = drawnBox(cb)
+	local dl, _, dr = drawnBox(cd)
+	local boyLeft = bl ~= nil and dl ~= nil and (bl + br) < (dl + dr)
 	for _, slot in { "boy", "dad" } do
 		local c = self.play.stage:getCharacter(slot)
-		if c then
-			local wantRight = if slot == "dad" then not boyLeft else boyLeft
-			local dataFlip = c.data and c.data.flipX == true
-			local art = VersusConfig.FACE_FIX[c.charId] == true
-			c.flipX = if wantRight ~= art then dataFlip else not dataFlip
-		end
+		local wantRight = if slot == "dad" then not boyLeft else boyLeft
+		local dataFlip = c.data and c.data.flipX == true
+		local art = VersusConfig.FACE_FIX[c.charId] == true
+		-- (a character drawn facing right in the opponent's slot keeps its data's own flip there; the
+		-- player's slot turns it the other way)
+		local base = if slot == "dad" then dataFlip else not dataFlip
+		local facesRight = if slot == "dad" then not art else art
+		c.flipX = if wantRight == facesRight then base else not base
 	end
 end
 
 -- after a restart puts the background back: both stand on their spots again, facing each other,
 -- with the background's own zoom
 function Versus:fitCamera()
+	for _, slot in { "boy", "dad" } do
+		self:placeCharacter(slot)
+	end
 	self:faceEachOther()
+	-- (turning a character moves what is drawn inside its frame: stand both on their spots again)
 	for _, slot in { "boy", "dad" } do
 		self:placeCharacter(slot)
 	end
@@ -704,14 +766,35 @@ function Versus:render()
 	local play = self.play
 	local cam = play.camGame
 	local z = cam.zoom or 1
-	-- the names go with the score lines (a tag over a big character's head ended up mid-screen)
-	self.myTag.Visible = false
-	self.theirTag.Visible = false
-	-- their line sits by their own arrows (under them, or over them with downscroll), so it never
-	-- runs into mine under the health bar or behind the icons
-	local o = play.opponentStrumline
-	local ty = if Preferences.downscroll then o.y - 30 else o.y + 140
-	Sprite.place(self.theirScoreText, play.camHUD, o.x + 6, ty, 0, 0)
+	-- the names over each character's head (kept on screen when the head is above it)
+	for _, pair in { { "boy", self.myTag }, { "dad", self.theirTag } } do
+		local c = play.stage:getCharacter(pair[1])
+		local tag = pair[2]
+		local l, t, r = nil, nil, nil
+		if c and c.visualBox then
+			l, t, r = c:visualBox()
+		end
+		if l then
+			local x = (l + r) / 2 - (cam.scrollX or 0) * (c.scrollX or 1)
+			local y = t - 12 - (cam.scrollY or 0) * (c.scrollY or 1)
+			local top = (40 - GAME_H / 2) / z + GAME_H / 2
+			Sprite.place(tag, cam, x, math.max(y, top), 0, 0)
+			tag.Visible = true
+			tag.TextSize = math.max(14, 24 * math.sqrt(z))
+		else
+			tag.Visible = false
+		end
+	end
+	-- their score line at the left end of the health bar, mine at the right end
+	local hud = play.hud
+	Sprite.place(
+		self.theirScoreText,
+		play.camHUD,
+		if hud.mirrored then hud.rightScoreX else hud.barX - 4,
+		hud.scoreY,
+		0,
+		0
+	)
 	if self.banner then
 		self.banner:render(nil)
 	end
@@ -769,7 +852,12 @@ function Versus:onOpponentLeft()
 			self:showResults({
 				reason = "left",
 				results = {
-					me = { name = mine, score = self:fairScore(), misses = play.tallies.missed, accuracy = accuracyOf(play.tallies) or 1 },
+					me = {
+						name = mine,
+						score = self:fairScore(),
+						misses = play.tallies.missed,
+						accuracy = accuracyOf(play.tallies) or 1,
+					},
 				},
 			})
 		end
@@ -827,9 +915,13 @@ function Versus:showResults(msg: any)
 			)
 		)
 	end
-	table.insert(lines, "Each score is out of 1000000 for that side's own notes")
 	table.insert(lines, "")
-	table.insert(lines, if MobileControls.isTouchDevice() then "Tap anywhere to go back" else "Press " .. Controls.buttonName("ACCEPT") .. " to go back")
+	table.insert(
+		lines,
+		if MobileControls.isTouchDevice()
+			then "Tap anywhere to go back"
+			else "Press " .. Controls.buttonName("ACCEPT") .. " to go back"
+	)
 	local label = Instance.new("TextLabel")
 	label.Name = "VersusResults"
 	label.BackgroundTransparency = 0.35

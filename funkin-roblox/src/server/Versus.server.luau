@@ -126,7 +126,10 @@ local function startMatch(a: Player, b: Player)
 	stopWaiting(a)
 	stopWaiting(b)
 	-- the song: one of the two players' picks, at random
-	local la, lb = loadouts[a] or Config.cleanLoadout(nil), loadouts[b] or Config.cleanLoadout(nil)
+	-- (a Random the player's game didn't settle is picked here, so both players see the same picks)
+	local la = Config.resolveRandom(loadouts[a] or Config.cleanLoadout(nil))
+	local lb = Config.resolveRandom(loadouts[b] or Config.cleanLoadout(nil))
+	loadouts[a], loadouts[b] = la, lb
 	local pickA = math.random() < 0.5
 	local song = if pickA then la.song else lb.song
 	local difficulty = if pickA then la.difficulty else lb.difficulty
@@ -146,17 +149,26 @@ local function startMatch(a: Player, b: Player)
 	task.delay(Config.READY_TIMEOUT_SECONDS, function()
 		startCountdown(m)
 	end)
-	-- the first player sings the chart's player notes, the second the opponent's
-	send(
-		a,
-		"match",
-		{ song = song, difficulty = difficulty, startAt = m.startAt, side = "player", them = publicInfo(b) }
-	)
-	send(
-		b,
-		"match",
-		{ song = song, difficulty = difficulty, startAt = m.startAt, side = "opponent", them = publicInfo(a) }
-	)
+	-- each player's side: the one they picked (Right sings the chart's player notes, Left its
+	-- opponent's); when both picked the same side, a coin flip says who gets it
+	local aRight = la.side ~= "left"
+	if (la.side == "left") == (lb.side == "left") then
+		aRight = math.random() < 0.5
+	end
+	send(a, "match", {
+		song = song,
+		difficulty = difficulty,
+		startAt = m.startAt,
+		side = if aRight then "player" else "opponent",
+		them = publicInfo(b),
+	})
+	send(b, "match", {
+		song = song,
+		difficulty = difficulty,
+		startAt = m.startAt,
+		side = if aRight then "opponent" else "player",
+		them = publicInfo(a),
+	})
 end
 
 local function otherIn(m: Match, p: Player): Player?

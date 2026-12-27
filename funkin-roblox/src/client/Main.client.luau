@@ -37,6 +37,8 @@ if Config.HIDE_ROBLOX_UI then
 	task.spawn(function()
 		for _ = 1, 20 do
 			if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.All, false) then
+				-- (Roblox's chat stays: players can talk in the menus and in songs, phones too)
+				pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Chat, true)
 				break
 			end
 			task.wait(0.25)
