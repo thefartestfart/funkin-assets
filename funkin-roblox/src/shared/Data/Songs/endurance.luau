@@ -28,7 +28,7 @@ return {
 				opponentVocals = {},
 			},
 			stage = "mikuExpo",
-			noteStyle = "miku",
+			noteStyle = "funkin",
 			ratings = {
 				easy = 0,
 				normal = 0,

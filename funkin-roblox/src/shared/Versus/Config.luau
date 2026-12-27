@@ -538,7 +538,6 @@ Config.NOTESKINS = {
 	{ id = "seek", name = "Hide and Seek" },
 	{ id = "sonicblue", name = "Sonic Blue" },
 	{ id = "lastchance", name = "Last Chance" },
-	{ id = "miku", name = "Miku" },
 }
 -- splashes: only the styles that have splash art of their own
 Config.SPLASHES = {

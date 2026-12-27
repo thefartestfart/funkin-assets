@@ -402,7 +402,12 @@ return {
 				"holdCoverStartPurpleRed",
 			},
 			hold = { "holdCoverPurpleRed", "holdCoverBlueGreen", "holdCoverBlueGreen", "holdCoverPurpleRed" },
-			finish = { "holdCoverEndPurpleRed", "holdCoverEndBlueGreen", "holdCoverEndBlueGreen", "holdCoverEndPurpleRed" },
+			finish = {
+				"holdCoverEndPurpleRed",
+				"holdCoverEndBlueGreen",
+				"holdCoverEndBlueGreen",
+				"holdCoverEndPurpleRed",
+			},
 		},
 		countdown = {
 			sounds = {
@@ -610,7 +615,12 @@ return {
 			},
 		},
 		cover = {
-			atlases = { "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe" },
+			atlases = {
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+			},
 			scale = 1,
 			alpha = 1,
 			enabled = true,
@@ -680,7 +690,12 @@ return {
 			},
 		},
 		cover = {
-			atlases = { "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe" },
+			atlases = {
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+			},
 			scale = 1,
 			alpha = 1,
 			enabled = true,
@@ -1358,7 +1373,12 @@ return {
 			},
 		},
 		cover = {
-			atlases = { "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe" },
+			atlases = {
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+			},
 			scale = 1,
 			alpha = 1,
 			enabled = true,
@@ -1505,7 +1525,12 @@ return {
 			},
 		},
 		cover = {
-			atlases = { "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe" },
+			atlases = {
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+			},
 			scale = 1,
 			alpha = 1,
 			enabled = true,
@@ -1582,7 +1607,12 @@ return {
 			},
 		},
 		cover = {
-			atlases = { "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe" },
+			atlases = {
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+			},
 			scale = 1,
 			alpha = 1,
 			enabled = true,
@@ -1807,7 +1837,12 @@ return {
 			},
 		},
 		cover = {
-			atlases = { "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe", "noteskins/holdCoverExe" },
+			atlases = {
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+				"noteskins/holdCoverExe",
+			},
 			scale = 1,
 			alpha = 1,
 			enabled = true,
@@ -1910,37 +1945,5 @@ return {
 			},
 		},
 		popupsHidden = true,
-	},
-	miku = {
-		id = "miku",
-		fallback = "funkin",
-		note = {
-			atlas = "miku/NOTE_assets",
-			scale = 0.7,
-			pixel = false,
-			animated = false,
-			prefixes = { "purple alone", "blue alone", "green alone", "red alone" },
-		},
-		strum = {
-			atlas = "miku/NOTE_assets",
-			scale = 0.7,
-			offsets = { 0, 0 },
-			static = { "arrowLEFT", "arrowDOWN", "arrowUP", "arrowRIGHT" },
-			press = { "left press", "down press", "up press", "right press" },
-			confirm = { "left confirm", "down confirm", "up confirm", "right confirm" },
-		},
-		hold = {
-			grid = "miku/NOTE_hold_assets",
-			scale = 0.7,
-			frameW = 50,
-			frameH = 64,
-			endOffset = 0.5,
-			bottomClip = 0.9,
-			offsets = { 0, 0 },
-		},
-		countdown = {
-			sounds = { "", "", "", "" },
-			hidden = true,
-		},
 	},
 }

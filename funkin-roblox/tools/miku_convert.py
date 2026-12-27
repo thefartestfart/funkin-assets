@@ -90,7 +90,7 @@ copies = {
     "expo/carol_speaker": "characters/carol_speaker",
     "expo/gf_miku": "characters/gf_miku",
     "expo/voca/voca_gf": "characters/voca_gf",
-    "NOTE_assets": "NOTE_assets",
+    # (no NOTE_assets: the Miku songs use the default note skin, at the user's word, 2026-12-27)
 }
 for rel in ["nightsky", "backlight", "concerttop", "stadiumback", "speakers", "mainstage", "crowdbump",
             "spotlightdance", "chance/focus_light", "chance/blacksocool", "chance/Perfect",
@@ -254,45 +254,48 @@ for cid, c in CHARS.items():
 # the port's bf (same Kade sprite): its idle box, for its feet
 BOX["bf"] = idle_box(os.path.join(SH, "characters", "BOYFRIEND.xml"), "BF idle dance", 0)
 
-# ------------------------------------------------------------------ note style (the mod's NOTE_assets)
-nx = os.path.join(IMG_OUT, "NOTE_assets.xml")
-npng = os.path.join(IMG_OUT, "NOTE_assets.png")
+# (the mod's own note style is not ported: the Miku songs use the default one, at the user's word, 2026-12-27)
+if False:
+    # ------------------------------------------------------------------ note style (the mod's NOTE_assets)
+    nx = os.path.join(IMG_OUT, "NOTE_assets.xml")
+    npng = os.path.join(IMG_OUT, "NOTE_assets.png")
 
 
-def first_frame(prefix):
-    fs = prefix_frames(nx, prefix)
-    return fs[0]
+    def first_frame(prefix):
+        fs = prefix_frames(nx, prefix)
+        return fs[0]
 
 
-def frame_image(f):
-    name, x, y, w, h, fx, fy, fw, fh = f
-    im = Image.open(npng).convert("RGBA")
-    out = Image.new("RGBA", (fw, fh))
-    out.paste(im.crop((x, y, x + w, y + h)), (-fx, -fy))
-    return out
+    def frame_image(f):
+        name, x, y, w, h, fx, fy, fw, fh = f
+        im = Image.open(npng).convert("RGBA")
+        out = Image.new("RGBA", (fw, fh))
+        out.paste(im.crop((x, y, x + w, y + h)), (-fx, -fy))
+        return out
 
 
-HOLD = [("purple hold", "purple tail"), ("blue hold", "blue tail"), ("green hold", "green tail"), ("red hold", "red tail")]
-parts = [frame_image(first_frame(p)) for pair in HOLD for p in pair]
-cw = max(p.width for p in parts)
-chh = max(p.height for p in parts)
-hold = Image.new("RGBA", (cw * 8, chh))
-for i, p in enumerate(parts):
-    hold.paste(p.resize((cw, chh)), (i * cw, 0))
-hold.save(os.path.join(IMG_OUT, "NOTE_hold_assets.png"))
-save("data/notestyles/miku.json", {
-    "version": "1.1.0", "name": "Miku", "author": "Miku Mod", "fallback": "funkin",
-    "assets": {
-        "note": {"assetPath": "miku/NOTE_assets", "scale": 0.7,
-                 "data": {"left": {"prefix": "purple alone"}, "down": {"prefix": "blue alone"},
-                          "up": {"prefix": "green alone"}, "right": {"prefix": "red alone"}}},
-        "noteStrumline": {"assetPath": "miku/NOTE_assets", "scale": 0.7, "offsets": [0, 0], "data": {
-            **{f"{d}Static": {"prefix": f"arrow{d.upper()}"} for d in ("left", "down", "up", "right")},
-            **{f"{d}Press": {"prefix": f"{d} press"} for d in ("left", "down", "up", "right")},
-            **{f"{d}Confirm": {"prefix": f"{d} confirm"} for d in ("left", "down", "up", "right")},
-            **{f"{d}ConfirmHold": {"prefix": f"{d} confirm"} for d in ("left", "down", "up", "right")}}},
-        "holdNote": {"assetPath": "miku/NOTE_hold_assets", "scale": 0.7, "data": {}},
-    }})
+    HOLD = [("purple hold", "purple tail"), ("blue hold", "blue tail"), ("green hold", "green tail"), ("red hold", "red tail")]
+    parts = [frame_image(first_frame(p)) for pair in HOLD for p in pair]
+    cw = max(p.width for p in parts)
+    chh = max(p.height for p in parts)
+    hold = Image.new("RGBA", (cw * 8, chh))
+    for i, p in enumerate(parts):
+        hold.paste(p.resize((cw, chh)), (i * cw, 0))
+    hold.save(os.path.join(IMG_OUT, "NOTE_hold_assets.png"))
+    save("data/notestyles/miku.json", {
+        "version": "1.1.0", "name": "Miku", "author": "Miku Mod", "fallback": "funkin",
+        "assets": {
+            "note": {"assetPath": "miku/NOTE_assets", "scale": 0.7,
+                     "data": {"left": {"prefix": "purple alone"}, "down": {"prefix": "blue alone"},
+                              "up": {"prefix": "green alone"}, "right": {"prefix": "red alone"}}},
+            "noteStrumline": {"assetPath": "miku/NOTE_assets", "scale": 0.7, "offsets": [0, 0], "data": {
+                **{f"{d}Static": {"prefix": f"arrow{d.upper()}"} for d in ("left", "down", "up", "right")},
+                **{f"{d}Press": {"prefix": f"{d} press"} for d in ("left", "down", "up", "right")},
+                **{f"{d}Confirm": {"prefix": f"{d} confirm"} for d in ("left", "down", "up", "right")},
+                **{f"{d}ConfirmHold": {"prefix": f"{d} confirm"} for d in ("left", "down", "up", "right")}}},
+            "holdNote": {"assetPath": "miku/NOTE_hold_assets", "scale": 0.7, "data": {}},
+        }})
+
 
 # ------------------------------------------------------------------ stages
 # (each prop scale is its setGraphicSize(width * k) in the exe)
@@ -467,7 +470,7 @@ for sid, folder, name, pl, op, gf, st in SONGS:
         "playData": {"songVariations": [], "difficulties": list(DIFF_FILES),
                      "characters": {"player": pl, "opponent": op, "girlfriend": gf, "instrumental": "",
                                     "altInstrumentals": [], "playerVocals": [pl], "opponentVocals": []},
-                     "stage": st, "noteStyle": "miku", "ratings": {d: 0 for d in DIFF_FILES},
+                     "stage": st, "noteStyle": "funkin", "ratings": {d: 0 for d in DIFF_FILES},
                      "previewStart": 0, "previewEnd": 15000}})
     sd = os.path.join(OUT, "songs", sid)
     os.makedirs(sd, exist_ok=True)
