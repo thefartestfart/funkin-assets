@@ -474,6 +474,8 @@ function Rerun:updateRerunUI()
 	local text = tostring(score)
 	local n = math.min(#text, #self.digits)
 	local startD = 1170 - (n - 1) * 55
+	-- (the phone's arrow buttons fill the bottom of the screen: the digits sit just above them)
+	local digitY = if self.play.arrowControls then 490 else 640
 	for i, d in self.digits do
 		if i <= n then
 			local ch = string.sub(text, i, i)
@@ -483,7 +485,7 @@ function Rerun:updateRerunUI()
 				d:play("idle", true)
 			end
 			d.visible = true
-			d.x, d.y = startD + (i - 1) * 55, 640
+			d.x, d.y = startD + (i - 1) * 55, digitY
 		else
 			d.visible = false
 		end
@@ -547,7 +549,7 @@ function Rerun:setupZalgoHud()
 	local L = self.layer
 	local h = self.hud
 	h.kind = "zalgo"
-	local barY = (if Preferences.downscroll or self.play.arrowControls then GAME_H * 0.1 else GAME_H * 0.9) + 4
+	local barY = (if Preferences.downscroll or MobileControls.isArrowMode() then GAME_H * 0.1 else GAME_H * 0.9) + 4
 	local frame = hudAtlas(L, "shared/stuff/hud/zalgoBarAnimated", 10, "zalgo bar")
 	local fy = barY - 100
 	local fx = 0
@@ -787,10 +789,13 @@ function Rerun:setupTwistedHud()
 	h.fillClip = newClip(L, 7)
 	h.fill = hudImage(h.fillClip.inner, "shared/rerunUI/healthbar/twisted/Red", 7, "HP")
 	h.main = hudImage(L, "shared/rerunUI/healthbar/twisted/HealthBar", 8, "HP")
+	-- (at the bottom left, under the arrows; with downscroll or the phone's arrow buttons the arrows
+	-- are at the bottom, so it goes to the top left, like the stock bar)
+	local top = Preferences.downscroll or MobileControls.isArrowMode()
 	for _, s in { h.empty, h.fill, h.main } do
 		s.scaleX, s.scaleY = 0.45, 0.45
 		s:updateHitbox()
-		s.x, s.y = 0, 510
+		s.x, s.y = 0, if top then -75 else 510
 	end
 	h.smooth = 1
 	h.parts = { h.empty, h.main }

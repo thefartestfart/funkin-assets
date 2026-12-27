@@ -297,8 +297,9 @@ function Play:create(layer: Frame)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
 	self.playerStrumline:setPosition(GAME_W / 2 + STRUMLINE_X_OFFSET, strumY)
 	self.opponentStrumline:setPosition(STRUMLINE_X_OFFSET, strumY)
-	-- the phone's arrow buttons (Options > Mobile Arrow Controls): the official mobile game's layout
-	self.arrowControls = MobileControls.isArrowMode() and not vs
+	-- the phone's arrow buttons (Options > Mobile Arrow Controls): the official mobile game's layout,
+	-- in a multiplayer match too (both lines are pinned, so Versus's side swap leaves them in place)
+	self.arrowControls = MobileControls.isArrowMode()
 	if self.arrowControls then
 		self:applyArrowControls()
 	end

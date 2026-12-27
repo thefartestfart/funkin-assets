@@ -179950,8 +179950,9 @@ function Play:create(layer: Frame)
 	local strumY = if Preferences.downscroll then GAME_H - 110 - STRUMLINE_Y_OFFSET else STRUMLINE_Y_OFFSET
 	self.playerStrumline:setPosition(GAME_W / 2 + STRUMLINE_X_OFFSET, strumY)
 	self.opponentStrumline:setPosition(STRUMLINE_X_OFFSET, strumY)
-	-- the phone's arrow buttons (Options > Mobile Arrow Controls): the official mobile game's layout
-	self.arrowControls = MobileControls.isArrowMode() and not vs
+	-- the phone's arrow buttons (Options > Mobile Arrow Controls): the official mobile game's layout,
+	-- in a multiplayer match too (both lines are pinned, so Versus's side swap leaves them in place)
+	self.arrowControls = MobileControls.isArrowMode()
 	if self.arrowControls then
 		self:applyArrowControls()
 	end
@@ -191524,6 +191525,8 @@ function Rerun:updateRerunUI()
 	local text = tostring(score)
 	local n = math.min(#text, #self.digits)
 	local startD = 1170 - (n - 1) * 55
+	-- (the phone's arrow buttons fill the bottom of the screen: the digits sit just above them)
+	local digitY = if self.play.arrowControls then 490 else 640
 	for i, d in self.digits do
 		if i <= n then
 			local ch = string.sub(text, i, i)
@@ -191533,7 +191536,7 @@ function Rerun:updateRerunUI()
 				d:play("idle", true)
 			end
 			d.visible = true
-			d.x, d.y = startD + (i - 1) * 55, 640
+			d.x, d.y = startD + (i - 1) * 55, digitY
 		else
 			d.visible = false
 		end
@@ -191597,7 +191600,7 @@ function Rerun:setupZalgoHud()
 	local L = self.layer
 	local h = self.hud
 	h.kind = "zalgo"
-	local barY = (if Preferences.downscroll or self.play.arrowControls then GAME_H * 0.1 else GAME_H * 0.9) + 4
+	local barY = (if Preferences.downscroll or MobileControls.isArrowMode() then GAME_H * 0.1 else GAME_H * 0.9) + 4
 	local frame = hudAtlas(L, "shared/stuff/hud/zalgoBarAnimated", 10, "zalgo bar")
 	local fy = barY - 100
 	local fx = 0
@@ -191837,10 +191840,13 @@ function Rerun:setupTwistedHud()
 	h.fillClip = newClip(L, 7)
 	h.fill = hudImage(h.fillClip.inner, "shared/rerunUI/healthbar/twisted/Red", 7, "HP")
 	h.main = hudImage(L, "shared/rerunUI/healthbar/twisted/HealthBar", 8, "HP")
+	-- (at the bottom left, under the arrows; with downscroll or the phone's arrow buttons the arrows
+	-- are at the bottom, so it goes to the top left, like the stock bar)
+	local top = Preferences.downscroll or MobileControls.isArrowMode()
 	for _, s in { h.empty, h.fill, h.main } do
 		s.scaleX, s.scaleY = 0.45, 0.45
 		s:updateHitbox()
-		s.x, s.y = 0, 510
+		s.x, s.y = 0, if top then -75 else 510
 	end
 	h.smooth = 1
 	h.parts = { h.empty, h.main }
@@ -204435,9 +204441,13 @@ function Versus.new(play: any): any
 	t.TextColor3 = Color3.fromRGB(255, 170, 190)
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	t.TextYAlignment = Enum.TextYAlignment.Top
-	t.ZIndex = 802
+	-- (both score lines over the health icons, which sit on them when one side is far ahead)
+	t.ZIndex = 860
 	t.Parent = play.hudLayer
 	self.theirScoreText = t
+	if play.hud and play.hud.scoreText then
+		play.hud.scoreText.ZIndex = 860
+	end
 
 	-- the message over everything: waiting, results
 	self.banner = nil :: any
@@ -210716,7 +210726,7 @@ local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
 -- which build this is, in a corner of the main menu (so a player can tell an old place file apart)
-local BUILD = "BUILD SINCE-P Q"
+local BUILD = "BUILD SINCE-Q R"
 local buildLabel: any = nil
 local panel: Frame? = nil -- the box behind a popup
 local bar: Frame? = nil -- the strip behind the line at the top

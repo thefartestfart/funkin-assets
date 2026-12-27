@@ -191,9 +191,13 @@ function Versus.new(play: any): any
 	t.TextColor3 = Color3.fromRGB(255, 170, 190)
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	t.TextYAlignment = Enum.TextYAlignment.Top
-	t.ZIndex = 802
+	-- (both score lines over the health icons, which sit on them when one side is far ahead)
+	t.ZIndex = 860
 	t.Parent = play.hudLayer
 	self.theirScoreText = t
+	if play.hud and play.hud.scoreText then
+		play.hud.scoreText.ZIndex = 860
+	end
 
 	-- the message over everything: waiting, results
 	self.banner = nil :: any
