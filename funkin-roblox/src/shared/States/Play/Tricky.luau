@@ -43,6 +43,8 @@ local CLONE = "shared/bgs/expurgation/Clone"
 local ENTER = "shared/bgs/expurgation/EXENTER"
 local SPIKES = "shared/bgs/expurgation/FloorSpikes"
 local WALL = "shared/bgs/expurgation/lolz"
+-- the wall's x with the keyboard's arrows: the player's strumline (x 689) + 3 lanes + 200
+local KEYBOARD_WALL_X = 689 + 3 * 112 + 200
 local SIGN = "shared/mechanics/Sign_Post_Mechanic"
 local GREMLIN = "shared/mechanics/HP GREMLIN"
 
@@ -237,6 +239,11 @@ function Tricky:setupLines()
 			local line = play.playerStrumline
 			local wall = Sprite.image(play.hudLayer, WALL, Color3.new(0, 0, 0))
 			wall.x = line.x + 3 * Strumline.NOTE_SPACING + 200
+			if play.arrowControls then
+				-- the phone's arrow buttons spread across the screen, so the wall goes where it is
+				-- with the keyboard's arrows (right of the buttons) and doesn't cover the fourth one
+				wall.x = math.max(wall.x, KEYBOARD_WALL_X)
+			end
 			wall.y = -200
 			wall.scrollX, wall.scrollY = 0, 0
 			wall.zIndex = 1700
