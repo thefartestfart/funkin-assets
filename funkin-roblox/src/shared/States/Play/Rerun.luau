@@ -547,7 +547,7 @@ function Rerun:setupZalgoHud()
 	local L = self.layer
 	local h = self.hud
 	h.kind = "zalgo"
-	local barY = (if Preferences.downscroll then GAME_H * 0.1 else GAME_H * 0.9) + 4
+	local barY = (if Preferences.downscroll or self.play.arrowControls then GAME_H * 0.1 else GAME_H * 0.9) + 4
 	local frame = hudAtlas(L, "shared/stuff/hud/zalgoBarAnimated", 10, "zalgo bar")
 	local fy = barY - 100
 	local fx = 0

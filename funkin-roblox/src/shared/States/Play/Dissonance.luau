@@ -60,6 +60,11 @@ local DAD_BAR = Color3.fromRGB(254, 248, 215)
 local PLAYER_BAR = Color3.fromRGB(168, 2, 9)
 -- Psych's score line (under the bar, centred) and its rating names, worst first
 local HEALTH_BAR_Y = 720 * 0.89
+-- where the game's health bar picture sits without downscroll (Hud: GAME_H * 0.9); the icons and the
+-- score line keep their distance to it when it moves up
+local BAR_BG_Y_UP = 720 * 0.9
+-- Psych's timeTxt.y: 19, or FlxG.height - 44 in downscroll
+local TIME_DOWN_DY = (720 - 44) - 19
 local RATING_NAMES = {
 	{ "You Suck!", 0.2 },
 	{ "Meh", 0.4 },
@@ -605,7 +610,10 @@ function Dissonance:update(dt: number, songPos: number)
 		self.iconBeatT = (self.iconBeatT or 1) + dt
 		local k = math.clamp(self.iconBeatT / 0.75, 0, 1)
 		local scale = 0.45 - 0.05 * math.sin(k * math.pi / 2)
-		for icon, center in { [hud.iconP1] = ICON_P1_CENTER, [hud.iconP2] = ICON_P2_CENTER } do
+		-- the icons sit by the bar wherever it is (Psych: up top in downscroll, healthBar.y 0.11 x height)
+		local dy = hud.healthBarBG.y - BAR_BG_Y_UP
+		for icon, c in { [hud.iconP1] = ICON_P1_CENTER, [hud.iconP2] = ICON_P2_CENTER } do
+			local center = Vector2.new(c.X, c.Y + dy)
 			if icon.bopTween then
 				icon.bopTween:cancel()
 				icon.bopTween = nil
@@ -701,18 +709,22 @@ function Dissonance:renderHud(camera: any)
 	local hudAlpha = self.play.hudAlpha or 1
 	-- Psych's score line and time bar
 	local score = self.scoreLine
-	Sprite.place(score.Instance, camera, 0, HEALTH_BAR_Y + 36, GAME_W, 24)
+	-- Psych: scoreTxt follows the health bar; the time bar goes to the bottom in downscroll
+	local hud = self.play.hud
+	local dy = if hud then hud.healthBarBG.y - BAR_BG_Y_UP else 0
+	Sprite.place(score.Instance, camera, 0, HEALTH_BAR_Y + 36 + dy, GAME_W, 24)
+	local timeDy = if dy < 0 then TIME_DOWN_DY else 0
 	score.TextTransparency = 1 - hudAlpha
 	score.Instance.Visible = hudAlpha > 0
-	Sprite.place(self.timeBack, camera, TIME_BAR_X, TIME_BAR_Y, TIME_BAR_W, TIME_BAR_H)
+	Sprite.place(self.timeBack, camera, TIME_BAR_X, TIME_BAR_Y + timeDy, TIME_BAR_W, TIME_BAR_H)
 	local fillW = (TIME_BAR_W - 6) * (self.songPercent or 0)
-	Sprite.place(self.timeFill, camera, TIME_BAR_X + 3, TIME_BAR_Y + 3, fillW, TIME_BAR_H - 6)
+	Sprite.place(self.timeFill, camera, TIME_BAR_X + 3, TIME_BAR_Y + 3 + timeDy, fillW, TIME_BAR_H - 6)
 	self.timeBack.BackgroundTransparency = 1 - hudAlpha
 	self.timeFill.BackgroundTransparency = 1 - hudAlpha
 	self.timeBack.Visible = hudAlpha > 0
 	self.timeFill.Visible = hudAlpha > 0 and fillW > 0
 	local timeText = self.timeText
-	Sprite.place(timeText.Instance, camera, 0, 5, GAME_W, 36)
+	Sprite.place(timeText.Instance, camera, 0, 5 + timeDy, GAME_W, 36)
 	timeText.TextTransparency = 1 - hudAlpha
 	timeText.Instance.Visible = hudAlpha > 0
 	for _, a in self.auras do
