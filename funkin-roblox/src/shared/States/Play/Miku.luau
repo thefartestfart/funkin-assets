@@ -1,7 +1,7 @@
 --!strict
 -- The Miku mod (a Kade Engine mod; its PlayState and GameOverSubstate read back from the mod's program
--- and rewritten by hand). Its stages are mikuExpo, mikuExpoVoca, mikuEndless, mikuConcert, mikuStage and
--- mikuStageChug (tools/miku_convert.py makes them).
+-- and rewritten by hand). Its stages are mikuExpo, mikuExpoVoca, mikuConcert, mikuTutorial and mikuStage
+-- (tools/miku_convert.py makes them).
 --
 --   * the song's title card slides in from the right when the countdown starts and away on "go"
 --   * the expo starts dark, with a spotlight on the stage and the dancing lights, until "go"
@@ -107,7 +107,8 @@ function Miku.new(play: any): any
 		local s = Sprite.atlas(play.hudLayer, PERFECT_SHEET, "PERFECT")
 		s:addByPrefix("perfect", "Perfect", 24, false)
 		s:play("perfect", true)
-		s.x, s.y = 0, 0
+		-- the mod calls screenCenter() on it: (1280 - 1162) / 2, (720 - 394) / 2
+		s.x, s.y = 59, 163
 		s.zIndex = 1400
 		s.visible = false
 		s.onFinish = function()

@@ -7,7 +7,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 10,
-			position = { -280, -100 },
+			position = { -376, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "nightsky",
@@ -19,7 +19,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 11,
-			position = { -285, -100 },
+			position = { -381, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "backlight",
@@ -31,7 +31,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 12,
-			position = { -285, -100 },
+			position = { -381, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "concerttop",
@@ -43,7 +43,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 13,
-			position = { -420, -100 },
+			position = { -530, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "stadiumback",
@@ -55,7 +55,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 14,
-			position = { -285, -100 },
+			position = { -381, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "speakers",
@@ -67,7 +67,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 15,
-			position = { -285, -100 },
+			position = { -381, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "mainstage",
@@ -105,13 +105,13 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 410,
-			position = { 10, 0 },
+			position = { -435.2, -236 },
 			scale = { 1.6, 1.6 },
 			animType = "sparrow",
 			name = "hell",
 			isPixel = false,
 			assetPath = "miku/stage/voca/hell",
-			scroll = { 1.0, 1.0 },
+			scroll = { 0.0, 0.0 },
 			animations = {},
 			alpha = 0,
 		},
@@ -147,7 +147,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 430,
-			position = { 10, 0 },
+			position = { -394.1, -254.4 },
 			scale = { 1.6, 1.6 },
 			animType = "sparrow",
 			name = "blackSoCool",

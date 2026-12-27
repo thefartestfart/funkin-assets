@@ -7,7 +7,7 @@ return {
 	scale = 1,
 	flipX = false,
 	offsets = { 0, 0 },
-	cameraOffsets = { 0, 0 },
+	cameraOffsets = { 5.5, 1 },
 	singTime = 4,
 	danceEvery = 1,
 	healthIcon = {

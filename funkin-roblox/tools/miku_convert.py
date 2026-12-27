@@ -60,6 +60,22 @@ def idle_box(xml_path, prefix, index=0):
     return f[7], f[8]
 
 
+def first_box(xml_path):
+    """Flixel's hitbox for a Kade character: the size of the atlas's first frame (set when the frames load,
+    never updated), which is what getMidpoint, and so the camera, goes by"""
+    import xml.etree.ElementTree as ET
+    st = ET.parse(xml_path).getroot().find("SubTexture")
+    a = st.attrib
+    return float(a.get("frameWidth", a["width"])), float(a.get("frameHeight", a["height"]))
+
+
+def cam_fix(cid, xml_path):
+    """camera offsets that move the port's focus (its idle frame's middle) to the exe's (the first frame's middle)"""
+    fw, fh = first_box(xml_path)
+    w, h = BOX[cid]
+    return [(fw - w) / 2, (fh - h) / 2]
+
+
 if os.path.isdir(OUT):
     shutil.rmtree(OUT)
 os.makedirs(OUT)
@@ -231,7 +247,7 @@ for cid, c in CHARS.items():
     save(f"data/characters/{cid}.json", {
         "version": "1.0.0", "name": cid, "renderType": "sparrow",
         "assetPath": f"shared:miku/characters/{c['asset']}", "scale": 1, "flipX": c["flip"],
-        "offsets": [0, 0], "cameraOffsets": [0, 0], "singTime": 4 if not cid.startswith("bf") else 8,
+        "offsets": [0, 0], "cameraOffsets": cam_fix(cid, xmlp), "singTime": 4 if not cid.startswith("bf") else 8,
         "danceEvery": 1, "healthIcon": {"id": c["icon"]}, "animations": c["anims"]})
 # the port's bf (same Kade sprite): its idle box, for its feet
 BOX["bf"] = idle_box(os.path.join(SH, "characters", "BOYFRIEND.xml"), "BF idle dance", 0)
@@ -284,7 +300,14 @@ EXPO_LAYERS = [("nightsky", -280, -100, 0.6), ("backlight", -285, -100, 0.7), ("
                ("stadiumback", -420, -100, 0.8), ("speakers", -285, -100, 0.9), ("mainstage", -285, -100, 1.0)]
 
 
-def prop(name, path, x, y, sf, scale=1.1, z=10, anims=None, start=None, dance=0, alpha=None):
+def prop(name, path, x, y, sf, scale=1.1, z=10, anims=None, start=None, dance=0, alpha=None, centered=None):
+    """centered: the source picture (path under shared/images) when the exe sizes it with setGraphicSize and
+    never calls updateHitbox, so it grows about its middle and its top-left moves up-left by (scale-1)/2 of it"""
+    if centered:
+        from PIL import Image
+        with Image.open(os.path.join(SH, centered + ".png")) as im:
+            w, h = im.size
+        x, y = x - (scale - 1) * w / 2, y - (scale - 1) * h / 2
     p = {"danceEvery": dance, "zIndex": z, "position": [x, y], "scale": [scale, scale], "animType": "sparrow",
          "name": name, "isPixel": False, "assetPath": path, "scroll": [sf, sf], "animations": anims or []}
     if start:
@@ -305,6 +328,9 @@ def kade_feet(cid, x, y):
 def stage(sid, name, props, bf, dad, gf, zoom=0.8, bfcam=(-100, -100), dadcam=(150, -100), directory=None):
     """bf/dad/gf: (character id the song puts there, Kade top-left x, y)"""
     extra = {"directory": directory} if directory else {}
+    if bf[0] == "bf":
+        # the port's own bf: its focus sits 1 left and 10.575 low of the Kade bf's middle (first frame 439x435)
+        bfcam = (bfcam[0] + 1, bfcam[1] - 10.575)
     save(f"data/stages/{sid}.json", {
         "version": "1.0.0", "name": name, "cameraZoom": zoom, "props": props, **extra,
         "characters": {
@@ -314,7 +340,9 @@ def stage(sid, name, props, bf, dad, gf, zoom=0.8, bfcam=(-100, -100), dadcam=(1
 
 
 def expo_props(prefix="stage/"):
-    return [prop(n, "miku/" + prefix + n, x, y, sf, z=10 + i) for i, (n, x, y, sf) in enumerate(EXPO_LAYERS)]
+    # the exe sizes these x1.1 with no updateHitbox (checked: no call after setGraphicSize), so they grow about the middle
+    return [prop(n, "miku/" + prefix + n, x, y, sf, z=10 + i, centered="expo/" + prefix.replace("stage/", "") + n)
+            for i, (n, x, y, sf) in enumerate(EXPO_LAYERS)]
 
 
 # expo (Loid, Endurance, Infinite): crowd in front of the characters, the lights hidden until an event
@@ -323,12 +351,12 @@ expo.append(prop("crowd", "miku/stage/crowdbump", -295, 645, 0.9, scale=1.5, z=4
     {"name": "dance", "prefix": "crowdbump", "frameRate": 24, "looped": False},
     {"name": "cheer", "prefix": "crowdcheer", "frameRate": 24, "looped": False},
     {"name": "miss", "prefix": "crowdmiss", "frameRate": 24, "looped": False}], start="dance"))
-expo.append(prop("focusLight", "miku/stage/chance/focus_light", 10, 0, 0.95, scale=1.6, z=410, alpha=0))
+expo.append(prop("focusLight", "miku/stage/chance/focus_light", 10, 0, 0.95, scale=1.6, z=410, alpha=0, centered="expo/chance/focus_light"))
 expo.append(prop("spotlight", "miku/stage/spotlightdance", -1000, -100, 0.9, scale=1.3, z=420, anims=[
     {"name": "light1", "prefix": "spotlightdance", "frameIndices": list(range(0, 14)), "frameRate": 24, "looped": False},
     {"name": "light2", "prefix": "spotlightdance", "frameIndices": list(range(14, 27)), "frameRate": 24, "looped": False}],
     start="light1", alpha=0))
-expo.append(prop("blackSoCool", "miku/stage/chance/blacksocool", 10, 0, 0.8, scale=1.6, z=430, alpha=0))
+expo.append(prop("blackSoCool", "miku/stage/chance/blacksocool", 10, 0, 0.8, scale=1.6, z=430, alpha=0, centered="expo/chance/blacksocool"))
 stage("mikuExpo", "Miku Expo", expo, ("bf", 870, 450), ("miku", 100, 100), ("miku-gf-expo", 400, 100))
 
 # expo-two (Voca): the Voca-tinted layers, its crowd, hell picture hidden
@@ -336,12 +364,14 @@ voca = expo_props("stage/voca/")
 voca.append(prop("crowd", "miku/stage/voca/crowd", -295, 665, 0.9, scale=1.5, z=400, anims=[
     {"name": "dance", "prefix": "crowdbump", "frameRate": 24, "looped": False},
     {"name": "cheer", "prefix": "crowdcheer", "frameRate": 24, "looped": False}], start="dance"))
-voca.append(prop("hell", "miku/stage/voca/hell", 10, 0, 1.0, scale=1.6, z=410, alpha=0))
+# hell: the exe screenCenter()s it after sizing, so it sits at ((1280 - 1344) / 2, (720 - 745) / 2); it stays
+# on the screen in the video (its clear middle is always mid-screen and it covers every edge), so scroll 0
+voca.append(prop("hell", "miku/stage/voca/hell", -32, -12.5, 0.0, scale=1.6, z=410, alpha=0, centered="expo/voca/hell"))
 voca.append(prop("spotlight", "miku/stage/spotlightdance", -1000, -100, 0.9, scale=1.3, z=420, anims=[
     {"name": "light1", "prefix": "spotlightdance", "frameIndices": list(range(0, 14)), "frameRate": 24, "looped": False},
     {"name": "light2", "prefix": "spotlightdance", "frameIndices": list(range(14, 27)), "frameRate": 24, "looped": False}],
     start="light1", alpha=0))
-voca.append(prop("blackSoCool", "miku/stage/chance/blacksocool", 10, 0, 0.8, scale=1.6, z=430, alpha=0))
+voca.append(prop("blackSoCool", "miku/stage/chance/blacksocool", 10, 0, 0.8, scale=1.6, z=430, alpha=0, centered="expo/chance/blacksocool"))
 stage("mikuExpoVoca", "Miku Expo (Voca)", voca, ("bf-voca", 870, 300), ("miku-voca", 100, 100),
       ("miku-gf-voca", 400, 100), bfcam=(-100, 75), dadcam=(150, 35))
 
@@ -365,6 +395,11 @@ main = [prop("stageBack", "stageback", -600, -200, 0.9, scale=1, z=10),
         prop("stageCurtains", "stagecurtains", -500, -300, 1.3, scale=0.9, z=30)]
 stage("mikuStage", "Stage (Miku)", main, ("miku-playable", 870, 110), ("miku-tricky", 100, 192),
       ("miku-carol", 400, 100), zoom=0.9, directory="week1")
+# tutorial: the 2.0 videos play it on the expo layers with no crowd, Carol on the speaker and Miku standing
+# where the exe's 'stage' moves put her (bf +100, -340) and Tricky 92 lower, as on the stage (fitted to the video)
+tut = expo_props()
+stage("mikuTutorial", "Miku Expo (Tutorial)", tut, ("miku-playable", 870, 110), ("miku-tricky", 100, 192),
+      ("miku-carol", 400, 130))
 # (Chug is out for now, 2026-12-27)
 # stage("mikuStageChug", "Stage (Chug)", main, ("bf", 870, 110), ("miku-mad", 100, 192), ("miku-gf", 400, 100), zoom=0.9, directory="week1")
 
@@ -379,7 +414,7 @@ SONGS = [
     ("siu", "siu", "SIU", "bf", "miku", "miku-gf-expo", "mikuConcert"),
     ("disappearance", "disappearance", "Disappearance", "bf", "miku", "miku-gf-expo", "mikuConcert"),
     ("infinite", "infinite", "Infinite", "bf", "miku", "miku-gf-expo", "mikuExpo"),
-    ("tutorial-miku", "tutorial", "Tutorial (Miku)", "miku-playable", "miku-tricky", "miku-carol", "mikuStage"),
+    ("tutorial-miku", "tutorial", "Tutorial (Miku)", "miku-playable", "miku-tricky", "miku-carol", "mikuTutorial"),
 ]
 DIFF_FILES = {"easy": "-easy", "normal": "", "hard": "-hard"}
 report = {}

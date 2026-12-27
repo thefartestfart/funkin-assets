@@ -7,7 +7,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 10,
-			position = { -280, -100 },
+			position = { -376, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "nightsky",
@@ -19,7 +19,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 11,
-			position = { -285, -100 },
+			position = { -381, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "backlight",
@@ -31,7 +31,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 12,
-			position = { -285, -100 },
+			position = { -381, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "concerttop",
@@ -43,7 +43,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 13,
-			position = { -420, -100 },
+			position = { -530, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "stadiumback",
@@ -55,7 +55,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 14,
-			position = { -285, -100 },
+			position = { -381, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "speakers",
@@ -67,7 +67,7 @@ return {
 		{
 			danceEvery = 0,
 			zIndex = 15,
-			position = { -285, -100 },
+			position = { -381, -154 },
 			scale = { 1.1, 1.1 },
 			animType = "sparrow",
 			name = "mainstage",
@@ -101,7 +101,7 @@ return {
 		boy = {
 			zIndex = 300,
 			position = { 989.5, 885 },
-			cameraOffsets = { -100, -100 },
+			cameraOffsets = { -99, -110.575 },
 		},
 		dad = {
 			zIndex = 200,

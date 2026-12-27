@@ -1599,7 +1599,7 @@ GAMEOVER_SOUNDS["gameOverStart-pico-explode"] = "weekend1/music/gameplay/gameove
 # Miku mod (Kade Engine, rebuilt from its PlayState and GameOverSubstate), drawn by Play/Miku.luau: the
 # "Perfect" popup, the song title cards, and in the expo the cheering and the "Awww" when you miss;
 # Miku's own game over sounds when she is the one playing
-for _sid in ("mikuExpo", "mikuExpoVoca", "mikuConcert", "mikuStage"):
+for _sid in ("mikuExpo", "mikuExpoVoca", "mikuConcert", "mikuStage", "mikuTutorial"):
     STAGE_SCRIPT_SPRITES[_sid] = [("shared", "miku/stage/chance/Perfect"), ("shared", "miku/stage/Songs/songstart")]
 for _sid in ("mikuExpo", "mikuExpoVoca"):
     STAGE_SCRIPT_SOUNDS[_sid] = [("miku_Crowd", "sounds/miku/Crowd"), ("miku_Awww", "sounds/miku/Awww")]

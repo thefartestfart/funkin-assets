@@ -27,7 +27,7 @@ return {
 				playerVocals = { "miku-playable" },
 				opponentVocals = {},
 			},
-			stage = "mikuStage",
+			stage = "mikuTutorial",
 			noteStyle = "miku",
 			ratings = {
 				easy = 0,
