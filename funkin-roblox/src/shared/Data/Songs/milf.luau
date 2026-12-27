@@ -3,7 +3,7 @@
 return {
 	default = {
 		version = "2.2.4",
-		songName = "M.I.L.F",
+		songName = "Mom",
 		artist = "Kawai Sprite",
 		charter = "ninjamuffin99 + MtH + Spazkid",
 		offsets = {},
