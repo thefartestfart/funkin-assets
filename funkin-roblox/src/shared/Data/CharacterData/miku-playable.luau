@@ -5,7 +5,7 @@ return {
 	renderType = "sparrow",
 	assetPath = "miku/characters/ev_miku_assets",
 	scale = 1,
-	flipX = true,
+	flipX = false,
 	offsets = { 0, 0 },
 	cameraOffsets = { 15, 110.5 },
 	singTime = 4,

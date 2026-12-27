@@ -181,7 +181,9 @@ def miku_anims(player=False):
 
 CHARS = {}
 CHARS["miku"] = dict(asset="ev_miku_assets", icon="mikuev", anims=miku_anims(), flip=False, idle=("Miku idle dance", 31))
-CHARS["miku-playable"] = dict(asset="ev_miku_assets", icon="mikuev", anims=miku_anims(True), flip=True,
+# flip=False: the game turns every character in the player's slot around (as it does Boy), so this
+# shows flipped there, facing Tricky, like the exe's flipped player and the Tutorial video
+CHARS["miku-playable"] = dict(asset="ev_miku_assets", icon="mikuev", anims=miku_anims(True), flip=False,
                               idle=("Miku idle dance", 31))
 mad_off = {"singUP": (1, 0), "singRIGHT": (-23, 0), "singLEFT": (38, 0), "singDOWN": (11, 0), "singUP-alt": (10, 0),
            "singRIGHT-alt": (-22, 0), "singLEFT-alt": (44, 0), "singDOWN-alt": (11, 0)}
