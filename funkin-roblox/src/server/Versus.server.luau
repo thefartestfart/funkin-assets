@@ -122,7 +122,7 @@ function startCountdown(m: any)
 	end
 end
 
-local function startMatch(a: Player, b: Player)
+local function startMatch(a: Player, b: Player, forced: { song: string, difficulty: string }?)
 	stopWaiting(a)
 	stopWaiting(b)
 	-- the song: one of the two players' picks, at random
@@ -131,8 +131,8 @@ local function startMatch(a: Player, b: Player)
 	local lb = Config.resolveRandom(loadouts[b] or Config.cleanLoadout(nil))
 	loadouts[a], loadouts[b] = la, lb
 	local pickA = math.random() < 0.5
-	local song = if pickA then la.song else lb.song
-	local difficulty = if pickA then la.difficulty else lb.difficulty
+	local song = if forced then forced.song elseif pickA then la.song else lb.song
+	local difficulty = if forced then forced.difficulty elseif pickA then la.difficulty else lb.difficulty
 	local m: Match = {
 		players = { a, b },
 		song = song,
@@ -407,8 +407,100 @@ local function dropChallenge(from: Player, why: string?)
 	end
 end
 
+-- after a challenge is accepted: both pick a song (and the rest of their loadout) against a clock,
+-- then one of the two songs wins on a coin flip
+type Room = {
+	players: { Player },
+	deadline: number,
+	ready: { [Player]: boolean },
+	done: boolean,
+}
+local rooms: { [Player]: Room } = {}
+local PICK_SECONDS = 25
+local REVEAL_SECONDS = 3.5
+
 local function busy(p: Player): boolean
-	return matches[p] ~= nil or waiting[p] ~= nil or not inLobby[p]
+	return matches[p] ~= nil or waiting[p] ~= nil or rooms[p] ~= nil or not inLobby[p]
+end
+
+local function roomOther(r: Room, p: Player): Player?
+	for _, q in r.players do
+		if q ~= p then
+			return q
+		end
+	end
+	return nil
+end
+
+local function finishPick(r: Room)
+	if r.done then
+		return
+	end
+	r.done = true
+	local a, b = r.players[1], r.players[2]
+	if a.Parent ~= Players or b.Parent ~= Players then
+		rooms[a], rooms[b] = nil, nil
+		return
+	end
+	-- each Random is picked now, by the server, so both players get the same picks
+	local la = Config.resolveRandom(loadouts[a] or Config.cleanLoadout(nil))
+	local lb = Config.resolveRandom(loadouts[b] or Config.cleanLoadout(nil))
+	loadouts[a], loadouts[b] = la, lb
+	local winner = if math.random() < 0.5 then a else b
+	local lw = if winner == a then la else lb
+	local forced = { song = lw.song, difficulty = lw.difficulty }
+	for _, q in r.players do
+		send(q, "pickResult", {
+			song = forced.song,
+			difficulty = forced.difficulty,
+			winner = winner.UserId,
+			winnerName = winner.DisplayName,
+			you = if q == a then la else lb,
+			songs = { [tostring(a.UserId)] = la.song, [tostring(b.UserId)] = lb.song },
+		})
+	end
+	-- (they stay in the room through the reveal, so nobody else can challenge them meanwhile)
+	task.delay(REVEAL_SECONDS, function()
+		rooms[a], rooms[b] = nil, nil
+		if a.Parent == Players and b.Parent == Players and not matches[a] and not matches[b] then
+			startMatch(a, b, forced)
+		else
+			for _, q in { a, b } do
+				if q.Parent == Players then
+					send(q, "pickEnded", { why = "YOUR OPPONENT LEFT" })
+				end
+			end
+		end
+	end)
+end
+
+local function endPick(p: Player, why: string)
+	local r = rooms[p]
+	if not r or r.done then
+		return
+	end
+	r.done = true
+	for _, q in r.players do
+		rooms[q] = nil
+		if q ~= p then
+			send(q, "pickEnded", { why = why })
+		end
+	end
+end
+
+local function startPick(a: Player, b: Player)
+	local r: Room = {
+		players = { a, b },
+		deadline = workspace:GetServerTimeNow() + PICK_SECONDS,
+		ready = {},
+		done = false,
+	}
+	rooms[a], rooms[b] = r, r
+	send(a, "pickStart", { deadline = r.deadline, them = b.DisplayName, themId = b.UserId })
+	send(b, "pickStart", { deadline = r.deadline, them = a.DisplayName, themId = a.UserId })
+	task.delay(PICK_SECONDS + 0.5, function()
+		finishPick(r)
+	end)
 end
 
 local function challenge(p: Player, data: any)
@@ -474,7 +566,7 @@ local function answer(p: Player, data: any)
 			dropChallenge(q, "THEY'RE IN ANOTHER MATCH")
 		end
 	end
-	startMatch(from, p)
+	startPick(from, p)
 	sendLobby()
 end
 
@@ -495,6 +587,7 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 	elseif action == "lobby" then
 		inLobby[p] = if type(data) == "table" and data.on == true then true else nil
 		if not inLobby[p] then
+			endPick(p, string.upper(p.DisplayName) .. " LEFT")
 			dropChallenge(p)
 			for q, c in table.clone(pending) do
 				if c.target == p then
@@ -503,6 +596,27 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 			end
 		end
 		sendLobby()
+	elseif action == "pick" or action == "pickReady" then
+		local r = rooms[p]
+		if not r or r.done then
+			return
+		end
+		if type(data) == "table" and type(data.loadout) == "table" then
+			loadouts[p] = Config.cleanLoadout(data.loadout)
+		end
+		if action == "pickReady" then
+			r.ready[p] = true
+		end
+		local other = roomOther(r, p)
+		if other then
+			local l = loadouts[p] or {}
+			send(other, "pickState", { song = l.song, ready = r.ready[p] == true })
+		end
+		if r.ready[r.players[1]] and r.ready[r.players[2]] then
+			finishPick(r)
+		end
+	elseif action == "pickLeave" then
+		endPick(p, string.upper(p.DisplayName) .. " LEFT")
 	elseif action == "challenge" then
 		challenge(p, data)
 	elseif action == "challengeAnswer" then
@@ -623,6 +737,7 @@ Players.PlayerAdded:Connect(function(p: Player)
 end)
 
 Players.PlayerRemoving:Connect(function(p: Player)
+	endPick(p, string.upper(p.DisplayName) .. " LEFT THE GAME")
 	dropChallenge(p)
 	for q, c in table.clone(pending) do
 		if c.target == p then

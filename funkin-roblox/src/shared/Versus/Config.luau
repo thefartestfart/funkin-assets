@@ -70,6 +70,50 @@ Config.CHAR_HOME = {
 	beastzalgosonic2 = { stage = "last-chance-final", slot = "dad", partner = "sunshinetails" },
 } :: { [string]: { stage: string, slot: string, partner: string } }
 
+-- each week's mod, for the song list's MOD row (a song goes with the first week that has it)
+local MOD_OF_WEEK: { [string]: string } = {
+	tutorial = "base",
+	week1 = "base",
+	week2 = "base",
+	week3 = "base",
+	week4 = "base",
+	week5 = "base",
+	week6 = "base",
+	week7 = "base",
+	weekend1 = "base",
+	bonusweek = "whitty",
+	DpzKapiKapiWeek1 = "kapi",
+	DpzKapiKapiWeek2 = "kapi",
+	DpzKapikapiWeekGNW = "kapi",
+	dpz_unknown = "kapi",
+	dissonance = "dissonance",
+	weekSky = "sky",
+	["1round1"] = "exe",
+	["2final2"] = "exe",
+	["3freeplay3"] = "exe",
+	["4extras4"] = "exe",
+	["Rerun Week"] = "rerun",
+	["2weekg2"] = "garcello",
+	clown = "tricky",
+	expurgation = "tricky",
+	hijinx = "hijinx",
+}
+Config.MODS = {
+	{ id = "all", name = "All Mods" },
+	{ id = "base", name = "Base Game" },
+	{ id = "whitty", name = "Whitty" },
+	{ id = "kapi", name = "Kapi" },
+	{ id = "dissonance", name = "Dissonance" },
+	{ id = "sky", name = "Sky" },
+	{ id = "exe", name = "Sonic.exe" },
+	{ id = "rerun", name = "Sonic.exe Rerun" },
+	{ id = "garcello", name = "Garcello" },
+	{ id = "tricky", name = "Tricky" },
+	{ id = "hijinx", name = "Hijinx" },
+	{ id = "other", name = "Other" },
+}
+local modOfSong: { [string]: string } = {}
+
 local function buildSongs(): { any }
 	local Data = script.Parent.Parent:FindFirstChild("Data")
 	local charts = Data and Data:FindFirstChild("Charts")
@@ -93,6 +137,9 @@ local function buildSongs(): { any }
 			if ok and type(level) == "table" and type(level.songs) == "table" then
 				for _, songId in level.songs do
 					add(songId)
+					if not modOfSong[songId] then
+						modOfSong[songId] = MOD_OF_WEEK[weekId]
+					end
 				end
 			end
 		end
@@ -170,6 +217,7 @@ local function buildSongs(): { any }
 					name ..= " (" .. (VARIATION_NAMES[variation] or variation) .. ")"
 				end
 				table.insert(list, {
+					mod = modOfSong[songId] or (if string.sub(songId, 1, 4) == "dpz_" then "kapi" else "other"),
 					id = if variation == "default" then songId else songId .. ":" .. variation,
 					name = name,
 					songId = songId,
@@ -182,6 +230,34 @@ local function buildSongs(): { any }
 	return list
 end
 Config.SONGS = buildSongs()
+
+do
+	local has: { [string]: boolean } = { all = true }
+	for _, e in Config.SONGS do
+		has[e.mod or "other"] = true
+	end
+	local mods = {}
+	for _, m in Config.MODS do
+		if has[m.id] then
+			table.insert(mods, m)
+		end
+	end
+	Config.MODS = mods
+end
+
+-- the songs of one mod ("all" for every song)
+function Config.songsOfMod(mod: string?): { any }
+	if mod == nil or mod == "all" then
+		return Config.SONGS
+	end
+	local out = {}
+	for _, e in Config.SONGS do
+		if e.mod == mod then
+			table.insert(out, e)
+		end
+	end
+	return if #out > 0 then out else Config.SONGS
+end
 
 local songById: { [string]: any } = {}
 for _, e in Config.SONGS do
@@ -450,6 +526,7 @@ Config.DEFAULT_LOADOUT = {
 	stage = "mainStage",
 	noteskin = "funkin",
 	splash = "funkin",
+	mod = "all",
 	song = "bopeebo",
 	difficulty = "hard",
 }
@@ -502,6 +579,7 @@ local VALID = {
 	splash = ids(Config.SPLASHES),
 	song = ids(Config.SONGS),
 	side = { right = true, left = true },
+	mod = ids(Config.MODS),
 }
 -- every row can be left to chance: "random" is picked for real when the match starts (resolveRandom)
 for _, key in { "character", "stage", "noteskin", "splash", "song", "side" } do
@@ -571,7 +649,8 @@ function Config.resolveRandom(l: { [string]: string }): { [string]: string }
 		out.splash = pickFrom(Config.SPLASHES)
 	end
 	if out.song == "random" then
-		out.song = pickFrom(Config.SONGS)
+		-- (a Random song comes from the mod picked on the MOD row)
+		out.song = pickFrom(Config.songsOfMod(out.mod))
 	end
 	if out.side == "random" then
 		out.side = if math.random() < 0.5 then "left" else "right"

@@ -54,6 +54,13 @@ local STAGE_TINT = Color3.fromRGB(215, 215, 215) -- a touch darker, so the arrow
 -- the picks stay picked while the game is open
 local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
 
+local function serverNow(): number
+	local ok, t = pcall(function()
+		return workspace:GetServerTimeNow()
+	end)
+	return if ok and type(t) == "number" then t else os.clock()
+end
+
 local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
 	{ id = "challenge", label = "CHALLENGE A PLAYER", list = { { id = "none", name = "Nobody else here" } } },
@@ -64,6 +71,7 @@ local ROWS = {
 	{ id = "stage", label = "BACKGROUND", list = VersusConfig.withRandom(VersusConfig.STAGES) },
 	{ id = "noteskin", label = "NOTE SKIN", list = VersusConfig.withRandom(VersusConfig.NOTESKINS) },
 	{ id = "splash", label = "NOTE SPLASH", list = VersusConfig.withRandom(VersusConfig.SPLASHES) },
+	{ id = "mod", label = "MOD", list = VersusConfig.MODS },
 	{ id = "song", label = "SONG", list = VersusConfig.withRandom(VersusConfig.SONGS) },
 	{ id = "difficulty", label = "DIFFICULTY", list = VersusConfig.difficultyRow(VersusConfig.DEFAULT_LOADOUT.song) },
 }
@@ -389,6 +397,56 @@ function Versus:create(layer: Frame)
 			end
 		end)
 	)
+	table.insert(
+		self.handles,
+		Net.on("pickStart", function(d: any)
+			self:onPickStart(d)
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("pickState", function(d: any)
+			if self.picking and type(d) == "table" then
+				self.picking.theirSong = if type(d.song) == "string" then d.song else nil
+				self.picking.theirReady = d.ready == true
+			end
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("pickResult", function(d: any)
+			self:onPickResult(d)
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("pickEnded", function(d: any)
+			if self.picking or self.mode == "reveal" then
+				self.picking = nil
+				self:refreshValues()
+				self:flashMessage(
+					if type(d) == "table" and type(d.why) == "string" then d.why else "YOUR OPPONENT LEFT"
+				)
+			end
+		end)
+	)
+
+	-- the clock and the other player's pick while both choose a song
+	local timer = BitmapText.label("vcr-bmp")
+	timer.Name = "PickTimer"
+	timer.Gutter = 0
+	timer.Outline = 2
+	timer.TextSize = 28
+	timer.TextColor3 = Color3.fromRGB(255, 230, 120)
+	timer.TextXAlignment = Enum.TextXAlignment.Center
+	timer.TextYAlignment = Enum.TextYAlignment.Top
+	timer.ZIndex = self:nextZ()
+	timer.Position = UDim2.fromScale(0.79, 0.14)
+	timer.Size = UDim2.fromScale(0, 0)
+	timer.Visible = false
+	timer.Parent = self.root
+	self.pickTimer = timer
+
 	Net.send("lobby", { on = true })
 
 	-- came over from another server to play someone there: the server pairs us on arrival
@@ -486,6 +544,22 @@ local function pickIcon(item: any, char: string)
 end
 
 function Versus:refreshValues()
+	-- the song row offers the songs of the mod picked on the MOD row
+	local songs = VersusConfig.withRandom(VersusConfig.songsOfMod(self.loadout.mod))
+	local inList = false
+	for _, e in songs do
+		if e.id == self.loadout.song then
+			inList = true
+		end
+	end
+	if not inList then
+		self.loadout.song = if songs[2] then songs[2].id else "random"
+	end
+	for _, item in self.capsules do
+		if item.row.id == "song" then
+			item.row.list = songs
+		end
+	end
 	-- the difficulty row offers what the picked song has
 	local row = VersusConfig.difficultyRow(self.loadout.song)
 	local d = self.loadout.difficulty
@@ -508,6 +582,15 @@ function Versus:refreshValues()
 		local text = row.text
 		if row.list then
 			text = VersusConfig.nameOf(row.list, self.loadout[row.id]) or (row.list[1] and row.list[1].name) or ""
+		end
+		if self.picking then
+			if row.id == "quick" then
+				text = if self.picking.locked then "Locked In" else "Lock In"
+			elseif row.id == "challenge" then
+				text = "Leave"
+			elseif row.id == "cpu" then
+				text = "Song Pick"
+			end
 		end
 		item:setText(text)
 		item:checkClip()
@@ -577,6 +660,9 @@ function Versus:change(delta: number)
 	if not row or not row.list then
 		return
 	end
+	if self.picking and (row.id == "challenge" or self.picking.locked or self.picking.result) then
+		return
+	end
 	local list = row.list
 	local index = 1
 	for i, e in list do
@@ -597,6 +683,9 @@ function Versus:change(delta: number)
 		self:buildStagePreview()
 	end
 	Net.send("loadout", self.loadout)
+	if self.picking then
+		Net.send("pick", { loadout = self.loadout })
+	end
 end
 
 -- the panel the picked background is drawn in. A CanvasGroup, so the whole picture can fade in along
@@ -789,6 +878,19 @@ end
 function Versus:pick()
 	local cur = self:currentCapsule()
 	local id = cur and cur.row.id
+	if self.picking then
+		if self.picking.result then
+			return
+		elseif id == "quick" and not self.picking.locked then
+			Audio.playOnce("confirmMenu", 0.7)
+			self.picking.locked = true
+			Net.send("pickReady", { loadout = self.loadout })
+			self:refreshValues()
+		elseif id == "challenge" then
+			self:leavePick()
+		end
+		return
+	end
 	if id == "challenge" then
 		local target = tonumber(self.loadout.challenge)
 		if not target then
@@ -998,7 +1100,11 @@ function Versus:update(dt: number)
 		elseif Controls.justPressed("ACCEPT") then
 			self:pick()
 		elseif Controls.justPressed("BACK") then
-			self:exit()
+			if self.picking then
+				self:leavePick()
+			else
+				self:exit()
+			end
 		end
 	elseif self.mode == "challenged" then
 		if Controls.justPressed("ACCEPT") then
@@ -1016,7 +1122,24 @@ function Versus:update(dt: number)
 		end
 	end
 
-	if self.mode == "searching" or self.mode == "found" or self.mode == "challenged" then
+	if self.pickTimer then
+		local pk = self.picking
+		self.pickTimer.Visible = pk ~= nil
+		if pk then
+			local secs = math.max(0, math.ceil(pk.deadline - serverNow()))
+			local theirs = if pk.theirSong
+				then VersusConfig.nameOf(VersusConfig.withRandom(VersusConfig.SONGS), pk.theirSong)
+				else "picking"
+			self.pickTimer.Text = string.format(
+				"PICK A SONG: %d\n%s: %s%s",
+				secs,
+				string.upper(pk.them),
+				string.upper(theirs),
+				if pk.theirReady then " (LOCKED IN)" else ""
+			)
+		end
+	end
+	if self.mode == "searching" or self.mode == "found" or self.mode == "challenged" or self.mode == "reveal" then
 		local dots = string.rep(".", math.floor(self.time * 2) % 4)
 		self.status.Text = (self.statusText or "") .. (if self.mode == "searching" then dots else "")
 	end
@@ -1208,12 +1331,85 @@ function Versus:refreshLobby()
 	self:refreshValues()
 end
 
+-- a message on the dimmed screen for a moment, then back to the menu
+function Versus:flashMessage(text: string)
+	self.mode = "found"
+	self.matched = nil
+	self.dim.visible = true
+	self.statusText = text
+	self.clock:wait(2.2, function()
+		if self.mode == "found" and not self.matched then
+			self:stopSearching()
+		end
+	end)
+end
+
+-- a challenge was accepted: both players pick against the clock
+function Versus:onPickStart(d: any)
+	if type(d) ~= "table" then
+		return
+	end
+	self.challenging = nil
+	self.challengeFrom = nil
+	if self.mode ~= "menu" then
+		self:stopSearching()
+	end
+	self.picking = {
+		deadline = tonumber(d.deadline) or (serverNow() + 25),
+		them = if type(d.them) == "string" then string.sub(d.them, 1, 20) else "them",
+		themId = tonumber(d.themId),
+		locked = false,
+		theirSong = nil,
+		theirReady = false,
+	}
+	Audio.playOnce("confirmMenu", 0.6)
+	-- the cursor starts on the song row
+	for i, item in self.capsules do
+		if item.row.id == "song" then
+			self:changeSelection((i - 1) - self.curSelected)
+		end
+	end
+	self:refreshValues()
+	Net.send("pick", { loadout = self.loadout })
+end
+
+-- one of the two songs won: show it, then the match starts (the server sends "match")
+function Versus:onPickResult(d: any)
+	if type(d) ~= "table" or not self.picking then
+		return
+	end
+	if type(d.you) == "table" then
+		self.resolved = VersusConfig.cleanLoadout(d.you)
+	end
+	self.picking = nil
+	self:refreshValues()
+	self.mode = "reveal"
+	self.dim.visible = true
+	local me = Players.LocalPlayer
+	local mine = me ~= nil and tonumber(d.winner) == me.UserId
+	self:bigWords(if mine then "YOUR PICK" else "THEIR PICK")
+	local name = VersusConfig.nameOf(VersusConfig.SONGS, tostring(d.song))
+	self.statusText = string.upper(name)
+		.. " ("
+		.. string.upper(tostring(d.difficulty or ""))
+		.. ")\nPICKED BY "
+		.. string.upper(tostring(d.winnerName or "?"))
+	Audio.playOnce("confirmMenu", 0.8)
+end
+
+function Versus:leavePick()
+	Audio.playOnce("cancelMenu", 0.6)
+	Net.send("pickLeave")
+	self.picking = nil
+	self:refreshValues()
+end
+
 function Versus:onChallenged(d: any)
 	if type(d) ~= "table" or not tonumber(d.from) then
 		return
 	end
 	-- (busy picking a match already: the answer is no)
-	if self.mode ~= "menu" then
+	if self.mode ~= "menu" or self.picking then
 		Net.send("challengeAnswer", { from = d.from, accept = false })
 		return
 	end
@@ -1276,6 +1472,9 @@ function Versus:destroy()
 	self.destroyed = true
 	if self.challengeFrom then
 		Net.send("challengeAnswer", { from = self.challengeFrom, accept = false })
+	end
+	if self.picking then
+		Net.send("pickLeave")
 	end
 	Net.send("lobby", { on = false })
 	for _, off in self.handles do

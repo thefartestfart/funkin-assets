@@ -28,6 +28,9 @@ local function dispatch(action: string, data: any)
 	end
 end
 
+-- (for tests: a message as if the server had sent it)
+Net.deliver = dispatch
+
 function Net.connect(): boolean
 	if connected then
 		return remote ~= nil

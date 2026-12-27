@@ -203577,6 +203577,13 @@ local STAGE_TINT = Color3.fromRGB(215, 215, 215) -- a touch darker, so the arrow
 -- the picks stay picked while the game is open
 local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
 
+local function serverNow(): number
+	local ok, t = pcall(function()
+		return workspace:GetServerTimeNow()
+	end)
+	return if ok and type(t) == "number" then t else os.clock()
+end
+
 local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
 	{ id = "challenge", label = "CHALLENGE A PLAYER", list = { { id = "none", name = "Nobody else here" } } },
@@ -203587,6 +203594,7 @@ local ROWS = {
 	{ id = "stage", label = "BACKGROUND", list = VersusConfig.withRandom(VersusConfig.STAGES) },
 	{ id = "noteskin", label = "NOTE SKIN", list = VersusConfig.withRandom(VersusConfig.NOTESKINS) },
 	{ id = "splash", label = "NOTE SPLASH", list = VersusConfig.withRandom(VersusConfig.SPLASHES) },
+	{ id = "mod", label = "MOD", list = VersusConfig.MODS },
 	{ id = "song", label = "SONG", list = VersusConfig.withRandom(VersusConfig.SONGS) },
 	{ id = "difficulty", label = "DIFFICULTY", list = VersusConfig.difficultyRow(VersusConfig.DEFAULT_LOADOUT.song) },
 }
@@ -203912,6 +203920,56 @@ function Versus:create(layer: Frame)
 			end
 		end)
 	)
+	table.insert(
+		self.handles,
+		Net.on("pickStart", function(d: any)
+			self:onPickStart(d)
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("pickState", function(d: any)
+			if self.picking and type(d) == "table" then
+				self.picking.theirSong = if type(d.song) == "string" then d.song else nil
+				self.picking.theirReady = d.ready == true
+			end
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("pickResult", function(d: any)
+			self:onPickResult(d)
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("pickEnded", function(d: any)
+			if self.picking or self.mode == "reveal" then
+				self.picking = nil
+				self:refreshValues()
+				self:flashMessage(
+					if type(d) == "table" and type(d.why) == "string" then d.why else "YOUR OPPONENT LEFT"
+				)
+			end
+		end)
+	)
+
+	-- the clock and the other player's pick while both choose a song
+	local timer = BitmapText.label("vcr-bmp")
+	timer.Name = "PickTimer"
+	timer.Gutter = 0
+	timer.Outline = 2
+	timer.TextSize = 28
+	timer.TextColor3 = Color3.fromRGB(255, 230, 120)
+	timer.TextXAlignment = Enum.TextXAlignment.Center
+	timer.TextYAlignment = Enum.TextYAlignment.Top
+	timer.ZIndex = self:nextZ()
+	timer.Position = UDim2.fromScale(0.79, 0.14)
+	timer.Size = UDim2.fromScale(0, 0)
+	timer.Visible = false
+	timer.Parent = self.root
+	self.pickTimer = timer
+
 	Net.send("lobby", { on = true })
 
 	-- came over from another server to play someone there: the server pairs us on arrival
@@ -204009,6 +204067,22 @@ local function pickIcon(item: any, char: string)
 end
 
 function Versus:refreshValues()
+	-- the song row offers the songs of the mod picked on the MOD row
+	local songs = VersusConfig.withRandom(VersusConfig.songsOfMod(self.loadout.mod))
+	local inList = false
+	for _, e in songs do
+		if e.id == self.loadout.song then
+			inList = true
+		end
+	end
+	if not inList then
+		self.loadout.song = if songs[2] then songs[2].id else "random"
+	end
+	for _, item in self.capsules do
+		if item.row.id == "song" then
+			item.row.list = songs
+		end
+	end
 	-- the difficulty row offers what the picked song has
 	local row = VersusConfig.difficultyRow(self.loadout.song)
 	local d = self.loadout.difficulty
@@ -204031,6 +204105,15 @@ function Versus:refreshValues()
 		local text = row.text
 		if row.list then
 			text = VersusConfig.nameOf(row.list, self.loadout[row.id]) or (row.list[1] and row.list[1].name) or ""
+		end
+		if self.picking then
+			if row.id == "quick" then
+				text = if self.picking.locked then "Locked In" else "Lock In"
+			elseif row.id == "challenge" then
+				text = "Leave"
+			elseif row.id == "cpu" then
+				text = "Song Pick"
+			end
 		end
 		item:setText(text)
 		item:checkClip()
@@ -204100,6 +204183,9 @@ function Versus:change(delta: number)
 	if not row or not row.list then
 		return
 	end
+	if self.picking and (row.id == "challenge" or self.picking.locked or self.picking.result) then
+		return
+	end
 	local list = row.list
 	local index = 1
 	for i, e in list do
@@ -204120,6 +204206,9 @@ function Versus:change(delta: number)
 		self:buildStagePreview()
 	end
 	Net.send("loadout", self.loadout)
+	if self.picking then
+		Net.send("pick", { loadout = self.loadout })
+	end
 end
 
 -- the panel the picked background is drawn in. A CanvasGroup, so the whole picture can fade in along
@@ -204312,6 +204401,19 @@ end
 function Versus:pick()
 	local cur = self:currentCapsule()
 	local id = cur and cur.row.id
+	if self.picking then
+		if self.picking.result then
+			return
+		elseif id == "quick" and not self.picking.locked then
+			Audio.playOnce("confirmMenu", 0.7)
+			self.picking.locked = true
+			Net.send("pickReady", { loadout = self.loadout })
+			self:refreshValues()
+		elseif id == "challenge" then
+			self:leavePick()
+		end
+		return
+	end
 	if id == "challenge" then
 		local target = tonumber(self.loadout.challenge)
 		if not target then
@@ -204521,7 +204623,11 @@ function Versus:update(dt: number)
 		elseif Controls.justPressed("ACCEPT") then
 			self:pick()
 		elseif Controls.justPressed("BACK") then
-			self:exit()
+			if self.picking then
+				self:leavePick()
+			else
+				self:exit()
+			end
 		end
 	elseif self.mode == "challenged" then
 		if Controls.justPressed("ACCEPT") then
@@ -204539,7 +204645,24 @@ function Versus:update(dt: number)
 		end
 	end
 
-	if self.mode == "searching" or self.mode == "found" or self.mode == "challenged" then
+	if self.pickTimer then
+		local pk = self.picking
+		self.pickTimer.Visible = pk ~= nil
+		if pk then
+			local secs = math.max(0, math.ceil(pk.deadline - serverNow()))
+			local theirs = if pk.theirSong
+				then VersusConfig.nameOf(VersusConfig.withRandom(VersusConfig.SONGS), pk.theirSong)
+				else "picking"
+			self.pickTimer.Text = string.format(
+				"PICK A SONG: %d\n%s: %s%s",
+				secs,
+				string.upper(pk.them),
+				string.upper(theirs),
+				if pk.theirReady then " (LOCKED IN)" else ""
+			)
+		end
+	end
+	if self.mode == "searching" or self.mode == "found" or self.mode == "challenged" or self.mode == "reveal" then
 		local dots = string.rep(".", math.floor(self.time * 2) % 4)
 		self.status.Text = (self.statusText or "") .. (if self.mode == "searching" then dots else "")
 	end
@@ -204731,12 +204854,85 @@ function Versus:refreshLobby()
 	self:refreshValues()
 end
 
+-- a message on the dimmed screen for a moment, then back to the menu
+function Versus:flashMessage(text: string)
+	self.mode = "found"
+	self.matched = nil
+	self.dim.visible = true
+	self.statusText = text
+	self.clock:wait(2.2, function()
+		if self.mode == "found" and not self.matched then
+			self:stopSearching()
+		end
+	end)
+end
+
+-- a challenge was accepted: both players pick against the clock
+function Versus:onPickStart(d: any)
+	if type(d) ~= "table" then
+		return
+	end
+	self.challenging = nil
+	self.challengeFrom = nil
+	if self.mode ~= "menu" then
+		self:stopSearching()
+	end
+	self.picking = {
+		deadline = tonumber(d.deadline) or (serverNow() + 25),
+		them = if type(d.them) == "string" then string.sub(d.them, 1, 20) else "them",
+		themId = tonumber(d.themId),
+		locked = false,
+		theirSong = nil,
+		theirReady = false,
+	}
+	Audio.playOnce("confirmMenu", 0.6)
+	-- the cursor starts on the song row
+	for i, item in self.capsules do
+		if item.row.id == "song" then
+			self:changeSelection((i - 1) - self.curSelected)
+		end
+	end
+	self:refreshValues()
+	Net.send("pick", { loadout = self.loadout })
+end
+
+-- one of the two songs won: show it, then the match starts (the server sends "match")
+function Versus:onPickResult(d: any)
+	if type(d) ~= "table" or not self.picking then
+		return
+	end
+	if type(d.you) == "table" then
+		self.resolved = VersusConfig.cleanLoadout(d.you)
+	end
+	self.picking = nil
+	self:refreshValues()
+	self.mode = "reveal"
+	self.dim.visible = true
+	local me = Players.LocalPlayer
+	local mine = me ~= nil and tonumber(d.winner) == me.UserId
+	self:bigWords(if mine then "YOUR PICK" else "THEIR PICK")
+	local name = VersusConfig.nameOf(VersusConfig.SONGS, tostring(d.song))
+	self.statusText = string.upper(name)
+		.. " ("
+		.. string.upper(tostring(d.difficulty or ""))
+		.. ")\nPICKED BY "
+		.. string.upper(tostring(d.winnerName or "?"))
+	Audio.playOnce("confirmMenu", 0.8)
+end
+
+function Versus:leavePick()
+	Audio.playOnce("cancelMenu", 0.6)
+	Net.send("pickLeave")
+	self.picking = nil
+	self:refreshValues()
+end
+
 function Versus:onChallenged(d: any)
 	if type(d) ~= "table" or not tonumber(d.from) then
 		return
 	end
 	-- (busy picking a match already: the answer is no)
-	if self.mode ~= "menu" then
+	if self.mode ~= "menu" or self.picking then
 		Net.send("challengeAnswer", { from = d.from, accept = false })
 		return
 	end
@@ -204799,6 +204995,9 @@ function Versus:destroy()
 	self.destroyed = true
 	if self.challengeFrom then
 		Net.send("challengeAnswer", { from = self.challengeFrom, accept = false })
+	end
+	if self.picking then
+		Net.send("pickLeave")
 	end
 	Net.send("lobby", { on = false })
 	for _, off in self.handles do
@@ -204905,6 +205104,50 @@ Config.CHAR_HOME = {
 	beastzalgosonic2 = { stage = "last-chance-final", slot = "dad", partner = "sunshinetails" },
 } :: { [string]: { stage: string, slot: string, partner: string } }
 
+-- each week's mod, for the song list's MOD row (a song goes with the first week that has it)
+local MOD_OF_WEEK: { [string]: string } = {
+	tutorial = "base",
+	week1 = "base",
+	week2 = "base",
+	week3 = "base",
+	week4 = "base",
+	week5 = "base",
+	week6 = "base",
+	week7 = "base",
+	weekend1 = "base",
+	bonusweek = "whitty",
+	DpzKapiKapiWeek1 = "kapi",
+	DpzKapiKapiWeek2 = "kapi",
+	DpzKapikapiWeekGNW = "kapi",
+	dpz_unknown = "kapi",
+	dissonance = "dissonance",
+	weekSky = "sky",
+	["1round1"] = "exe",
+	["2final2"] = "exe",
+	["3freeplay3"] = "exe",
+	["4extras4"] = "exe",
+	["Rerun Week"] = "rerun",
+	["2weekg2"] = "garcello",
+	clown = "tricky",
+	expurgation = "tricky",
+	hijinx = "hijinx",
+}
+Config.MODS = {
+	{ id = "all", name = "All Mods" },
+	{ id = "base", name = "Base Game" },
+	{ id = "whitty", name = "Whitty" },
+	{ id = "kapi", name = "Kapi" },
+	{ id = "dissonance", name = "Dissonance" },
+	{ id = "sky", name = "Sky" },
+	{ id = "exe", name = "Sonic.exe" },
+	{ id = "rerun", name = "Sonic.exe Rerun" },
+	{ id = "garcello", name = "Garcello" },
+	{ id = "tricky", name = "Tricky" },
+	{ id = "hijinx", name = "Hijinx" },
+	{ id = "other", name = "Other" },
+}
+local modOfSong: { [string]: string } = {}
+
 local function buildSongs(): { any }
 	local Data = script.Parent.Parent:FindFirstChild("Data")
 	local charts = Data and Data:FindFirstChild("Charts")
@@ -204928,6 +205171,9 @@ local function buildSongs(): { any }
 			if ok and type(level) == "table" and type(level.songs) == "table" then
 				for _, songId in level.songs do
 					add(songId)
+					if not modOfSong[songId] then
+						modOfSong[songId] = MOD_OF_WEEK[weekId]
+					end
 				end
 			end
 		end
@@ -205005,6 +205251,7 @@ local function buildSongs(): { any }
 					name ..= " (" .. (VARIATION_NAMES[variation] or variation) .. ")"
 				end
 				table.insert(list, {
+					mod = modOfSong[songId] or (if string.sub(songId, 1, 4) == "dpz_" then "kapi" else "other"),
 					id = if variation == "default" then songId else songId .. ":" .. variation,
 					name = name,
 					songId = songId,
@@ -205017,6 +205264,34 @@ local function buildSongs(): { any }
 	return list
 end
 Config.SONGS = buildSongs()
+
+do
+	local has: { [string]: boolean } = { all = true }
+	for _, e in Config.SONGS do
+		has[e.mod or "other"] = true
+	end
+	local mods = {}
+	for _, m in Config.MODS do
+		if has[m.id] then
+			table.insert(mods, m)
+		end
+	end
+	Config.MODS = mods
+end
+
+-- the songs of one mod ("all" for every song)
+function Config.songsOfMod(mod: string?): { any }
+	if mod == nil or mod == "all" then
+		return Config.SONGS
+	end
+	local out = {}
+	for _, e in Config.SONGS do
+		if e.mod == mod then
+			table.insert(out, e)
+		end
+	end
+	return if #out > 0 then out else Config.SONGS
+end
 
 local songById: { [string]: any } = {}
 for _, e in Config.SONGS do
@@ -205285,6 +205560,7 @@ Config.DEFAULT_LOADOUT = {
 	stage = "mainStage",
 	noteskin = "funkin",
 	splash = "funkin",
+	mod = "all",
 	song = "bopeebo",
 	difficulty = "hard",
 }
@@ -205337,6 +205613,7 @@ local VALID = {
 	splash = ids(Config.SPLASHES),
 	song = ids(Config.SONGS),
 	side = { right = true, left = true },
+	mod = ids(Config.MODS),
 }
 -- every row can be left to chance: "random" is picked for real when the match starts (resolveRandom)
 for _, key in { "character", "stage", "noteskin", "splash", "song", "side" } do
@@ -205406,7 +205683,8 @@ function Config.resolveRandom(l: { [string]: string }): { [string]: string }
 		out.splash = pickFrom(Config.SPLASHES)
 	end
 	if out.song == "random" then
-		out.song = pickFrom(Config.SONGS)
+		-- (a Random song comes from the mod picked on the MOD row)
+		out.song = pickFrom(Config.songsOfMod(out.mod))
 	end
 	if out.side == "random" then
 		out.side = if math.random() < 0.5 then "left" else "right"
@@ -205483,6 +205761,9 @@ local function dispatch(action: string, data: any)
 		end
 	end
 end
+
+-- (for tests: a message as if the server had sent it)
+Net.deliver = dispatch
 
 function Net.connect(): boolean
 	if connected then
@@ -207017,7 +207298,7 @@ function startCountdown(m: any)
 	end
 end
 
-local function startMatch(a: Player, b: Player)
+local function startMatch(a: Player, b: Player, forced: { song: string, difficulty: string }?)
 	stopWaiting(a)
 	stopWaiting(b)
 	-- the song: one of the two players' picks, at random
@@ -207026,8 +207307,8 @@ local function startMatch(a: Player, b: Player)
 	local lb = Config.resolveRandom(loadouts[b] or Config.cleanLoadout(nil))
 	loadouts[a], loadouts[b] = la, lb
 	local pickA = math.random() < 0.5
-	local song = if pickA then la.song else lb.song
-	local difficulty = if pickA then la.difficulty else lb.difficulty
+	local song = if forced then forced.song elseif pickA then la.song else lb.song
+	local difficulty = if forced then forced.difficulty elseif pickA then la.difficulty else lb.difficulty
 	local m: Match = {
 		players = { a, b },
 		song = song,
@@ -207302,8 +207583,100 @@ local function dropChallenge(from: Player, why: string?)
 	end
 end
 
+-- after a challenge is accepted: both pick a song (and the rest of their loadout) against a clock,
+-- then one of the two songs wins on a coin flip
+type Room = {
+	players: { Player },
+	deadline: number,
+	ready: { [Player]: boolean },
+	done: boolean,
+}
+local rooms: { [Player]: Room } = {}
+local PICK_SECONDS = 25
+local REVEAL_SECONDS = 3.5
+
 local function busy(p: Player): boolean
-	return matches[p] ~= nil or waiting[p] ~= nil or not inLobby[p]
+	return matches[p] ~= nil or waiting[p] ~= nil or rooms[p] ~= nil or not inLobby[p]
+end
+
+local function roomOther(r: Room, p: Player): Player?
+	for _, q in r.players do
+		if q ~= p then
+			return q
+		end
+	end
+	return nil
+end
+
+local function finishPick(r: Room)
+	if r.done then
+		return
+	end
+	r.done = true
+	local a, b = r.players[1], r.players[2]
+	if a.Parent ~= Players or b.Parent ~= Players then
+		rooms[a], rooms[b] = nil, nil
+		return
+	end
+	-- each Random is picked now, by the server, so both players get the same picks
+	local la = Config.resolveRandom(loadouts[a] or Config.cleanLoadout(nil))
+	local lb = Config.resolveRandom(loadouts[b] or Config.cleanLoadout(nil))
+	loadouts[a], loadouts[b] = la, lb
+	local winner = if math.random() < 0.5 then a else b
+	local lw = if winner == a then la else lb
+	local forced = { song = lw.song, difficulty = lw.difficulty }
+	for _, q in r.players do
+		send(q, "pickResult", {
+			song = forced.song,
+			difficulty = forced.difficulty,
+			winner = winner.UserId,
+			winnerName = winner.DisplayName,
+			you = if q == a then la else lb,
+			songs = { [tostring(a.UserId)] = la.song, [tostring(b.UserId)] = lb.song },
+		})
+	end
+	-- (they stay in the room through the reveal, so nobody else can challenge them meanwhile)
+	task.delay(REVEAL_SECONDS, function()
+		rooms[a], rooms[b] = nil, nil
+		if a.Parent == Players and b.Parent == Players and not matches[a] and not matches[b] then
+			startMatch(a, b, forced)
+		else
+			for _, q in { a, b } do
+				if q.Parent == Players then
+					send(q, "pickEnded", { why = "YOUR OPPONENT LEFT" })
+				end
+			end
+		end
+	end)
+end
+
+local function endPick(p: Player, why: string)
+	local r = rooms[p]
+	if not r or r.done then
+		return
+	end
+	r.done = true
+	for _, q in r.players do
+		rooms[q] = nil
+		if q ~= p then
+			send(q, "pickEnded", { why = why })
+		end
+	end
+end
+
+local function startPick(a: Player, b: Player)
+	local r: Room = {
+		players = { a, b },
+		deadline = workspace:GetServerTimeNow() + PICK_SECONDS,
+		ready = {},
+		done = false,
+	}
+	rooms[a], rooms[b] = r, r
+	send(a, "pickStart", { deadline = r.deadline, them = b.DisplayName, themId = b.UserId })
+	send(b, "pickStart", { deadline = r.deadline, them = a.DisplayName, themId = a.UserId })
+	task.delay(PICK_SECONDS + 0.5, function()
+		finishPick(r)
+	end)
 end
 
 local function challenge(p: Player, data: any)
@@ -207369,7 +207742,7 @@ local function answer(p: Player, data: any)
 			dropChallenge(q, "THEY'RE IN ANOTHER MATCH")
 		end
 	end
-	startMatch(from, p)
+	startPick(from, p)
 	sendLobby()
 end
 
@@ -207390,6 +207763,7 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 	elseif action == "lobby" then
 		inLobby[p] = if type(data) == "table" and data.on == true then true else nil
 		if not inLobby[p] then
+			endPick(p, string.upper(p.DisplayName) .. " LEFT")
 			dropChallenge(p)
 			for q, c in table.clone(pending) do
 				if c.target == p then
@@ -207398,6 +207772,27 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 			end
 		end
 		sendLobby()
+	elseif action == "pick" or action == "pickReady" then
+		local r = rooms[p]
+		if not r or r.done then
+			return
+		end
+		if type(data) == "table" and type(data.loadout) == "table" then
+			loadouts[p] = Config.cleanLoadout(data.loadout)
+		end
+		if action == "pickReady" then
+			r.ready[p] = true
+		end
+		local other = roomOther(r, p)
+		if other then
+			local l = loadouts[p] or {}
+			send(other, "pickState", { song = l.song, ready = r.ready[p] == true })
+		end
+		if r.ready[r.players[1]] and r.ready[r.players[2]] then
+			finishPick(r)
+		end
+	elseif action == "pickLeave" then
+		endPick(p, string.upper(p.DisplayName) .. " LEFT")
 	elseif action == "challenge" then
 		challenge(p, data)
 	elseif action == "challengeAnswer" then
@@ -207518,6 +207913,7 @@ Players.PlayerAdded:Connect(function(p: Player)
 end)
 
 Players.PlayerRemoving:Connect(function(p: Player)
+	endPick(p, string.upper(p.DisplayName) .. " LEFT THE GAME")
 	dropChallenge(p)
 	for q, c in table.clone(pending) do
 		if c.target == p then
