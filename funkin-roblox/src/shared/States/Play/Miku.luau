@@ -322,8 +322,11 @@ function Miku:beatHit(beat: number)
 	if CROWD_SOUND_BEAT[song] == beat and acc > 50 then
 		Audio.playOnce("miku_Crowd")
 	end
+	-- the mod shows "Perfect" only when you missed no note (PlayState checks misses == 0)
+	local t = self.play.tallies
+	local noMiss = t ~= nil and (t.missed or 0) == 0
 	for _, b in PERFECT_BEATS[song] or {} do
-		if b == beat and self.perfect then
+		if b == beat and self.perfect and noMiss then
 			self.perfect.visible = true
 			self.perfect:play("perfect", true)
 		end
