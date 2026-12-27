@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextureAtlas imagePath="miku.png">
+	<SubTexture name="Miku idle dance0000" x="0" y="0" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0001" x="0" y="0" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0002" x="237" y="0" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0003" x="237" y="0" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0004" x="474" y="0" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0005" x="474" y="0" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0006" x="711" y="0" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0007" x="711" y="0" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0008" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0009" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0010" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0011" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0012" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0013" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0014" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0015" x="237" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0016" x="237" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0017" x="474" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0018" x="474" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0019" x="711" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0020" x="711" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0021" x="0" y="758" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0022" x="0" y="758" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0023" x="0" y="758" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0024" x="0" y="758" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0025" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0026" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0027" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0028" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0029" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0030" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+	<SubTexture name="Miku idle dance0031" x="0" y="379" width="235" height="377" frameX="0" frameY="0" frameWidth="235" frameHeight="377"/>
+</TextureAtlas>

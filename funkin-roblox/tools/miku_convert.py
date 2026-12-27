@@ -502,9 +502,11 @@ if any(s[0] == "endless-miku" for s in SONGS):  # (Endless is out for now)
 
 # ------------------------------------------------------------------ story levels
 # the mod's StoryMenuState weekNames: "Learning" (its Tutorial) and "Concert Conundrum" (Loid, Endurance, Voca).
-# The mod's own story menu is a custom screen; here the weeks sit in the game's own story menu, with
-# Miku (and Tricky) drawn from their song sprites, so no new pictures are needed for them.
-MIKU_PROP = {"assetPath": "miku/characters/ev_miku_assets", "scale": 0.5, "offsets": [100, 50], "animations": [
+# The mod's own story menu is a custom screen with no story props, and its week title pictures
+# (storymenu/week0.png, week1.png) are blank. Here the weeks sit in the game's own story menu, so they
+# use pictures made for it, kept in tools/miku_story: line-art props traced from the mod's Miku and
+# Tricky idle frames (mkprops.py), and titles put together from the base game's title lettering (glyph2.py).
+MIKU_PROP = {"assetPath": "storymenu/props/miku", "scale": 1.0, "offsets": [90, 45], "animations": [
     {"name": "danceLeft", "prefix": "Miku idle dance", "frameIndices": DANCE_L, "frameRate": 24},
     {"name": "danceRight", "prefix": "Miku idle dance", "frameIndices": DANCE_R, "frameRate": 24}]}
 BF_PROP = {"assetPath": "storymenu/props/bf", "scale": 1.0, "offsets": [150, 80], "animations": [
@@ -512,9 +514,9 @@ BF_PROP = {"assetPath": "storymenu/props/bf", "scale": 1.0, "offsets": [150, 80]
 GF_PROP = {"assetPath": "storymenu/props/gf", "scale": 1.0, "offsets": [200, 80], "animations": [
     {"name": "danceLeft", "prefix": "idle0", "frameIndices": [30] + list(range(0, 15))},
     {"name": "danceRight", "prefix": "idle0", "frameIndices": list(range(15, 30))}]}
-TRICKY_PROP = {"assetPath": "miku/characters/tricky_miku_assets", "scale": 0.5, "offsets": [80, 60], "animations": [
+TRICKY_PROP = {"assetPath": "storymenu/props/tricky-miku", "scale": 1.0, "offsets": [60, 80], "animations": [
     {"name": "idle", "prefix": "Idle", "frameRate": 24}]}
-MIKU_PLAYER_PROP = dict(MIKU_PROP, offsets=[150, 50], flipX=True)
+MIKU_PLAYER_PROP = dict(MIKU_PROP, offsets=[140, 45], flipX=True)
 save("data/levels/miku1learning.json", {
     "version": "1.0.0", "name": "LEARNING", "visible": True, "songs": ["tutorial-miku"],
     "background": "#F9CF51", "props": [TRICKY_PROP, MIKU_PLAYER_PROP, GF_PROP], "titleAsset": "storymenu/titles/miku1learning"})
@@ -526,9 +528,12 @@ save("data/levels/miku3freeplay.json", {
     "version": "1.0.0", "name": "MIKU", "visible": False,
     "songs": ["popipo", "siu", "disappearance", "infinite"],
     "background": "#F9CF51", "props": [], "titleAsset": "storymenu/titles/miku2concert"})
-for lid, src in (("miku1learning", "week0.png"), ("miku2concert", "week1.png")):
-    d = os.path.join(OUT, "images", "storymenu", "titles", lid + ".png")
-    os.makedirs(os.path.dirname(d), exist_ok=True)
-    Image.open(os.path.join(SRC, "images", "storymenu", src)).save(d)
+STORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "miku_story")
+for sub, names in (("titles", ("miku1learning.png", "miku2concert.png")),
+                   ("props", ("miku.png", "miku.xml", "tricky-miku.png", "tricky-miku.xml"))):
+    for n in names:
+        d = os.path.join(OUT, "images", "storymenu", sub, n)
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        shutil.copyfile(os.path.join(STORY, n), d)
 print(json.dumps(report))
 print("boxes", BOX)

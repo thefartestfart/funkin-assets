@@ -7,9 +7,9 @@ return {
 	background = "#F9CF51",
 	props = {
 		{
-			assetPath = "miku/characters/tricky_miku_assets",
-			scale = 0.5,
-			offsets = { 80, 60 },
+			assetPath = "storymenu/props/tricky-miku",
+			scale = 1.0,
+			offsets = { 60, 80 },
 			animations = {
 				{
 					name = "idle",
@@ -19,9 +19,9 @@ return {
 			},
 		},
 		{
-			assetPath = "miku/characters/ev_miku_assets",
-			scale = 0.5,
-			offsets = { 150, 50 },
+			assetPath = "storymenu/props/miku",
+			scale = 1.0,
+			offsets = { 140, 45 },
 			animations = {
 				{
 					name = "danceLeft",

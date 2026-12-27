@@ -16718,6 +16718,10 @@ return {
 		["weekend1_phillyStreets_harder_greyGradient_5"] = "rbxassetid://98678776189285",  -- not made by the last run
 		["weekend1_phillyStreets_harder_greyGradient_6"] = "rbxassetid://108823027237755",  -- not made by the last run
 		["storymenu_titles_miku1learning_1"] = "rbxassetid://0",
+		["storymenu_props_miku_1"] = "rbxassetid://0",
+		["storymenu_props_miku_2"] = "rbxassetid://0",
+		["storymenu_props_tricky-miku_1"] = "rbxassetid://0",
+		["storymenu_props_tricky-miku_2"] = "rbxassetid://0",
 		["miku_characters_tricky_miku_assets_1"] = "rbxassetid://0",
 		["miku_characters_tricky_miku_assets_2"] = "rbxassetid://0",
 		["miku_characters_tricky_miku_assets_3"] = "rbxassetid://0",
