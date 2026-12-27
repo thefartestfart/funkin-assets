@@ -80,6 +80,11 @@ local initialized = false
 -- can name the right button
 local lastDevice = "keyboard"
 local gamepadButtonJustPressed = false
+-- the actions whose controller buttons can be changed on the Controls page, and whether they were
+local PAD_ACTIONS = { NOTE_LEFT = true, NOTE_DOWN = true, NOTE_UP = true, NOTE_RIGHT = true, NOTE_RING = true }
+local padCustom = false
+-- controller buttons pressed this frame, for the controller rebinding prompt
+local padJustPressed: { Enum.KeyCode } = {}
 
 local function press(action: string)
 	if not held[action] then
@@ -189,6 +194,7 @@ function Controls.init()
 			lastDevice = "gamepad"
 			if string.sub(input.KeyCode.Name, 1, 6) == "Button" or string.sub(input.KeyCode.Name, 1, 4) == "DPad" then
 				gamepadButtonJustPressed = true
+				table.insert(padJustPressed, input.KeyCode)
 			end
 		elseif kind == Enum.UserInputType.Touch then
 			lastDevice = "touch"
@@ -419,6 +425,98 @@ function Controls.buttonName(action: string): string
 	return "?"
 end
 
+-- the first controller button pressed this frame (not the sticks), or nil
+function Controls.firstJustPressedPadButton(): Enum.KeyCode?
+	return padJustPressed[1]
+end
+
+-- a controller button's name on the controller that's plugged in ("CROSS", "A", "LB"...)
+function Controls.padButtonName(key: Enum.KeyCode?): string
+	if key == nil then
+		return "---"
+	end
+	local n = PAD_NAMES[padStyle()][key.Name]
+	if n then
+		return n
+	end
+	local name = key.Name
+	if string.sub(name, 1, 4) == "DPad" then
+		return "D-" .. string.upper(string.sub(name, 5))
+	end
+	return string.upper((string.gsub(name, "^Button", "")))
+end
+
+-- the controller buttons of an action, in order
+function Controls.getPadButtonsFor(action: string): { Enum.KeyCode }
+	local list = {}
+	for _, key in BINDINGS[action] or {} do
+		if isGamepadKey(key) and not table.find(list, key) then
+			table.insert(list, key)
+		end
+	end
+	return list
+end
+
+-- one of an action's controller buttons swapped for another (nil toRemove adds it); a button that's
+-- on another note action already moves over to this one
+function Controls.replacePadButton(action: string, toAdd: Enum.KeyCode, toRemove: Enum.KeyCode?)
+	if toAdd == toRemove then
+		return
+	end
+	for other in PAD_ACTIONS do
+		if other ~= action then
+			local list = BINDINGS[other] or {}
+			local i = table.find(list, toAdd)
+			if i then
+				if toRemove then
+					list[i] = toRemove
+				else
+					table.remove(list, i)
+				end
+			end
+		end
+	end
+	local list = BINDINGS[action] or {}
+	BINDINGS[action] = list
+	local i = if toRemove then table.find(list, toRemove) else nil
+	if table.find(list, toAdd) then
+		if i then
+			table.remove(list, i)
+		end
+	elseif i then
+		list[i] = toAdd
+	else
+		table.insert(list, toAdd)
+	end
+	padCustom = true
+	if initialized then
+		rebind()
+	end
+end
+
+-- the controller buttons back to Funkin's defaults (the keyboard keys stay as they are)
+function Controls.resetPadButtons(actions: { string })
+	local def = defaults()
+	for _, action in actions do
+		local list = {}
+		for _, key in BINDINGS[action] or {} do
+			if not isGamepadKey(key) then
+				table.insert(list, key)
+			end
+		end
+		for _, key in def[action] or {} do
+			if isGamepadKey(key) then
+				table.insert(list, key)
+			end
+		end
+		BINDINGS[action] = list
+	end
+	padCustom = false
+	if initialized then
+		rebind()
+	end
+end
+
 -- Controls.getInputsFor(control, Keys): the keyboard keys of an action, in order
 function Controls.getKeysFor(action: string): { Enum.KeyCode }
 	local list = {}
@@ -481,7 +579,10 @@ end
 
 -- the key bindings by name, for the server to keep
 function Controls.exportBindings(): any
-	local out = {}
+	local out: { [string]: any } = {}
+	if padCustom then
+		out.PAD_CUSTOM = { "Unknown" }
+	end
 	for action, list in BINDINGS do
 		local names = {}
 		for _, key in list do
@@ -518,10 +619,15 @@ function Controls.importBindings(data: any)
 						table.insert(keep, key)
 					end
 				end
-				for _, key in defaults()[action] or {} do
+				-- (the note buttons a player set on the Controls page stay as they set them)
+				local custom = type(data.PAD_CUSTOM) == "table" and PAD_ACTIONS[action]
+				for _, key in (if custom then list else defaults()[action]) or {} do
 					if isGamepadKey(key) then
 						table.insert(keep, key)
 					end
+				end
+				if custom then
+					padCustom = true
 				end
 				BINDINGS[action] = keep
 				changed = true
@@ -539,6 +645,7 @@ function Controls.endFrame()
 	table.clear(keysJustPressed)
 	table.clear(keysJustReleased)
 	gamepadButtonJustPressed = false
+	table.clear(padJustPressed)
 	-- note keys nobody read this frame (a menu, not gameplay) are dropped
 	table.clear(noteEvents)
 end

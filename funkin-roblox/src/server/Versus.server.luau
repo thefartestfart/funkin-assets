@@ -371,6 +371,113 @@ task.spawn(function()
 	end
 end)
 
+------------------------------------------------------------------------
+-- challenges: pick someone in this server who is on the multiplayer screen too
+------------------------------------------------------------------------
+
+local inLobby: { [Player]: boolean } = {}
+-- one challenge at a time per player: [challenger] = { target, at }
+local pending: { [Player]: { target: Player, at: number } } = {}
+-- after a decline, the same player can't be asked again for a little while: [challenger][target] = until
+local coolUntil: { [Player]: { [Player]: number } } = {}
+local CHALLENGE_SECONDS = 25
+local DECLINE_COOLDOWN = 20
+
+local function sendLobby()
+	local ids = {}
+	for q in inLobby do
+		if q.Parent == Players and not matches[q] then
+			table.insert(ids, q.UserId)
+		end
+	end
+	for q in inLobby do
+		send(q, "lobby", { ids = ids })
+	end
+end
+
+local function dropChallenge(from: Player, why: string?)
+	local c = pending[from]
+	if not c then
+		return
+	end
+	pending[from] = nil
+	send(c.target, "challengeGone", { from = from.UserId })
+	if why then
+		send(from, "challengeEnded", { why = why })
+	end
+end
+
+local function busy(p: Player): boolean
+	return matches[p] ~= nil or waiting[p] ~= nil or not inLobby[p]
+end
+
+local function challenge(p: Player, data: any)
+	if type(data) ~= "table" then
+		return
+	end
+	if pending[p] then
+		dropChallenge(p)
+	end
+	local target = Players:GetPlayerByUserId(tonumber(data.userId) or 0)
+	if not target or target == p then
+		send(p, "challengeEnded", { why = "THEY'RE NOT HERE ANYMORE" })
+		return
+	end
+	if busy(target) or busy(p) then
+		send(p, "challengeEnded", { why = string.upper(target.DisplayName) .. " IS BUSY" })
+		return
+	end
+	local cool = coolUntil[p] and coolUntil[p][target]
+	if cool and os.clock() < cool then
+		send(p, "challengeEnded", { why = "WAIT A BIT BEFORE ASKING " .. string.upper(target.DisplayName) .. " AGAIN" })
+		return
+	end
+	if type(data.loadout) == "table" then
+		loadouts[p] = Config.cleanLoadout(data.loadout)
+	end
+	local c = { target = target, at = os.clock() }
+	pending[p] = c
+	send(target, "challenged", { from = p.UserId, name = p.DisplayName })
+	task.delay(CHALLENGE_SECONDS, function()
+		if pending[p] == c then
+			dropChallenge(p, "NO ANSWER")
+		end
+	end)
+end
+
+local function answer(p: Player, data: any)
+	if type(data) ~= "table" then
+		return
+	end
+	local from = Players:GetPlayerByUserId(tonumber(data.from) or 0)
+	local c = from and pending[from]
+	if not from or not c or c.target ~= p then
+		return
+	end
+	pending[from] = nil
+	if data.accept ~= true then
+		coolUntil[from] = coolUntil[from] or {}
+		coolUntil[from][p] = os.clock() + DECLINE_COOLDOWN
+		send(from, "challengeEnded", { why = string.upper(p.DisplayName) .. " SAID NO" })
+		return
+	end
+	if matches[from] or matches[p] or from.Parent ~= Players then
+		send(p, "challengeGone", { from = from.UserId })
+		return
+	end
+	if type(data.loadout) == "table" then
+		loadouts[p] = Config.cleanLoadout(data.loadout)
+	end
+	-- (anyone else who asked either of them: no longer)
+	for q, other in table.clone(pending) do
+		if other.target == p or other.target == from or q == p then
+			dropChallenge(q, "THEY'RE IN ANOTHER MATCH")
+		end
+	end
+	startMatch(from, p)
+	sendLobby()
+end
+
 local RELAY_ACTIONS = { hit = true, miss = true, drop = true, ghost = true, score = true }
 local MAX_RELAY_PER_POLL = 40 * Config.QUEUE_POLL_SECONDS
 
@@ -385,7 +492,23 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 			loadouts[p] = Config.cleanLoadout(data)
 		end
 		quickMatch(p)
+	elseif action == "lobby" then
+		inLobby[p] = if type(data) == "table" and data.on == true then true else nil
+		if not inLobby[p] then
+			dropChallenge(p)
+			for q, c in table.clone(pending) do
+				if c.target == p then
+					dropChallenge(q, "THEY LEFT THE MULTIPLAYER SCREEN")
+				end
+			end
+		end
+		sendLobby()
+	elseif action == "challenge" then
+		challenge(p, data)
+	elseif action == "challengeAnswer" then
+		answer(p, data)
 	elseif action == "cancel" then
+		dropChallenge(p)
 		local w = waiting[p]
 		if w and w.claimedBy then
 			expected[w.claimedBy] = nil
@@ -500,6 +623,14 @@ Players.PlayerAdded:Connect(function(p: Player)
 end)
 
 Players.PlayerRemoving:Connect(function(p: Player)
+	dropChallenge(p)
+	for q, c in table.clone(pending) do
+		if c.target == p then
+			dropChallenge(q, "THEY LEFT THE GAME")
+		end
+	end
+	inLobby[p] = nil
+	coolUntil[p] = nil
 	stopWaiting(p)
 	loadouts[p] = nil
 	relayBudget[p] = nil

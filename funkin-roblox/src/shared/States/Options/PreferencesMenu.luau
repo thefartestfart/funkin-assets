@@ -268,6 +268,31 @@ function PreferencesMenu:createPrefItems()
 		end,
 		Preferences.strumlineBackgroundOpacity
 	)
+	do
+		-- the notes' speed in tenths: 4 stands for each song's own speed, 5 to 40 for 0.5x to 4x
+		local item = NumberItem.new(
+			self.frame,
+			0,
+			120 * #self.items.items + 30,
+			"Scroll Speed",
+			if (Preferences.scrollSpeed or 0) > 0 then math.floor(Preferences.scrollSpeed * 10 + 0.5) else 4,
+			4,
+			40,
+			1,
+			0,
+			function(value)
+				value = math.floor(value + 0.5)
+				Preferences.scrollSpeed = if value <= 4 then 0 else value / 10
+			end,
+			function(value)
+				value = math.floor(value + 0.5)
+				return if value <= 4 then "SONG" else string.format("%.1fX", value / 10)
+			end
+		)
+		self.items:addItem(item)
+		table.insert(self.numberItems, item)
+		table.insert(self.preferenceDesc, "How fast the notes move. Song keeps each song's own speed.")
+	end
 	self:createPrefItemCheckbox(
 		"Flashing Lights",
 		"When disabled, flashing effects are dampened. Useful for people with photosensitive epilepsy.",

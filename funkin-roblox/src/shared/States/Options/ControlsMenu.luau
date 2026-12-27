@@ -5,7 +5,9 @@
 -- Backspace to unbind it, or Tab to cancel (Roblox keeps Escape for its own menu,
 -- so Tab stands in for it). The UI keys can't be left with no key at all.
 --
--- Left out: the gamepad column (Roblox gamepads keep Funkin's default buttons),
+-- The CONTROLLER rows at the end set the note buttons on a controller (two each, like the keys),
+-- with a row that puts them back to Funkin's defaults; the other controller buttons stay as they are.
+-- Left out:
 -- CHAR SELECT (there's no character select yet), and the WINDOW, VOLUME and
 -- DEBUG keys, which Roblox handles itself.
 
@@ -63,6 +65,15 @@ local HEADERS = {
 	{ prefix = "NOTE_", title = "NOTES" },
 	{ prefix = "CUTSCENE_", title = "CUTSCENE" },
 	{ prefix = "FREEPLAY_", title = "FREEPLAY" },
+}
+
+-- the controller rows: the note buttons and the ring button
+local PAD_ROWS = {
+	{ "NOTE_LEFT", "LEFT" },
+	{ "NOTE_DOWN", "DOWN" },
+	{ "NOTE_UP", "UP" },
+	{ "NOTE_RIGHT", "RIGHT" },
+	{ "NOTE_RING", "RING" },
 }
 
 local CANCEL_KEYS = { [Enum.KeyCode.Tab] = true, [Enum.KeyCode.Escape] = true }
@@ -212,6 +223,42 @@ function ControlsMenu.new(state)
 		y += spacer
 	end
 
+	-- the controller's note buttons
+	local header = AtlasText.new(self.frame, 0, y, "CONTROLLER", "bold")
+	header:screenCenterX()
+	header.zIndex = 10
+	table.insert(self.headers, header)
+	y += spacer
+	for _, pair in PAD_ROWS do
+		local label = AtlasText.new(self.frame, CONTROL_BASE_X, y, pair[2], "bold")
+		label.alpha = 0.6
+		label.zIndex = 10
+		table.insert(self.labels, label)
+		for i = 0, COLUMNS - 1 do
+			self:createPadItem(label.x + CONTROL_MARGIN_X + i * CONTROL_SPACING_X, y, pair[1], i)
+		end
+		y += spacer
+	end
+	local resetLabel = AtlasText.new(self.frame, CONTROL_BASE_X, y, "DEFAULTS", "bold")
+	resetLabel.alpha = 0.6
+	resetLabel.zIndex = 10
+	table.insert(self.labels, resetLabel)
+	for i = 0, COLUMNS - 1 do
+		local item = MenuList.TextItem.new(
+			self.frame,
+			resetLabel.x + CONTROL_MARGIN_X + i * CONTROL_SPACING_X,
+			y,
+			if i == 0 then "RESET" else "",
+			"default",
+			function()
+				self:resetPad()
+			end
+		) :: any
+		item.fireInstantly = true
+		item.padReset = true
+		self.controlGrid:addItem(item)
+	end
+
 	local cam = Camera.new()
 	self.camera = cam
 	local margin = 100
@@ -236,6 +283,9 @@ function ControlsMenu.new(state)
 		100
 	)
 	self.popup = Prompt.new(self.frame, state.clock, "\nYou cannot unbind\nthat key!\n\n\nTab to exit", nil, 100)
+	self.padPrompt =
+		Prompt.new(self.frame, state.clock, "\nPress a controller\nbutton to use it\n\n\nWait to cancel", nil, 100)
+	self.padPromptTime = 0
 	return self
 end
 
@@ -249,6 +299,45 @@ function ControlsMenu:createItem(x: number, y: number, control: string, index: n
 		end
 	end
 	return self.controlGrid:addItem(item)
+end
+
+function ControlsMenu:createPadItem(x: number, y: number, control: string, index: number)
+	local input = Controls.getPadButtonsFor(control)[index + 1]
+	local item = MenuList.TextItem.new(self.frame, x, y, Controls.padButtonName(input), "default", function()
+		self:onSelectPad()
+	end) :: any
+	item.control = control
+	item.index = index
+	item.input = input
+	item.pad = true
+	item.fireInstantly = true
+	return self.controlGrid:addItem(item)
+end
+
+function ControlsMenu:refreshPadItems()
+	for _, item in self.controlGrid.items do
+		if item.pad then
+			item.input = Controls.getPadButtonsFor(item.control)[item.index + 1]
+			item:setText(Controls.padButtonName(item.input))
+		end
+	end
+end
+
+function ControlsMenu:resetPad()
+	local actions = {}
+	for _, pair in PAD_ROWS do
+		table.insert(actions, pair[1])
+	end
+	Controls.resetPadButtons(actions)
+	self:refreshPadItems()
+end
+
+function ControlsMenu:onSelectPad()
+	self.controlGrid.enabled = false
+	self.canExit = false
+	self.padPrompt.exists = true
+	self.padPromptTime = 0
+	self.padPromptArmed = false
 end
 
 function ControlsMenu:onSelect()
@@ -269,7 +358,12 @@ function ControlsMenu:update(dt: number)
 		Page.updateEnabled(self)
 	end
 
+	if self.prompt.exists and Controls.firstJustPressedPadButton() and self.promptOpenFrames then
+		-- (a keyboard key's row picked on a controller: a controller button closes the prompt)
+		self:closePrompt()
+	end
 	if self.prompt.exists then
+		self.promptOpenFrames = true
 		local key = Controls.firstJustReleasedKey()
 		if key ~= nil and key ~= self.keyUsedToEnterPrompt then
 			if CANCEL_KEYS[key] then
@@ -282,6 +376,23 @@ function ControlsMenu:update(dt: number)
 				self:closePrompt()
 			end
 		end
+	end
+
+	if self.padPrompt.exists then
+		-- (the press that opened it doesn't count: the next one does, even the same button)
+		self.padPromptTime += dt
+		local button = Controls.firstJustPressedPadButton()
+		if self.padPromptArmed and button then
+			local item = self.controlGrid:selectedItem()
+			Controls.replacePadButton(item.control, button, item.input)
+			self:refreshPadItems()
+			self:closePadPrompt()
+		elseif self.padPromptTime > 5 then
+			self:closePadPrompt()
+		elseif Controls.firstJustReleasedKey() and CANCEL_KEYS[Controls.firstJustReleasedKey() :: Enum.KeyCode] then
+			self:closePadPrompt()
+		end
+		self.padPromptArmed = true
 	end
 
 	if self.actionPrevented and not self.popup.exists then
@@ -301,6 +412,7 @@ function ControlsMenu:update(dt: number)
 
 	self.prompt:update(dt)
 	self.popup:update(dt)
+	self.padPrompt:update(dt)
 	for _, l in self.labels do
 		l:update(dt)
 	end
@@ -378,7 +490,14 @@ function ControlsMenu:onInputSelect(input: Enum.KeyCode?)
 	end
 end
 
+function ControlsMenu:closePadPrompt()
+	self.padPrompt.exists = false
+	self.controlGrid.enabled = true
+	self.canExit = true
+end
+
 function ControlsMenu:closePrompt()
+	self.promptOpenFrames = nil
 	self.prompt.exists = false
 	self.controlGrid.enabled = true
 	self.canExit = true
@@ -405,6 +524,7 @@ function ControlsMenu:render()
 	self.controlGrid:render(cam)
 	self.prompt:render(nil)
 	self.popup:render(nil)
+	self.padPrompt:render(nil)
 end
 
 function ControlsMenu:destroy()
@@ -417,6 +537,7 @@ function ControlsMenu:destroy()
 	end
 	self.prompt:destroy()
 	self.popup:destroy()
+	self.padPrompt:destroy()
 end
 
 return ControlsMenu

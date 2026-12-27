@@ -144745,6 +144745,11 @@ local initialized = false
 -- can name the right button
 local lastDevice = "keyboard"
 local gamepadButtonJustPressed = false
+-- the actions whose controller buttons can be changed on the Controls page, and whether they were
+local PAD_ACTIONS = { NOTE_LEFT = true, NOTE_DOWN = true, NOTE_UP = true, NOTE_RIGHT = true, NOTE_RING = true }
+local padCustom = false
+-- controller buttons pressed this frame, for the controller rebinding prompt
+local padJustPressed: { Enum.KeyCode } = {}
 
 local function press(action: string)
 	if not held[action] then
@@ -144854,6 +144859,7 @@ function Controls.init()
 			lastDevice = "gamepad"
 			if string.sub(input.KeyCode.Name, 1, 6) == "Button" or string.sub(input.KeyCode.Name, 1, 4) == "DPad" then
 				gamepadButtonJustPressed = true
+				table.insert(padJustPressed, input.KeyCode)
 			end
 		elseif kind == Enum.UserInputType.Touch then
 			lastDevice = "touch"
@@ -145084,6 +145090,98 @@ function Controls.buttonName(action: string): string
 	return "?"
 end
 
+-- the first controller button pressed this frame (not the sticks), or nil
+function Controls.firstJustPressedPadButton(): Enum.KeyCode?
+	return padJustPressed[1]
+end
+
+-- a controller button's name on the controller that's plugged in ("CROSS", "A", "LB"...)
+function Controls.padButtonName(key: Enum.KeyCode?): string
+	if key == nil then
+		return "---"
+	end
+	local n = PAD_NAMES[padStyle()][key.Name]
+	if n then
+		return n
+	end
+	local name = key.Name
+	if string.sub(name, 1, 4) == "DPad" then
+		return "D-" .. string.upper(string.sub(name, 5))
+	end
+	return string.upper((string.gsub(name, "^Button", "")))
+end
+
+-- the controller buttons of an action, in order
+function Controls.getPadButtonsFor(action: string): { Enum.KeyCode }
+	local list = {}
+	for _, key in BINDINGS[action] or {} do
+		if isGamepadKey(key) and not table.find(list, key) then
+			table.insert(list, key)
+		end
+	end
+	return list
+end
+
+-- one of an action's controller buttons swapped for another (nil toRemove adds it); a button that's
+-- on another note action already moves over to this one
+function Controls.replacePadButton(action: string, toAdd: Enum.KeyCode, toRemove: Enum.KeyCode?)
+	if toAdd == toRemove then
+		return
+	end
+	for other in PAD_ACTIONS do
+		if other ~= action then
+			local list = BINDINGS[other] or {}
+			local i = table.find(list, toAdd)
+			if i then
+				if toRemove then
+					list[i] = toRemove
+				else
+					table.remove(list, i)
+				end
+			end
+		end
+	end
+	local list = BINDINGS[action] or {}
+	BINDINGS[action] = list
+	local i = if toRemove then table.find(list, toRemove) else nil
+	if table.find(list, toAdd) then
+		if i then
+			table.remove(list, i)
+		end
+	elseif i then
+		list[i] = toAdd
+	else
+		table.insert(list, toAdd)
+	end
+	padCustom = true
+	if initialized then
+		rebind()
+	end
+end
+
+-- the controller buttons back to Funkin's defaults (the keyboard keys stay as they are)
+function Controls.resetPadButtons(actions: { string })
+	local def = defaults()
+	for _, action in actions do
+		local list = {}
+		for _, key in BINDINGS[action] or {} do
+			if not isGamepadKey(key) then
+				table.insert(list, key)
+			end
+		end
+		for _, key in def[action] or {} do
+			if isGamepadKey(key) then
+				table.insert(list, key)
+			end
+		end
+		BINDINGS[action] = list
+	end
+	padCustom = false
+	if initialized then
+		rebind()
+	end
+end
+
 -- Controls.getInputsFor(control, Keys): the keyboard keys of an action, in order
 function Controls.getKeysFor(action: string): { Enum.KeyCode }
 	local list = {}
@@ -145146,7 +145244,10 @@ end
 
 -- the key bindings by name, for the server to keep
 function Controls.exportBindings(): any
-	local out = {}
+	local out: { [string]: any } = {}
+	if padCustom then
+		out.PAD_CUSTOM = { "Unknown" }
+	end
 	for action, list in BINDINGS do
 		local names = {}
 		for _, key in list do
@@ -145183,10 +145284,15 @@ function Controls.importBindings(data: any)
 						table.insert(keep, key)
 					end
 				end
-				for _, key in defaults()[action] or {} do
+				-- (the note buttons a player set on the Controls page stay as they set them)
+				local custom = type(data.PAD_CUSTOM) == "table" and PAD_ACTIONS[action]
+				for _, key in (if custom then list else defaults()[action]) or {} do
 					if isGamepadKey(key) then
 						table.insert(keep, key)
 					end
+				end
+				if custom then
+					padCustom = true
 				end
 				BINDINGS[action] = keep
 				changed = true
@@ -145204,6 +145310,7 @@ function Controls.endFrame()
 	table.clear(keysJustPressed)
 	table.clear(keysJustReleased)
 	gamepadButtonJustPressed = false
+	table.clear(padJustPressed)
 	-- note keys nobody read this frame (a menu, not gameplay) are dropped
 	table.clear(noteEvents)
 end
@@ -146679,6 +146786,7 @@ local DEFAULTS = {
 	middlescrollOpponentNotes = true,
 	mobileControls = defaultControls(),
 	mobileControlsChosen = false,
+	scrollSpeed = 0,
 }
 
 local Preferences = {
@@ -146712,6 +146820,8 @@ local Preferences = {
 	mobileControls = defaultControls(),
 	-- the player picked the touch controls in the options (else the default for the device holds)
 	mobileControlsChosen = false,
+	-- the notes' speed: 0 is each song's own speed, else 0.5 to 4
+	scrollSpeed = 0,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
@@ -146738,7 +146848,9 @@ function Preferences.import(data: any)
 	for k, default in DEFAULTS do
 		local v = data[k]
 		if v ~= nil and type(v) == type(default) then
-			if type(v) == "number" then
+			if k == "scrollSpeed" then
+				v = if v >= 0.5 then math.clamp(v, 0.5, 4) else 0
+			elseif type(v) == "number" then
 				v = math.clamp(v, -1500, 1500)
 			elseif k == "mobileControls" and v ~= "arrows" then
 				v = "tiles"
@@ -172083,7 +172195,9 @@ return Options
 -- Backspace to unbind it, or Tab to cancel (Roblox keeps Escape for its own menu,
 -- so Tab stands in for it). The UI keys can't be left with no key at all.
 --
--- Left out: the gamepad column (Roblox gamepads keep Funkin's default buttons),
+-- The CONTROLLER rows at the end set the note buttons on a controller (two each, like the keys),
+-- with a row that puts them back to Funkin's defaults; the other controller buttons stay as they are.
+-- Left out:
 -- CHAR SELECT (there's no character select yet), and the WINDOW, VOLUME and
 -- DEBUG keys, which Roblox handles itself.
 
@@ -172141,6 +172255,15 @@ local HEADERS = {
 	{ prefix = "NOTE_", title = "NOTES" },
 	{ prefix = "CUTSCENE_", title = "CUTSCENE" },
 	{ prefix = "FREEPLAY_", title = "FREEPLAY" },
+}
+
+-- the controller rows: the note buttons and the ring button
+local PAD_ROWS = {
+	{ "NOTE_LEFT", "LEFT" },
+	{ "NOTE_DOWN", "DOWN" },
+	{ "NOTE_UP", "UP" },
+	{ "NOTE_RIGHT", "RIGHT" },
+	{ "NOTE_RING", "RING" },
 }
 
 local CANCEL_KEYS = { [Enum.KeyCode.Tab] = true, [Enum.KeyCode.Escape] = true }
@@ -172290,6 +172413,42 @@ function ControlsMenu.new(state)
 		y += spacer
 	end
 
+	-- the controller's note buttons
+	local header = AtlasText.new(self.frame, 0, y, "CONTROLLER", "bold")
+	header:screenCenterX()
+	header.zIndex = 10
+	table.insert(self.headers, header)
+	y += spacer
+	for _, pair in PAD_ROWS do
+		local label = AtlasText.new(self.frame, CONTROL_BASE_X, y, pair[2], "bold")
+		label.alpha = 0.6
+		label.zIndex = 10
+		table.insert(self.labels, label)
+		for i = 0, COLUMNS - 1 do
+			self:createPadItem(label.x + CONTROL_MARGIN_X + i * CONTROL_SPACING_X, y, pair[1], i)
+		end
+		y += spacer
+	end
+	local resetLabel = AtlasText.new(self.frame, CONTROL_BASE_X, y, "DEFAULTS", "bold")
+	resetLabel.alpha = 0.6
+	resetLabel.zIndex = 10
+	table.insert(self.labels, resetLabel)
+	for i = 0, COLUMNS - 1 do
+		local item = MenuList.TextItem.new(
+			self.frame,
+			resetLabel.x + CONTROL_MARGIN_X + i * CONTROL_SPACING_X,
+			y,
+			if i == 0 then "RESET" else "",
+			"default",
+			function()
+				self:resetPad()
+			end
+		) :: any
+		item.fireInstantly = true
+		item.padReset = true
+		self.controlGrid:addItem(item)
+	end
+
 	local cam = Camera.new()
 	self.camera = cam
 	local margin = 100
@@ -172314,6 +172473,9 @@ function ControlsMenu.new(state)
 		100
 	)
 	self.popup = Prompt.new(self.frame, state.clock, "\nYou cannot unbind\nthat key!\n\n\nTab to exit", nil, 100)
+	self.padPrompt =
+		Prompt.new(self.frame, state.clock, "\nPress a controller\nbutton to use it\n\n\nWait to cancel", nil, 100)
+	self.padPromptTime = 0
 	return self
 end
 
@@ -172327,6 +172489,45 @@ function ControlsMenu:createItem(x: number, y: number, control: string, index: n
 		end
 	end
 	return self.controlGrid:addItem(item)
+end
+
+function ControlsMenu:createPadItem(x: number, y: number, control: string, index: number)
+	local input = Controls.getPadButtonsFor(control)[index + 1]
+	local item = MenuList.TextItem.new(self.frame, x, y, Controls.padButtonName(input), "default", function()
+		self:onSelectPad()
+	end) :: any
+	item.control = control
+	item.index = index
+	item.input = input
+	item.pad = true
+	item.fireInstantly = true
+	return self.controlGrid:addItem(item)
+end
+
+function ControlsMenu:refreshPadItems()
+	for _, item in self.controlGrid.items do
+		if item.pad then
+			item.input = Controls.getPadButtonsFor(item.control)[item.index + 1]
+			item:setText(Controls.padButtonName(item.input))
+		end
+	end
+end
+
+function ControlsMenu:resetPad()
+	local actions = {}
+	for _, pair in PAD_ROWS do
+		table.insert(actions, pair[1])
+	end
+	Controls.resetPadButtons(actions)
+	self:refreshPadItems()
+end
+
+function ControlsMenu:onSelectPad()
+	self.controlGrid.enabled = false
+	self.canExit = false
+	self.padPrompt.exists = true
+	self.padPromptTime = 0
+	self.padPromptArmed = false
 end
 
 function ControlsMenu:onSelect()
@@ -172347,7 +172548,12 @@ function ControlsMenu:update(dt: number)
 		Page.updateEnabled(self)
 	end
 
+	if self.prompt.exists and Controls.firstJustPressedPadButton() and self.promptOpenFrames then
+		-- (a keyboard key's row picked on a controller: a controller button closes the prompt)
+		self:closePrompt()
+	end
 	if self.prompt.exists then
+		self.promptOpenFrames = true
 		local key = Controls.firstJustReleasedKey()
 		if key ~= nil and key ~= self.keyUsedToEnterPrompt then
 			if CANCEL_KEYS[key] then
@@ -172360,6 +172566,23 @@ function ControlsMenu:update(dt: number)
 				self:closePrompt()
 			end
 		end
+	end
+
+	if self.padPrompt.exists then
+		-- (the press that opened it doesn't count: the next one does, even the same button)
+		self.padPromptTime += dt
+		local button = Controls.firstJustPressedPadButton()
+		if self.padPromptArmed and button then
+			local item = self.controlGrid:selectedItem()
+			Controls.replacePadButton(item.control, button, item.input)
+			self:refreshPadItems()
+			self:closePadPrompt()
+		elseif self.padPromptTime > 5 then
+			self:closePadPrompt()
+		elseif Controls.firstJustReleasedKey() and CANCEL_KEYS[Controls.firstJustReleasedKey() :: Enum.KeyCode] then
+			self:closePadPrompt()
+		end
+		self.padPromptArmed = true
 	end
 
 	if self.actionPrevented and not self.popup.exists then
@@ -172379,6 +172602,7 @@ function ControlsMenu:update(dt: number)
 
 	self.prompt:update(dt)
 	self.popup:update(dt)
+	self.padPrompt:update(dt)
 	for _, l in self.labels do
 		l:update(dt)
 	end
@@ -172456,7 +172680,14 @@ function ControlsMenu:onInputSelect(input: Enum.KeyCode?)
 	end
 end
 
+function ControlsMenu:closePadPrompt()
+	self.padPrompt.exists = false
+	self.controlGrid.enabled = true
+	self.canExit = true
+end
+
 function ControlsMenu:closePrompt()
+	self.promptOpenFrames = nil
 	self.prompt.exists = false
 	self.controlGrid.enabled = true
 	self.canExit = true
@@ -172483,6 +172714,7 @@ function ControlsMenu:render()
 	self.controlGrid:render(cam)
 	self.prompt:render(nil)
 	self.popup:render(nil)
+	self.padPrompt:render(nil)
 end
 
 function ControlsMenu:destroy()
@@ -172495,6 +172727,7 @@ function ControlsMenu:destroy()
 	end
 	self.prompt:destroy()
 	self.popup:destroy()
+	self.padPrompt:destroy()
 end
 
 return ControlsMenu
@@ -173981,6 +174214,31 @@ function PreferencesMenu:createPrefItems()
 		end,
 		Preferences.strumlineBackgroundOpacity
 	)
+	do
+		-- the notes' speed in tenths: 4 stands for each song's own speed, 5 to 40 for 0.5x to 4x
+		local item = NumberItem.new(
+			self.frame,
+			0,
+			120 * #self.items.items + 30,
+			"Scroll Speed",
+			if (Preferences.scrollSpeed or 0) > 0 then math.floor(Preferences.scrollSpeed * 10 + 0.5) else 4,
+			4,
+			40,
+			1,
+			0,
+			function(value)
+				value = math.floor(value + 0.5)
+				Preferences.scrollSpeed = if value <= 4 then 0 else value / 10
+			end,
+			function(value)
+				value = math.floor(value + 0.5)
+				return if value <= 4 then "SONG" else string.format("%.1fX", value / 10)
+			end
+		)
+		self.items:addItem(item)
+		table.insert(self.numberItems, item)
+		table.insert(self.preferenceDesc, "How fast the notes move. Song keeps each song's own speed.")
+	end
 	self:createPrefItemCheckbox(
 		"Flashing Lights",
 		"When disabled, flashing effects are dampened. Useful for people with photosensitive epilepsy.",
@@ -174649,6 +174907,12 @@ function Play:create(layer: Frame)
 		warn("[Funkin] No chart for " .. tostring(self.songId) .. " " .. self.variation .. " " .. self.difficulty)
 		chart = { scrollSpeed = 1, notes = {}, events = {}, format = "vslice" }
 	end
+	-- Options > Scroll Speed: the player's own speed in place of the chart's (0 keeps the chart's); a
+	-- song event that changes the speed then changes it by the same share of the player's speed
+	self.chartScrollSpeed = chart.scrollSpeed or 1
+	if (Preferences.scrollSpeed or 0) > 0 then
+		chart.scrollSpeed = Preferences.scrollSpeed
+	end
 	-- a Psych or Codename chart brings its own characters, stage and tempo
 	meta = meta or chart.meta
 	self.meta = meta
@@ -174737,7 +175001,8 @@ function Play:create(layer: Frame)
 		self:applyArrowControls()
 	end
 
-	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle, self.arrowControls)
+	self.hud =
+		Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle, self.arrowControls)
 	if vs then
 		self.vs = Versus.new(self)
 		self.vs:setTheirChart(opponentNotes)
@@ -175232,7 +175497,9 @@ function Play:handleEvent(e: any)
 			return
 		end
 		local scroll = tonumber(v.scroll) or 1
-		local target = if v.absolute == true then scroll else scroll * self.chart.scrollSpeed
+		local target = if v.absolute == true
+			then scroll * (self.chart.scrollSpeed / (self.chartScrollSpeed or self.chart.scrollSpeed))
+			else scroll * self.chart.scrollSpeed
 		local which = string.lower(tostring(v.strumline or "both"))
 		local lines = {}
 		if which == "both" or which == "player" then
@@ -176152,7 +176419,11 @@ function Play:openGameOver()
 	g.musicKey = deathSound("gameOver", if suffixes then suffixes[1] else "")
 	g.endKey = deathSound("gameOverEnd", if suffixes then suffixes[1] else "")
 	-- GameOverSubState.isStarting: a "gameOverStart" piece plays once before the loop, if there is one
-	if suffixes and Assets.hasRealSound("gameOverStart" .. suffixes[1]) and Assets.getSound("gameOverStart" .. suffixes[1]) then
+	if
+		suffixes
+		and Assets.hasRealSound("gameOverStart" .. suffixes[1])
+		and Assets.getSound("gameOverStart" .. suffixes[1])
+	then
 		g.startKey = "gameOverStart" .. suffixes[1]
 	end
 	g.lossKey = if suffixes and Assets.getSound("fnf_loss_sfx" .. suffixes[2])
@@ -203260,6 +203531,7 @@ return Title
 -- The background is only ever shown to the player who picked it; the character, note skin
 -- and splash are what the other player sees of you.
 
+local Players = game:GetService("Players")
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
 local AtlasText = require(Engine.AtlasText)
@@ -203307,6 +203579,7 @@ local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
 
 local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
+	{ id = "challenge", label = "CHALLENGE A PLAYER", list = { { id = "none", name = "Nobody else here" } } },
 	{ id = "cpu", text = "Vs Bot", label = "PRACTICE" },
 	{ id = "character", label = "CHARACTER", list = VersusConfig.withRandom(VersusConfig.CHARACTERS) },
 	{ id = "cpuCharacter", label = "BOT CHARACTER", list = VersusConfig.CPU_CHARACTERS },
@@ -203599,6 +203872,48 @@ function Versus:create(layer: Frame)
 		end)
 	)
 
+	-- challenges: the players in this server who are on this screen too
+	self.lobbyIds = {} :: { number }
+	table.insert(
+		self.handles,
+		Net.on("lobby", function(d: any)
+			if type(d) == "table" and type(d.ids) == "table" then
+				self.lobbyIds = d.ids
+				self:refreshLobby()
+			end
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("challenged", function(d: any)
+			self:onChallenged(d)
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("challengeGone", function(d: any)
+			if self.mode == "challenged" and type(d) == "table" and d.from == self.challengeFrom then
+				self:closeChallenge()
+			end
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("challengeEnded", function(d: any)
+			if self.mode == "searching" and self.challenging then
+				self.challenging = nil
+				self.statusText = if type(d) == "table" and type(d.why) == "string" then d.why else "NO ANSWER"
+				self.mode = "found" -- (just the message, then back to the menu)
+				self.clock:wait(2, function()
+					if self.mode == "found" and not self.matched then
+						self:stopSearching()
+					end
+				end)
+			end
+		end)
+	)
+	Net.send("lobby", { on = true })
+
 	-- came over from another server to play someone there: the server pairs us on arrival
 	local arrived = self.args.arrived
 	if arrived then
@@ -203715,7 +204030,7 @@ function Versus:refreshValues()
 		local row = item.row
 		local text = row.text
 		if row.list then
-			text = VersusConfig.nameOf(row.list, self.loadout[row.id])
+			text = VersusConfig.nameOf(row.list, self.loadout[row.id]) or (row.list[1] and row.list[1].name) or ""
 		end
 		item:setText(text)
 		item:checkClip()
@@ -203997,6 +204312,20 @@ end
 function Versus:pick()
 	local cur = self:currentCapsule()
 	local id = cur and cur.row.id
+	if id == "challenge" then
+		local target = tonumber(self.loadout.challenge)
+		if not target then
+			Audio.playOnce("cancelMenu", 0.5)
+			return
+		end
+		Audio.playOnce("confirmMenu", 0.7)
+		self.resolved = VersusConfig.resolveRandom(self.loadout)
+		self.challenging = target
+		self:startSearching("WAITING FOR " .. string.upper(self:lobbyName(target)), false)
+		self:bigWords("CHALLENGE SENT")
+		Net.send("challenge", { userId = target, loadout = self.resolved })
+		return
+	end
 	if id == "quick" or id == "cpu" then
 		self.mode = "confirm"
 		Audio.playOnce("confirmMenu", 0.7)
@@ -204077,10 +204406,15 @@ function Versus:stopSearching()
 end
 
 function Versus:onMatch(d: any)
-	if self.mode == "found" or type(d) ~= "table" then
+	if (self.mode == "found" and self.matched) or type(d) ~= "table" then
 		return
 	end
 	self.mode = "found"
+	self.matched = true
+	self.challenging = nil
+	if self.challengeFrom then
+		self:closeChallenge(true)
+	end
 	local them = type(d.them) == "table" and d.them or {}
 	local theirs = VersusConfig.cleanLoadout(them)
 	local themName = if type(them.name) == "string" then string.sub(them.name, 1, 20) else "Opponent"
@@ -204189,8 +204523,15 @@ function Versus:update(dt: number)
 		elseif Controls.justPressed("BACK") then
 			self:exit()
 		end
+	elseif self.mode == "challenged" then
+		if Controls.justPressed("ACCEPT") then
+			self:answerChallenge(true)
+		elseif Controls.justPressed("BACK") then
+			self:answerChallenge(false)
+		end
 	elseif self.mode == "searching" then
 		if Controls.justPressed("BACK") then
+			self.challenging = nil
 			Audio.playOnce("cancelMenu", 0.6)
 			Net.send("cancel")
 			Net.botMatch = nil
@@ -204198,7 +204539,7 @@ function Versus:update(dt: number)
 		end
 	end
 
-	if self.mode == "searching" or self.mode == "found" then
+	if self.mode == "searching" or self.mode == "found" or self.mode == "challenged" then
 		local dots = string.rep(".", math.floor(self.time * 2) % 4)
 		self.status.Text = (self.statusText or "") .. (if self.mode == "searching" then dots else "")
 	end
@@ -204280,7 +204621,7 @@ function Versus:listTapTargets()
 				local index = i - 1
 				if index ~= self.curSelected then
 					self:changeSelection(index - self.curSelected)
-				elseif c.row.list then
+				elseif c.row.list and c.row.id ~= "challenge" then
 					self:change(1) -- a row with choices: each tap shows the next one
 				else
 					self:pick()
@@ -204352,6 +204693,98 @@ function Versus:render()
 	end
 end
 
+-- the challenge row: everyone else on this screen in this server, by display name
+function Versus:lobbyName(userId: number): string
+	local p = Players:GetPlayerByUserId(userId)
+	return if p then p.DisplayName else "them"
+end
+
+function Versus:refreshLobby()
+	local me = Players.LocalPlayer
+	local list = {}
+	for _, id in self.lobbyIds do
+		local p = Players:GetPlayerByUserId(id)
+		if p and p ~= me then
+			table.insert(list, { id = tostring(id), name = p.DisplayName })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.name < b.name
+	end)
+	if #list == 0 then
+		list = { { id = "none", name = "Nobody else here" } }
+	end
+	local keep = false
+	for _, e in list do
+		if e.id == self.loadout.challenge then
+			keep = true
+		end
+	end
+	if not keep then
+		self.loadout.challenge = list[1].id
+	end
+	for _, item in self.capsules do
+		if item.row.id == "challenge" then
+			item.row.list = list
+		end
+	end
+	self:refreshValues()
+end
+
+function Versus:onChallenged(d: any)
+	if type(d) ~= "table" or not tonumber(d.from) then
+		return
+	end
+	-- (busy picking a match already: the answer is no)
+	if self.mode ~= "menu" then
+		Net.send("challengeAnswer", { from = d.from, accept = false })
+		return
+	end
+	Audio.playOnce("confirmMenu", 0.5)
+	self.challengeFrom = tonumber(d.from)
+	self.mode = "challenged"
+	self.dim.visible = true
+	local name = if type(d.name) == "string" then string.upper(string.sub(d.name, 1, 20)) else "SOMEONE"
+	self:bigWords("CHALLENGE!")
+	self.statusText = name
+		.. " WANTS TO FIGHT YOU\n"
+		.. (
+			if MobileControls.isTouchDevice()
+				then "TAP TO ACCEPT, BACK TO SAY NO"
+				else "PRESS "
+					.. Controls.buttonName("ACCEPT")
+					.. " TO ACCEPT, "
+					.. Controls.buttonName("BACK")
+					.. " TO SAY NO"
+		)
+end
+
+function Versus:answerChallenge(accept: boolean)
+	local from = self.challengeFrom
+	if not from then
+		return
+	end
+	if accept then
+		Audio.playOnce("confirmMenu", 0.7)
+		self.resolved = VersusConfig.resolveRandom(self.loadout)
+		self.challengeFrom = nil
+		self.mode = "searching"
+		self.statusText = "STARTING"
+		Net.send("challengeAnswer", { from = from, accept = true, loadout = self.resolved })
+	else
+		Audio.playOnce("cancelMenu", 0.6)
+		Net.send("challengeAnswer", { from = from, accept = false })
+		self:closeChallenge()
+	end
+end
+
+function Versus:closeChallenge(keepMode: boolean?)
+	self.challengeFrom = nil
+	if not keepMode then
+		self:stopSearching()
+	end
+end
+
 function Versus:exit()
 	if self.exiting then
 		return
@@ -204364,6 +204797,10 @@ end
 
 function Versus:destroy()
 	self.destroyed = true
+	if self.challengeFrom then
+		Net.send("challengeAnswer", { from = self.challengeFrom, accept = false })
+	end
+	Net.send("lobby", { on = false })
 	for _, off in self.handles do
 		off()
 	end
@@ -206829,6 +207266,113 @@ task.spawn(function()
 	end
 end)
 
+------------------------------------------------------------------------
+-- challenges: pick someone in this server who is on the multiplayer screen too
+------------------------------------------------------------------------
+
+local inLobby: { [Player]: boolean } = {}
+-- one challenge at a time per player: [challenger] = { target, at }
+local pending: { [Player]: { target: Player, at: number } } = {}
+-- after a decline, the same player can't be asked again for a little while: [challenger][target] = until
+local coolUntil: { [Player]: { [Player]: number } } = {}
+local CHALLENGE_SECONDS = 25
+local DECLINE_COOLDOWN = 20
+
+local function sendLobby()
+	local ids = {}
+	for q in inLobby do
+		if q.Parent == Players and not matches[q] then
+			table.insert(ids, q.UserId)
+		end
+	end
+	for q in inLobby do
+		send(q, "lobby", { ids = ids })
+	end
+end
+
+local function dropChallenge(from: Player, why: string?)
+	local c = pending[from]
+	if not c then
+		return
+	end
+	pending[from] = nil
+	send(c.target, "challengeGone", { from = from.UserId })
+	if why then
+		send(from, "challengeEnded", { why = why })
+	end
+end
+
+local function busy(p: Player): boolean
+	return matches[p] ~= nil or waiting[p] ~= nil or not inLobby[p]
+end
+
+local function challenge(p: Player, data: any)
+	if type(data) ~= "table" then
+		return
+	end
+	if pending[p] then
+		dropChallenge(p)
+	end
+	local target = Players:GetPlayerByUserId(tonumber(data.userId) or 0)
+	if not target or target == p then
+		send(p, "challengeEnded", { why = "THEY'RE NOT HERE ANYMORE" })
+		return
+	end
+	if busy(target) or busy(p) then
+		send(p, "challengeEnded", { why = string.upper(target.DisplayName) .. " IS BUSY" })
+		return
+	end
+	local cool = coolUntil[p] and coolUntil[p][target]
+	if cool and os.clock() < cool then
+		send(p, "challengeEnded", { why = "WAIT A BIT BEFORE ASKING " .. string.upper(target.DisplayName) .. " AGAIN" })
+		return
+	end
+	if type(data.loadout) == "table" then
+		loadouts[p] = Config.cleanLoadout(data.loadout)
+	end
+	local c = { target = target, at = os.clock() }
+	pending[p] = c
+	send(target, "challenged", { from = p.UserId, name = p.DisplayName })
+	task.delay(CHALLENGE_SECONDS, function()
+		if pending[p] == c then
+			dropChallenge(p, "NO ANSWER")
+		end
+	end)
+end
+
+local function answer(p: Player, data: any)
+	if type(data) ~= "table" then
+		return
+	end
+	local from = Players:GetPlayerByUserId(tonumber(data.from) or 0)
+	local c = from and pending[from]
+	if not from or not c or c.target ~= p then
+		return
+	end
+	pending[from] = nil
+	if data.accept ~= true then
+		coolUntil[from] = coolUntil[from] or {}
+		coolUntil[from][p] = os.clock() + DECLINE_COOLDOWN
+		send(from, "challengeEnded", { why = string.upper(p.DisplayName) .. " SAID NO" })
+		return
+	end
+	if matches[from] or matches[p] or from.Parent ~= Players then
+		send(p, "challengeGone", { from = from.UserId })
+		return
+	end
+	if type(data.loadout) == "table" then
+		loadouts[p] = Config.cleanLoadout(data.loadout)
+	end
+	-- (anyone else who asked either of them: no longer)
+	for q, other in table.clone(pending) do
+		if other.target == p or other.target == from or q == p then
+			dropChallenge(q, "THEY'RE IN ANOTHER MATCH")
+		end
+	end
+	startMatch(from, p)
+	sendLobby()
+end
+
 local RELAY_ACTIONS = { hit = true, miss = true, drop = true, ghost = true, score = true }
 local MAX_RELAY_PER_POLL = 40 * Config.QUEUE_POLL_SECONDS
 
@@ -206843,7 +207387,23 @@ event.OnServerEvent:Connect(function(p: Player, action: any, data: any)
 			loadouts[p] = Config.cleanLoadout(data)
 		end
 		quickMatch(p)
+	elseif action == "lobby" then
+		inLobby[p] = if type(data) == "table" and data.on == true then true else nil
+		if not inLobby[p] then
+			dropChallenge(p)
+			for q, c in table.clone(pending) do
+				if c.target == p then
+					dropChallenge(q, "THEY LEFT THE MULTIPLAYER SCREEN")
+				end
+			end
+		end
+		sendLobby()
+	elseif action == "challenge" then
+		challenge(p, data)
+	elseif action == "challengeAnswer" then
+		answer(p, data)
 	elseif action == "cancel" then
+		dropChallenge(p)
 		local w = waiting[p]
 		if w and w.claimedBy then
 			expected[w.claimedBy] = nil
@@ -206958,6 +207518,14 @@ Players.PlayerAdded:Connect(function(p: Player)
 end)
 
 Players.PlayerRemoving:Connect(function(p: Player)
+	dropChallenge(p)
+	for q, c in table.clone(pending) do
+		if c.target == p then
+			dropChallenge(q, "THEY LEFT THE GAME")
+		end
+	end
+	inLobby[p] = nil
+	coolUntil[p] = nil
 	stopWaiting(p)
 	loadouts[p] = nil
 	relayBudget[p] = nil

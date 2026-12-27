@@ -206,6 +206,12 @@ function Play:create(layer: Frame)
 		warn("[Funkin] No chart for " .. tostring(self.songId) .. " " .. self.variation .. " " .. self.difficulty)
 		chart = { scrollSpeed = 1, notes = {}, events = {}, format = "vslice" }
 	end
+	-- Options > Scroll Speed: the player's own speed in place of the chart's (0 keeps the chart's); a
+	-- song event that changes the speed then changes it by the same share of the player's speed
+	self.chartScrollSpeed = chart.scrollSpeed or 1
+	if (Preferences.scrollSpeed or 0) > 0 then
+		chart.scrollSpeed = Preferences.scrollSpeed
+	end
 	-- a Psych or Codename chart brings its own characters, stage and tempo
 	meta = meta or chart.meta
 	self.meta = meta
@@ -294,7 +300,8 @@ function Play:create(layer: Frame)
 		self:applyArrowControls()
 	end
 
-	self.hud = Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle, self.arrowControls)
+	self.hud =
+		Hud.new(self.hudLayer, self.clock, self.characters.boy, self.characters.dad, self.noteStyle, self.arrowControls)
 	if vs then
 		self.vs = Versus.new(self)
 		self.vs:setTheirChart(opponentNotes)
@@ -789,7 +796,9 @@ function Play:handleEvent(e: any)
 			return
 		end
 		local scroll = tonumber(v.scroll) or 1
-		local target = if v.absolute == true then scroll else scroll * self.chart.scrollSpeed
+		local target = if v.absolute == true
+			then scroll * (self.chart.scrollSpeed / (self.chartScrollSpeed or self.chart.scrollSpeed))
+			else scroll * self.chart.scrollSpeed
 		local which = string.lower(tostring(v.strumline or "both"))
 		local lines = {}
 		if which == "both" or which == "player" then
@@ -1709,7 +1718,11 @@ function Play:openGameOver()
 	g.musicKey = deathSound("gameOver", if suffixes then suffixes[1] else "")
 	g.endKey = deathSound("gameOverEnd", if suffixes then suffixes[1] else "")
 	-- GameOverSubState.isStarting: a "gameOverStart" piece plays once before the loop, if there is one
-	if suffixes and Assets.hasRealSound("gameOverStart" .. suffixes[1]) and Assets.getSound("gameOverStart" .. suffixes[1]) then
+	if
+		suffixes
+		and Assets.hasRealSound("gameOverStart" .. suffixes[1])
+		and Assets.getSound("gameOverStart" .. suffixes[1])
+	then
 		g.startKey = "gameOverStart" .. suffixes[1]
 	end
 	g.lossKey = if suffixes and Assets.getSound("fnf_loss_sfx" .. suffixes[2])

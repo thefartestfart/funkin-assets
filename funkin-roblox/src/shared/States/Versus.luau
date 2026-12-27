@@ -8,6 +8,7 @@
 -- The background is only ever shown to the player who picked it; the character, note skin
 -- and splash are what the other player sees of you.
 
+local Players = game:GetService("Players")
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
 local AtlasText = require(Engine.AtlasText)
@@ -55,6 +56,7 @@ local saved: { [string]: string } = table.clone(VersusConfig.DEFAULT_LOADOUT)
 
 local ROWS = {
 	{ id = "quick", text = "Quick Match", label = "FIND SOMEONE" },
+	{ id = "challenge", label = "CHALLENGE A PLAYER", list = { { id = "none", name = "Nobody else here" } } },
 	{ id = "cpu", text = "Vs Bot", label = "PRACTICE" },
 	{ id = "character", label = "CHARACTER", list = VersusConfig.withRandom(VersusConfig.CHARACTERS) },
 	{ id = "cpuCharacter", label = "BOT CHARACTER", list = VersusConfig.CPU_CHARACTERS },
@@ -347,6 +349,48 @@ function Versus:create(layer: Frame)
 		end)
 	)
 
+	-- challenges: the players in this server who are on this screen too
+	self.lobbyIds = {} :: { number }
+	table.insert(
+		self.handles,
+		Net.on("lobby", function(d: any)
+			if type(d) == "table" and type(d.ids) == "table" then
+				self.lobbyIds = d.ids
+				self:refreshLobby()
+			end
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("challenged", function(d: any)
+			self:onChallenged(d)
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("challengeGone", function(d: any)
+			if self.mode == "challenged" and type(d) == "table" and d.from == self.challengeFrom then
+				self:closeChallenge()
+			end
+		end)
+	)
+	table.insert(
+		self.handles,
+		Net.on("challengeEnded", function(d: any)
+			if self.mode == "searching" and self.challenging then
+				self.challenging = nil
+				self.statusText = if type(d) == "table" and type(d.why) == "string" then d.why else "NO ANSWER"
+				self.mode = "found" -- (just the message, then back to the menu)
+				self.clock:wait(2, function()
+					if self.mode == "found" and not self.matched then
+						self:stopSearching()
+					end
+				end)
+			end
+		end)
+	)
+	Net.send("lobby", { on = true })
+
 	-- came over from another server to play someone there: the server pairs us on arrival
 	local arrived = self.args.arrived
 	if arrived then
@@ -463,7 +507,7 @@ function Versus:refreshValues()
 		local row = item.row
 		local text = row.text
 		if row.list then
-			text = VersusConfig.nameOf(row.list, self.loadout[row.id])
+			text = VersusConfig.nameOf(row.list, self.loadout[row.id]) or (row.list[1] and row.list[1].name) or ""
 		end
 		item:setText(text)
 		item:checkClip()
@@ -745,6 +789,20 @@ end
 function Versus:pick()
 	local cur = self:currentCapsule()
 	local id = cur and cur.row.id
+	if id == "challenge" then
+		local target = tonumber(self.loadout.challenge)
+		if not target then
+			Audio.playOnce("cancelMenu", 0.5)
+			return
+		end
+		Audio.playOnce("confirmMenu", 0.7)
+		self.resolved = VersusConfig.resolveRandom(self.loadout)
+		self.challenging = target
+		self:startSearching("WAITING FOR " .. string.upper(self:lobbyName(target)), false)
+		self:bigWords("CHALLENGE SENT")
+		Net.send("challenge", { userId = target, loadout = self.resolved })
+		return
+	end
 	if id == "quick" or id == "cpu" then
 		self.mode = "confirm"
 		Audio.playOnce("confirmMenu", 0.7)
@@ -825,10 +883,15 @@ function Versus:stopSearching()
 end
 
 function Versus:onMatch(d: any)
-	if self.mode == "found" or type(d) ~= "table" then
+	if (self.mode == "found" and self.matched) or type(d) ~= "table" then
 		return
 	end
 	self.mode = "found"
+	self.matched = true
+	self.challenging = nil
+	if self.challengeFrom then
+		self:closeChallenge(true)
+	end
 	local them = type(d.them) == "table" and d.them or {}
 	local theirs = VersusConfig.cleanLoadout(them)
 	local themName = if type(them.name) == "string" then string.sub(them.name, 1, 20) else "Opponent"
@@ -937,8 +1000,15 @@ function Versus:update(dt: number)
 		elseif Controls.justPressed("BACK") then
 			self:exit()
 		end
+	elseif self.mode == "challenged" then
+		if Controls.justPressed("ACCEPT") then
+			self:answerChallenge(true)
+		elseif Controls.justPressed("BACK") then
+			self:answerChallenge(false)
+		end
 	elseif self.mode == "searching" then
 		if Controls.justPressed("BACK") then
+			self.challenging = nil
 			Audio.playOnce("cancelMenu", 0.6)
 			Net.send("cancel")
 			Net.botMatch = nil
@@ -946,7 +1016,7 @@ function Versus:update(dt: number)
 		end
 	end
 
-	if self.mode == "searching" or self.mode == "found" then
+	if self.mode == "searching" or self.mode == "found" or self.mode == "challenged" then
 		local dots = string.rep(".", math.floor(self.time * 2) % 4)
 		self.status.Text = (self.statusText or "") .. (if self.mode == "searching" then dots else "")
 	end
@@ -1028,7 +1098,7 @@ function Versus:listTapTargets()
 				local index = i - 1
 				if index ~= self.curSelected then
 					self:changeSelection(index - self.curSelected)
-				elseif c.row.list then
+				elseif c.row.list and c.row.id ~= "challenge" then
 					self:change(1) -- a row with choices: each tap shows the next one
 				else
 					self:pick()
@@ -1100,6 +1170,98 @@ function Versus:render()
 	end
 end
 
+-- the challenge row: everyone else on this screen in this server, by display name
+function Versus:lobbyName(userId: number): string
+	local p = Players:GetPlayerByUserId(userId)
+	return if p then p.DisplayName else "them"
+end
+
+function Versus:refreshLobby()
+	local me = Players.LocalPlayer
+	local list = {}
+	for _, id in self.lobbyIds do
+		local p = Players:GetPlayerByUserId(id)
+		if p and p ~= me then
+			table.insert(list, { id = tostring(id), name = p.DisplayName })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.name < b.name
+	end)
+	if #list == 0 then
+		list = { { id = "none", name = "Nobody else here" } }
+	end
+	local keep = false
+	for _, e in list do
+		if e.id == self.loadout.challenge then
+			keep = true
+		end
+	end
+	if not keep then
+		self.loadout.challenge = list[1].id
+	end
+	for _, item in self.capsules do
+		if item.row.id == "challenge" then
+			item.row.list = list
+		end
+	end
+	self:refreshValues()
+end
+
+function Versus:onChallenged(d: any)
+	if type(d) ~= "table" or not tonumber(d.from) then
+		return
+	end
+	-- (busy picking a match already: the answer is no)
+	if self.mode ~= "menu" then
+		Net.send("challengeAnswer", { from = d.from, accept = false })
+		return
+	end
+	Audio.playOnce("confirmMenu", 0.5)
+	self.challengeFrom = tonumber(d.from)
+	self.mode = "challenged"
+	self.dim.visible = true
+	local name = if type(d.name) == "string" then string.upper(string.sub(d.name, 1, 20)) else "SOMEONE"
+	self:bigWords("CHALLENGE!")
+	self.statusText = name
+		.. " WANTS TO FIGHT YOU\n"
+		.. (
+			if MobileControls.isTouchDevice()
+				then "TAP TO ACCEPT, BACK TO SAY NO"
+				else "PRESS "
+					.. Controls.buttonName("ACCEPT")
+					.. " TO ACCEPT, "
+					.. Controls.buttonName("BACK")
+					.. " TO SAY NO"
+		)
+end
+
+function Versus:answerChallenge(accept: boolean)
+	local from = self.challengeFrom
+	if not from then
+		return
+	end
+	if accept then
+		Audio.playOnce("confirmMenu", 0.7)
+		self.resolved = VersusConfig.resolveRandom(self.loadout)
+		self.challengeFrom = nil
+		self.mode = "searching"
+		self.statusText = "STARTING"
+		Net.send("challengeAnswer", { from = from, accept = true, loadout = self.resolved })
+	else
+		Audio.playOnce("cancelMenu", 0.6)
+		Net.send("challengeAnswer", { from = from, accept = false })
+		self:closeChallenge()
+	end
+end
+
+function Versus:closeChallenge(keepMode: boolean?)
+	self.challengeFrom = nil
+	if not keepMode then
+		self:stopSearching()
+	end
+end
+
 function Versus:exit()
 	if self.exiting then
 		return
@@ -1112,6 +1274,10 @@ end
 
 function Versus:destroy()
 	self.destroyed = true
+	if self.challengeFrom then
+		Net.send("challengeAnswer", { from = self.challengeFrom, accept = false })
+	end
+	Net.send("lobby", { on = false })
 	for _, off in self.handles do
 		off()
 	end

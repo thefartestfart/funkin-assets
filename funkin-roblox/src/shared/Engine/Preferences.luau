@@ -30,6 +30,7 @@ local DEFAULTS = {
 	middlescrollOpponentNotes = true,
 	mobileControls = defaultControls(),
 	mobileControlsChosen = false,
+	scrollSpeed = 0,
 }
 
 local Preferences = {
@@ -63,6 +64,8 @@ local Preferences = {
 	mobileControls = defaultControls(),
 	-- the player picked the touch controls in the options (else the default for the device holds)
 	mobileControlsChosen = false,
+	-- the notes' speed: 0 is each song's own speed, else 0.5 to 4
+	scrollSpeed = 0,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
@@ -89,7 +92,9 @@ function Preferences.import(data: any)
 	for k, default in DEFAULTS do
 		local v = data[k]
 		if v ~= nil and type(v) == type(default) then
-			if type(v) == "number" then
+			if k == "scrollSpeed" then
+				v = if v >= 0.5 then math.clamp(v, 0.5, 4) else 0
+			elseif type(v) == "number" then
 				v = math.clamp(v, -1500, 1500)
 			elseif k == "mobileControls" and v ~= "arrows" then
 				v = "tiles"
