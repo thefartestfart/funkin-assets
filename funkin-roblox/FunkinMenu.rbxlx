@@ -176399,7 +176399,7 @@ function Play:zoomIntoResultsScreen(resultsArgs: any)
 end
 
 -- GameOverSubState: everything goes black except the player's character, who plays its death
--- animations. A stand-in box (no pictures uploaded yet) gets the "BLUE BALLED" card instead.
+-- animations. A stand-in box (no pictures uploaded yet) gets the "YOU DIED" card instead.
 local GAME_OVER_ZOOM_RATE = 0.5 -- seconds, CAMERA_ZOOM_DURATION in the original
 
 -- the character scripts' GameOverSubState.musicSuffix and blueBallSuffix (bf-pixel, pico-pixel,
@@ -176576,7 +176576,7 @@ function Play:openGameOver()
 		label.Font = Enum.Font.FredokaOne
 		label.TextScaled = true
 		label.TextColor3 = Color3.fromRGB(49, 176, 209)
-		label.Text = "BLUE BALLED"
+		label.Text = "YOU DIED"
 		label.ZIndex = 6001
 		label.Parent = root
 		g.label = label
@@ -185500,7 +185500,7 @@ function Pause.new(parent: Instance, clock: any, info: any)
 		info.songName or "",
 		"Artist: " .. (info.artist or "Unknown"),
 		"Difficulty: " .. titleCase(info.difficulty or ""),
-		tostring(info.deaths or 0) .. " Blue Balls",
+		tostring(info.deaths or 0) .. (if (info.deaths or 0) == 1 then " Death" else " Deaths"),
 	}
 	if info.practice then
 		table.insert(lines, "PRACTICE MODE")
@@ -205346,7 +205346,7 @@ local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
 -- which build this is, in a corner of the main menu (so a player can tell an old place file apart)
-local BUILD = "BUILD SINCE-G F"
+local BUILD = "BUILD SINCE-G G"
 local buildLabel: any = nil
 local panel: Frame? = nil -- the box behind a popup
 local bar: Frame? = nil -- the strip behind the line at the top

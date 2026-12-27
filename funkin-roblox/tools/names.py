@@ -137,9 +137,25 @@ def _is_hex_run(run):
     return all(c in "0123456789abcdefABCDEF" for c in run)
 
 
+# whole phrases in shown text (any case, with or without the space): "Blue Balls" reads "Deaths"
+PHRASES = (
+    (r"(?<![A-Za-z])blue[ _-]?balled(?![A-Za-z])", "died"),
+    (r"(?<![A-Za-z])blue[ _-]?balls(?![A-Za-z])", "deaths"),
+    (r"(?<![A-Za-z])blue[ _-]?ball(?![A-Za-z])", "death"),
+)
+
+
+def _phrases(text):
+    import re
+    for pat, new in PHRASES:
+        text = re.sub(pat, lambda m, new=new: _match_case(new, m.group(0)), text, flags=re.IGNORECASE)
+    return text
+
+
 def clean_text(text):
     """clean() every word in a whole text (data, code, a chart), leaving colours and
     hex numbers alone: #BF5A3C, 0xBF5A3C and long hex runs like hashes stay as they are."""
+    text = _phrases(text)
     out = []
     i, n = 0, len(text)
     while i < n:

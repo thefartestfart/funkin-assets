@@ -77,7 +77,7 @@ function Pause.new(parent: Instance, clock: any, info: any)
 		info.songName or "",
 		"Artist: " .. (info.artist or "Unknown"),
 		"Difficulty: " .. titleCase(info.difficulty or ""),
-		tostring(info.deaths or 0) .. " Blue Balls",
+		tostring(info.deaths or 0) .. (if (info.deaths or 0) == 1 then " Death" else " Deaths"),
 	}
 	if info.practice then
 		table.insert(lines, "PRACTICE MODE")

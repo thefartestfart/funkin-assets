@@ -1633,7 +1633,7 @@ function Play:zoomIntoResultsScreen(resultsArgs: any)
 end
 
 -- GameOverSubState: everything goes black except the player's character, who plays its death
--- animations. A stand-in box (no pictures uploaded yet) gets the "BLUE BALLED" card instead.
+-- animations. A stand-in box (no pictures uploaded yet) gets the "YOU DIED" card instead.
 local GAME_OVER_ZOOM_RATE = 0.5 -- seconds, CAMERA_ZOOM_DURATION in the original
 
 -- the character scripts' GameOverSubState.musicSuffix and blueBallSuffix (bf-pixel, pico-pixel,
@@ -1810,7 +1810,7 @@ function Play:openGameOver()
 		label.Font = Enum.Font.FredokaOne
 		label.TextScaled = true
 		label.TextColor3 = Color3.fromRGB(49, 176, 209)
-		label.Text = "BLUE BALLED"
+		label.Text = "YOU DIED"
 		label.ZIndex = 6001
 		label.Parent = root
 		g.label = label
