@@ -47,6 +47,14 @@ local WEEK_ORDER = {
 	"dissonance",
 	"hijinx",
 	"Rerun Week",
+	"1round1",
+	"2final2",
+	"3freeplay3",
+	"4extras4",
+	"2weekg2",
+	"clown",
+	"expurgation",
+	"dpz_unknown",
 }
 -- songs that don't play as a plain 1v1 chart (Blazin is fought with punches, not arrows)
 local NOT_FOR_VERSUS = { blazin = true }
@@ -80,7 +88,7 @@ local MOD_OF_WEEK: { [string]: string } = {
 	week5 = "base",
 	week6 = "base",
 	week7 = "base",
-	weekend1 = "base",
+	weekend1 = "weekend",
 	bonusweek = "whitty",
 	DpzKapiKapiWeek1 = "kapi",
 	DpzKapiKapiWeek2 = "kapi",
@@ -101,18 +109,20 @@ local MOD_OF_WEEK: { [string]: string } = {
 Config.MODS = {
 	{ id = "all", name = "All Mods" },
 	{ id = "base", name = "Base Game" },
+	{ id = "weekend", name = "Weekend 1" },
 	{ id = "whitty", name = "Whitty" },
 	{ id = "kapi", name = "Kapi" },
 	{ id = "dissonance", name = "Dissonance" },
 	{ id = "sky", name = "Sky" },
-	{ id = "exe", name = "Sonic.exe" },
-	{ id = "rerun", name = "Sonic.exe Rerun" },
+	{ id = "exe", name = "Vs. Sonic.exe" },
+	{ id = "rerun", name = "Secret of Rerun" },
 	{ id = "garcello", name = "Garcello" },
 	{ id = "tricky", name = "Tricky" },
 	{ id = "hijinx", name = "Hijinx" },
 	{ id = "other", name = "Other" },
 }
-local modOfSong: { [string]: string } = {}
+-- (songs no week lists: the mod they come from)
+local modOfSong: { [string]: string } = { scenecore = "sky" }
 
 local function buildSongs(): { any }
 	local Data = script.Parent.Parent:FindFirstChild("Data")
