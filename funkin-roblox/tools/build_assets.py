@@ -1425,6 +1425,11 @@ STAGE_SCRIPT_SPRITES = {
                          ("shared", "characters/pico-whitty/PicoGunfight", "animate"),
                          ("shared", "whitty/erect/diagonalStage", "image"),
                          ("shared", "whitty/thefunnyeffect")],
+    # the Arby's mod (Execution, Lord X): data/execution/Cut.lua's intro (the drawn hand, the feet,
+    # the face, the eye and the EXECUTION logo); Play/Arbys.luau draws them
+    "arbysLordX": [("shared", "arbys/stage/cut/first"), ("shared", "arbys/stage/cut/second"),
+                   ("shared", "arbys/stage/cut/third"), ("shared", "arbys/stage/cut/eye", "image"),
+                   ("shared", "arbys/logo", "image")],
 }
 # Vs Kapi (mods/kapi/scripts/modules/DpzKapiKapiModule.hxc): the traffic light countdown on every Kapi stage,
 # and dpz_pyoro.hxc's city pictures behind Pyoro
@@ -1791,8 +1796,11 @@ def build_mod_notestyles(build, ids_needed):
                 ok &= build_grid(build, rel, W // 8, H, ids_needed, png=png)
                 pixel = bool(hold.get("isPixel"))
                 out["hold"] = {"grid": grid, "scale": hold.get("scale", 1), "frameW": W // 8, "frameH": H,
-                               "endOffset": 1 if pixel else 0.5, "bottomClip": 1 if pixel else 0.9,
+                               "endOffset": hold.get("endOffset", 1 if pixel else 0.5),
+                               "bottomClip": hold.get("bottomClip", 1 if pixel else 0.9),
                                "offsets": hold.get("offsets") or [0, 0]}
+                if "alpha" in hold:  # (a Psych mod's holds are 60% see-through)
+                    out["hold"]["alpha"] = hold["alpha"]
             else:
                 print(f"!! MISSING hold note picture {rel}.png")
                 ok = False

@@ -95,6 +95,23 @@ local Color3 = {
 	fromRGB = function(r, g, b)
 		return makeColor(r / 255, g / 255, b / 255)
 	end,
+	fromHex = function(hex)
+		hex = string.gsub(hex, "#", "")
+		return makeColor(
+			tonumber(string.sub(hex, 1, 2), 16) / 255,
+			tonumber(string.sub(hex, 3, 4), 16) / 255,
+			tonumber(string.sub(hex, 5, 6), 16) / 255
+		)
+	end,
+	fromHSV = function(h, s, v)
+		local i = math.floor(h * 6)
+		local f = h * 6 - i
+		local p, q, t = v * (1 - s), v * (1 - f * s), v * (1 - (1 - f) * s)
+		local m = i % 6
+		if m == 0 then return makeColor(v, t, p) elseif m == 1 then return makeColor(q, v, p)
+		elseif m == 2 then return makeColor(p, v, t) elseif m == 3 then return makeColor(p, q, v)
+		elseif m == 4 then return makeColor(t, p, v) else return makeColor(v, p, q) end
+	end,
 }
 local NumberSequence = { new = function(t) return { keypoints = t } end }
 local NumberSequenceKeypoint = { new = function(t, v) return { t, v } end }
@@ -154,8 +171,11 @@ local function newInstance(className, name)
 		end
 		return nil
 	end
-	function methods:WaitForChild(n)
+	function methods:WaitForChild(n, timeout)
 		local c = self:FindFirstChild(n)
+		if c == nil and timeout ~= nil then
+			return nil -- (Roblox gives up after the timeout too)
+		end
 		assert(c, "WaitForChild would hang: " .. tostring(n) .. " in " .. props.Name)
 		return c
 	end
@@ -271,7 +291,7 @@ local playerGui = newInstance("PlayerGui", "PlayerGui")
 playerGui.Parent = players.LocalPlayer
 local playerScripts = newInstance("PlayerScripts", "PlayerScripts")
 playerScripts.Parent = players.LocalPlayer
-local runService = { RenderStepped = Signal() }
+local runService = { RenderStepped = Signal(), Heartbeat = Signal(), Stepped = Signal() }
 local replicatedStorage = newInstance("ReplicatedStorage", "ReplicatedStorage")
 local soundService = newInstance("SoundService", "SoundService")
 local services = {
@@ -298,10 +318,24 @@ local services = {
 		end,
 	},
 	UserInputService = { InputEnded = Signal(), InputBegan = Signal() },
+	Stats = { GetTotalMemoryUsageMb = function() return 0 end },
 }
 local game = {
 	GetService = function(_, n)
-		return assert(services[n], "no service " .. n)
+		if services[n] == nil then
+			-- a service the game started using after this tester was written: a do-nothing stand-in
+			local Stub
+			Stub = setmetatable({}, {
+				__index = function()
+					return Stub
+				end,
+				__call = function()
+					return nil
+				end,
+			})
+			services[n] = Stub
+		end
+		return services[n]
 	end,
 }
 
@@ -398,6 +432,12 @@ env = setmetatable({
 			f(...)
 		end,
 		wait = function() end,
+		-- (timers never fire here: the tester only steps frames)
+		delay = function() return {} end,
+		defer = function(f, ...)
+			f(...)
+		end,
+		cancel = function() end,
 	},
 }, { __index = _G })
 
@@ -412,7 +452,10 @@ local pm = newInstance("ModuleScript", "PlayerModule")
 pm.Parent = playerScripts
 
 ------------------------------------------------------------------ run
-run(client:FindFirstChild("Main"))
+local okRun, errRun = xpcall(run, debug.traceback, client:FindFirstChild("Main"))
+if not okRun then
+	error(errRun)
+end
 
 local Controls = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Controls"))
 local function press(action)
@@ -546,6 +589,9 @@ local function dumpFrame(path)
 			local box = i
 			if i.ClassName == "ImageLabel" and string.sub(tostring(i.Name), 1, 4) == "Page" and i.Parent and i.Parent.ClassName == "ImageLabel" then
 				box = i.Parent
+			end
+			if box ~= i and box.Visible == false then
+				continue -- its sprite's label is hidden, so Roblox hides the page too
 			end
 			local p = box.Position or { sx = 0, sy = 0 }
 			local sz = box.Size or { sx = 0, sy = 0 }

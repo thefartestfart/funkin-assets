@@ -1,0 +1,5 @@
+{
+ "_note": "the drawn box (x, y, width, height) of each Boyfriend texture atlas, read from the built Animate modules (bounds); arbys_convert.py uses it to stand them like Psych does",
+ "boy-arbys": [-1.3108, -66.7, 526.7608, 518.0329],
+ "boy-dark-arbys": [-0.4387, -57.8272, 428.2339, 507.3072]
+}

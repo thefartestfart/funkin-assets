@@ -1126,7 +1126,8 @@ function Strumline:render(camera: any)
 			continue
 		end
 		local a = h.alpha
-		h.alpha = a * self.alpha
+		-- (a Psych mod's style draws its holds 60% see-through)
+		h.alpha = a * self.alpha * ((h.style and h.style.alpha) or 1)
 		shifted(h, h.direction, function()
 			h:render(camera, self.downscroll)
 		end)

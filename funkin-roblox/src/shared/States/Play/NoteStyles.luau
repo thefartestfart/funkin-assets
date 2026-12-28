@@ -28,6 +28,7 @@ export type Style = {
 		endOffset: number,
 		bottomClip: number,
 		offsets: { number },
+		alpha: number?,
 	},
 	splash: {
 		atlas: string,

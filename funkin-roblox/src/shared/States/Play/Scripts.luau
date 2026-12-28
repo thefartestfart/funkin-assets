@@ -11,6 +11,7 @@
 --   Vs Kapi: its song and stage scripts, in Kapi.luau
 --   VS Sonic.exe Rerun: its HUD, song, stage and event scripts, in Rerun.luau
 --   characters/nene*.hxc: Nene's A-Bot speaker and her knife, in Nene.luau
+--   the Arby's mod (Psych Engine): its stage, intro and HUD scripts, in Arbys.luau
 --   the base game's other stage and character scripts (lightning, train, limo, dark characters), in BaseStages.luau
 
 local Funkin = script.Parent.Parent.Parent
@@ -22,6 +23,7 @@ local Whitty = require(script.Parent.Whitty)
 local Kapi = require(script.Parent.Kapi)
 local Dissonance = require(script.Parent.Dissonance)
 local Miku = require(script.Parent.Miku)
+local Arbys = require(script.Parent.Arbys)
 local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
 local Nene = require(script.Parent.Nene)
@@ -226,6 +228,12 @@ function Scripts.attach(play: any): any
 	if Miku.wants(play) then
 		self.miku = Miku.new(play)
 		table.insert(self.extra, self.miku)
+	end
+	-- the Arby's mod (Psych Engine): its stage, intro and HUD scripts (it starts with no countdown)
+	if Arbys.wants(play) then
+		self.arbys = Arbys.new(play)
+		table.insert(self.extra, self.arbys)
+		self.skipCountdown = true
 	end
 
 	-- the "Lyrics" event of songs from other mods (Nerves, Too Slow, Prey, Final Escape)

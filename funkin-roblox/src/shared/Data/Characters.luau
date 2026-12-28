@@ -1693,4 +1693,34 @@ return {
 		flipX = false,
 		name = "miku",
 	},
+	["boy-arbys"] = {
+		id = "boy",
+		isPixel = false,
+		flipX = false,
+		name = "boy-arbys",
+	},
+	["boy-dark-arbys"] = {
+		id = "boy",
+		isPixel = false,
+		flipX = false,
+		name = "boy-dark-arbys",
+	},
+	["lordx-dark-arbys"] = {
+		id = "arbystuah",
+		isPixel = false,
+		flipX = false,
+		name = "lordx-dark-arbys",
+	},
+	["mrpoop-arbys"] = {
+		id = "arbystuah",
+		isPixel = false,
+		flipX = false,
+		name = "mrpoop-arbys",
+	},
+	["mrpoop-dark-arbys"] = {
+		id = "arbystuah",
+		isPixel = false,
+		flipX = false,
+		name = "mrpoop-dark-arbys",
+	},
 }
