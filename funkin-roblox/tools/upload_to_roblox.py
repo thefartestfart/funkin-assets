@@ -622,6 +622,23 @@ def seed_from_known(files: dict, creator: dict | None, luau_path: str) -> int:
     return taken
 
 
+def load_known_files(creator: dict | None) -> dict:
+    """The files known_uploads_*.json (next to this script) lists for this account, with the sha1
+    of the exact file each ID was made from."""
+    if not creator:
+        return {}
+    for name in KNOWN_UPLOADS:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if data.get("creator") == creator:
+            return data.get("files") or {}
+    return {}
+
+
 def migrate_renamed(files: dict):
     for old_key in list(files):
         for pattern, repl in RENAMED:
@@ -863,6 +880,9 @@ def main(argv=None) -> int:
         save_progress(progress_path, progress)
         print_check(check_report)
     print("Checking files...")
+    known_files = load_known_files(creator)
+    luau_now = all_luau_ids(luau_path)
+    reused_luau = []
     todo = []
     forced_done = progress.setdefault("forcedOnce", [])
     forced_now = []
@@ -892,6 +912,21 @@ def main(argv=None) -> int:
                 continue
             if rec.get("status") == "rejected" and not args.retry_failed:
                 continue
+        # this exact file is already on the account (known_uploads_*.json): use that ID, even when
+        # AssetIds.luau says something else (that also undoes IDs a stopped run wrote for old files)
+        known = known_files.get(job.key, {})
+        if known.get("sha1") == job.sha1 and known.get("status") in ("done", "rejected") \
+                and known.get("assetId"):
+            files[job.key] = dict(known)
+            if known.get("status") == "done" or not args.retry_failed:
+                continue
+        # AssetIds.luau has a newer ID than anything recorded here (uploaded on another PC whose
+        # progress file is gone): the game already uses it, so it isn't sent again
+        lid = luau_now[job.section].get(job.name)
+        if lid and lid != str(rec.get("assetId") or "") and lid != str(known.get("assetId") or ""):
+            files[job.key] = {"sha1": job.sha1, "status": "done", "assetId": lid, "fromLuau": True}
+            reused_luau.append(job.key)
+            continue
         if mix_not_needed(job, files):
             skipped_mix.append(job.key)
             continue
@@ -911,6 +946,9 @@ def main(argv=None) -> int:
               "music and vocal files, which already have IDs.")
     if skipped_listed:
         print(f"{skipped_listed} files on the skip list(s) are left out and never sent.")
+    if reused_luau:
+        print(f"{len(reused_luau)} files already have an ID in {os.path.basename(luau_path)} from an earlier "
+              "upload, so they are not sent again.")
     print(f"{len(jobs)} files: {done_before} already have an ID, {len(todo)} to upload."
           + (f" {skipped_rejected} rejected by moderation are left alone." if skipped_rejected else ""))
     if not args.dry_run:
