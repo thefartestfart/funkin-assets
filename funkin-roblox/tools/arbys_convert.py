@@ -97,8 +97,9 @@ for cid, (jpath, img, player, icon) in CHARS.items():
     atlas = img.startswith("characters/boyfriend")
     idle = next(a for a in c["animations"] if a["anim"] == "idle")
     if atlas:
+        # (the port draws an Animate atlas's own origin at its corner, as Psych does, so only the
+        # box's size goes in; checked against the mod's gameplay video)
         b = ATLAS_BOUNDS.get(cid, [0, 0, 0, 0])
-        pos = [pos[0] + b[0] * scale, pos[1] + b[1] * scale]
         fw, fh = b[2], b[3]
     else:
         fw, fh = first_frame(os.path.join(MOD, "images", img + ".xml"), idle["name"])
@@ -115,6 +116,10 @@ for cid, (jpath, img, player, icon) in CHARS.items():
     # offsets are added on both sides)
     cam = c.get("camera_position", [0, 0])
     mid_x, mid_y = pos[0] + fw * scale / 2, pos[1] + fh * scale / 2
+    if atlas:
+        # (an Animate atlas character has no frame of its own in Psych: its hitbox is 0 wide, so
+        # its middle is its position, checked against the mod's own gameplay video)
+        mid_x, mid_y = c.get("position", [0, 0])[0], c.get("position", [0, 0])[1]
     if player:
         focus_x = mid_x - 100 - cam[0]
     else:

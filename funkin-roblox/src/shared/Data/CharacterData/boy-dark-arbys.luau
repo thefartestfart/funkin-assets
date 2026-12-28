@@ -6,8 +6,8 @@ return {
 	assetPath = "arbys/characters/boyDark",
 	scale = 1,
 	flipX = true,
-	offsets = { 106.839125, 389.74 },
-	cameraOffsets = { 106.839125, 459.74 },
+	offsets = { 107.058475, 418.6536 },
+	cameraOffsets = { -107.058475, 235.00000000000003 },
 	singTime = 4,
 	healthIcon = {
 		id = "boy",

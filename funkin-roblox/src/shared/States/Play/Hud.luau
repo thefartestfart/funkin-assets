@@ -235,8 +235,9 @@ function Hud:_placeIcons()
 		p1.x = point - ICON_POSITION_OFFSET
 		p2.x = point - (p2.width - ICON_POSITION_OFFSET)
 	end
-	p1.y = self.barY - p1.height / 2
-	p2.y = self.barY - p2.height / 2
+	-- (a song script can move the icons apart from the bar)
+	p1.y = self.barY + (self.iconOffsetY or 0) - p1.height / 2
+	p2.y = self.barY + (self.iconOffsetY or 0) - p2.height / 2
 end
 
 local function iconState(icon: any, health: number)

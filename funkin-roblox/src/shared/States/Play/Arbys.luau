@@ -1,7 +1,7 @@
 --!strict
 -- The Arby's mod (a Psych Engine mod, one song: Execution, Lord X). Its Lua scripts rewritten by hand:
 --
---   stages/LORDX.lua    the Boy is darkened (adjustColor, brightness -75); "idea" fades the world to
+--   stages/LORDX.lua    (its Boy darkening shader shows no change in the video); "idea" fades the world to
 --                       black and the characters with it; "changeshit" swaps in the dark Mr Poop and
 --                       the dark Boy and fades them back to their colours; "BlackOut" blacks the
 --                       screen out; "persChange" puts the dark Lord X face in the middle of the HUD,
@@ -34,9 +34,6 @@ local GAME_W, GAME_H = 1280, 720
 local STAGE_ID = "arbysLordX"
 local CUT = "shared/arbys/stage/cut/"
 local LORDX_SHEET = "arbys/characters/lordxDark"
--- adjustColor with brightness -75 takes 75/255 off every colour; a tint can only multiply, so the
--- Boy is drawn at this share of his colour instead
-local BOY_DARK = Color3.new(0.66, 0.66, 0.66)
 -- Psych's camera follows at 0.04 x cameraSpeed (2.5 on this stage) a frame at 60 fps
 local FOLLOW_LERP = 0.04 * 2.5
 -- toggles for cams.lua
@@ -95,6 +92,9 @@ function Arbys.new(play: any): any
 	-- the world goes black behind the characters ("confused", on the game camera)
 	local confused = Sprite.solid(play.gameLayer, Color3.new(0, 0, 0), 4000, 2000, "ArbysConfused")
 	confused.x, confused.y = -800, -600
+	-- (it is a Lua text object made into a black box: those don't move with the camera, so it
+	-- covers the whole screen wherever the camera looks, as the mod's video shows)
+	confused.scrollX, confused.scrollY = 0, 0
 	confused.zIndex = 150
 	self.confused = confused
 
@@ -199,7 +199,9 @@ end
 function Arbys:darkenBoy()
 	local boy = self.stage:getCharacter("boy")
 	if boy then
-		boy.shaderTint = if Preferences.shaders == false then nil else BOY_DARK
+		-- (the stage asks for an adjustColor shader at brightness -75, but in the mod's gameplay
+		-- video the Boy keeps his full colours, so he isn't darkened here)
+		boy.shaderTint = nil
 	end
 end
 
@@ -345,10 +347,9 @@ function Arbys:songEvent(e: any)
 		if dad then
 			-- (the face is drawn on the HUD instead)
 			dad.visible = false
-			-- Psych's camera still looks at him: his group's middle is the screen's middle once it
-			-- is centred on the HUD, so his camera point is (640 + 150 - 100 + 200, 360 - 100 - 180)
-			-- (the stage's opponent camera and LordXdark.json's camera_position added)
-			dad.cameraFocusX, dad.cameraFocusY = 890, 80
+			-- Psych's camera still looks at him: his middle on the HUD (140 + 360, -7 + 360), 150
+			-- right and 100 up, with the stage's opponent camera and his camera_position added
+			dad.cameraFocusX, dad.cameraFocusY = 750, 73
 			dad:focusSet()
 		end
 		if self.lordX then
@@ -410,6 +411,21 @@ function Arbys:placeArrows()
 	-- hud.lua moves the rating and combo group to (80, -200), or (500, 0) with middlescroll: these
 	-- put the port's pop-ups where Psych draws them (its rating's corner at 448 - 40 and 360 - its
 	-- height / 2 - 60, then moved by the group)
+	-- hud.lua: the health bar 15 lower (the icons stay where they were) and the score a little
+	-- lower and to the right (measured against the mod's gameplay video)
+	local hud = play.hud
+	-- (with downscroll hud.lua takes the 15 back off, so only the score moves, 10 up)
+	if hud and not hud.arbysMoved and hud.barY < 360 then
+		hud.arbysMoved = true
+		hud.scoreY -= 10
+	elseif hud and not hud.arbysMoved then
+		hud.arbysMoved = true
+		hud.healthBarBG.y += 15
+		hud.barY += 15
+		hud.iconOffsetY = -15
+		hud.scoreX += 5
+		hud.scoreY += 14
+	end
 	if play.hud then
 		if play.middlescrolled then
 			play.hud.popupOffsetX, play.hud.popupOffsetY = 442, 36
@@ -519,17 +535,21 @@ function Arbys:update(dt: number, _songPos: number)
 	end
 end
 
--- the face sits in the middle of the screen: screenCenter on its group puts its hitbox (the first
--- frame times the scale, from updateHitbox) in the middle, and each animation's offset replaces
--- the hitbox's own offset, as Psych's playAnim does
+-- the face's spot: Psych centres the whole dad group on the HUD, and that group still holds every
+-- dad the song loaded (Mr Poop and his dark version too, see-through). Mr Poop is the widest
+-- and tallest (846 x 888 at 1.3, from -150, 20 in the group), so the group's corner lands at
+-- (1280 - 1099.8) / 2, (720 - 1154.4) / 2 (the group's own corner, not its widest member's), and
+-- Lord X (at 50, 210 in it) at 140.1, -7.2: a little
+-- left and up of the middle, as the mod's video shows. Each animation's offset replaces the
+-- hitbox's own, as Psych's playAnim does
+local LORDX_X, LORDX_Y = (1280 - 846 * 1.3) / 2 + 50, (720 - 888 * 1.3) / 2 + 210
 function Arbys:placeLordX()
 	local s = self.lordX
 	if not s then
 		return
 	end
 	local a = LORDX_ANIMS[s:getCurrentAnimation() or "idle"] or LORDX_ANIMS.idle
-	s.x = (GAME_W - self.lordXW) / 2
-	s.y = (GAME_H - self.lordXH) / 2
+	s.x, s.y = LORDX_X, LORDX_Y
 	s.offsetX, s.offsetY = a.offsets[1], a.offsets[2]
 end
 
