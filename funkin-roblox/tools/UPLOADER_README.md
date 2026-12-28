@@ -7,7 +7,7 @@ If it stops halfway, run it again: files that already have an ID are skipped.
 **Since Dec 28 the account that used to be "secret" (3692890386) is the main account.**
 `upload_to_roblox.bat` now uploads to it and uses its files: `upload\AssetIds_secret.luau`,
 `upload\upload_progress_secret.json`, `tools\secret_account_skip.txt` and the rejected lists.
-`upload_to_secret_account.bat` still works and does exactly the same. The old account
+It is the only uploader now (`upload_to_secret_account.bat` was removed). The old account
 (12253444097) and its `upload_progress.json` / `AssetIds.luau` are no longer used.
 After an upload, paste `upload\AssetIds_secret.luau` into ReplicatedStorage > Funkin > AssetIds.
 
