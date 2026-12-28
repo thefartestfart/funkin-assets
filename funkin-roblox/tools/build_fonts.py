@@ -40,6 +40,7 @@ TTF_FONTS = [
     ("impact", "impact.ttf", 64),  # Vs Tricky: StaticTextHandler.hxc's red words (fonts/impact.ttf)
     ("pressstart", "PressStart2P.ttf", 48),  # VS Sonic.exe 2.5: the Lyrics events of Too Slow, Prey and Final Escape
     ("eurostile", "EurostileTBla.ttf", 64),  # VS Sonic.exe 2.5: EXERingMechanic.hxc's ring counter (Triple Trouble)
+    ("supeb", "SUPEB__.TTF", 64),  # Sonic Party Hard: its HUD's texts and its pause menu
 ]
 # fonts whose letters are all cut the full line height (see build_ttf): the freeplay song names
 FULL_LINE_FONTS = {"5by7", "5by7_b"}

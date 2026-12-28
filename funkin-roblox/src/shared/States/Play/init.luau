@@ -34,6 +34,7 @@ local Warm = require(Engine.Warm)
 local ChartLoader = require(script.ChartLoader)
 local Hud = require(script.Hud)
 local Pause = require(script.Pause)
+local SphPause = require(script.SphPause)
 local SongAudio = require(script.SongAudio)
 local Stage = require(script.Stage)
 local Scripts = require(script.Scripts)
@@ -271,14 +272,17 @@ function Play:create(layer: Frame)
 		end
 	end
 	self.scripts = Scripts.attach(self)
+	-- a script can show the game smaller (Sonic Party Hard's 4:3 screen fits 0.75 of it): both cameras
+	-- are drawn that much smaller
+	self.viewScale = self.viewScale or 1
 	self.stageZoom = self.stage.cameraZoom
 	self.currentCameraZoom = self.stageZoom
 	self.cameraBopMultiplier = 1
 	self.cameraBopIntensity = DEFAULT_BOP_INTENSITY
 	self.hudCameraZoomIntensity = 0.015 * 2
 	self.cameraZoomRate = DEFAULT_ZOOM_RATE
-	self.camGame.zoom = self.stageZoom
-	self.camHUD.zoom = 1
+	self.camGame.zoom = self.stageZoom * self.viewScale
+	self.camHUD.zoom = self.viewScale
 
 	-- strumlines (camHUD)
 	local playerNotes = ChartLoader.notesFor(chart, 0)
@@ -483,7 +487,7 @@ function Play:startCountdownFresh()
 	self.camGame:snapToTarget()
 	self.currentCameraZoom = self.stageZoom
 	self.cameraBopMultiplier = 1
-	self.camHUD.zoom = 1
+	self.camHUD.zoom = self.viewScale or 1
 	self:resetCameraPanel()
 
 	self.playerStrumline:fadeInArrows(self.clock)
@@ -848,7 +852,7 @@ function Play:handleEvent(e: any)
 			intensity = v
 		end
 		self.cameraBopMultiplier = 1 + (DEFAULT_BOP_INTENSITY - 1) * intensity
-		self.camHUD.zoom += (DEFAULT_BOP_INTENSITY - 1) * intensity * 2
+		self.camHUD.zoom += (DEFAULT_BOP_INTENSITY - 1) * intensity * 2 * (self.viewScale or 1)
 	elseif kind == "ChangeStage" then
 		-- SC_ChangeStageEvent: the same characters on another stage, and that stage's zoom
 		if type(v) == "table" and type(v.stageid) == "string" and self.stage:swapStage(Names.clean(v.stageid)) then
@@ -915,9 +919,10 @@ function Play:handleEvent(e: any)
 		end
 		local gameAdd = tonumber(v.game) or 0.015
 		local hudAdd = tonumber(v.hud) or 0.03
-		if self.camHUD.zoom < MAX_RELATIVE_CAM_ZOOM then
+		local vs = self.viewScale or 1
+		if self.camHUD.zoom / vs < MAX_RELATIVE_CAM_ZOOM then
 			self.cameraBopMultiplier += gameAdd / math.max(self.currentCameraZoom, 0.01)
-			self.camHUD.zoom += hudAdd
+			self.camHUD.zoom += hudAdd * vs
 		end
 	end
 end
@@ -1430,7 +1435,9 @@ function Play:openPause()
 		self.playerStrumline:playStatic(d)
 	end
 	self.scripts:setPaused(true)
-	self.pause = Pause.new(self.overlayLayer, self.clock, {
+	-- a mod with its own pause menu (Sonic Party Hard)
+	local PauseMenu = if self.scripts and self.scripts.sph then SphPause else Pause
+	self.pause = PauseMenu.new(self.overlayLayer, self.clock, {
 		songName = self.songName,
 		artist = self.meta and self.meta.artist,
 		charter = self.meta and self.meta.charter,
@@ -2260,8 +2267,9 @@ function Play:update(dt: number)
 	-- camera zoom and bop
 	local decay = 0.95 ^ (dt * 60)
 	self.cameraBopMultiplier = 1 + (self.cameraBopMultiplier - 1) * decay
-	self.camGame.zoom = self.currentCameraZoom * self.cameraBopMultiplier
-	self.camHUD.zoom = 1 + (self.camHUD.zoom - 1) * decay
+	local vs = self.viewScale or 1
+	self.camGame.zoom = self.currentCameraZoom * self.cameraBopMultiplier * vs
+	self.camHUD.zoom = vs + (self.camHUD.zoom - vs) * decay
 
 	if stepHit then
 		local step = conductor.currentStep
@@ -2269,12 +2277,12 @@ function Play:update(dt: number)
 		self.stage:stepHit(step)
 		if
 			Preferences.zoomCamera
-			and self.camHUD.zoom < MAX_RELATIVE_CAM_ZOOM
+			and self.camHUD.zoom / vs < MAX_RELATIVE_CAM_ZOOM
 			and self.cameraZoomRate > 0
 			and step % (self.cameraZoomRate * 4) == 0
 		then
 			self.cameraBopMultiplier = self.cameraBopIntensity
-			self.camHUD.zoom += self.hudCameraZoomIntensity
+			self.camHUD.zoom += self.hudCameraZoomIntensity * vs
 		end
 	end
 	if beatHit then

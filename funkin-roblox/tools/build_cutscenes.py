@@ -44,6 +44,13 @@ VIDEOS = {
 # videos whose own sound is played (the others are silent, or muted by their event)
 WITH_SOUND = {"SD Scene"}
 
+# Sonic Party Hard's intro (480 x 360, 4:3): 21 light pictures and 63 high quality ones
+EXTRA_LINES = {
+    "introsonic": '\t["introsonic"] = { duration = 8.4084, sound = "cutscene_introsonic", light = { fps = 15, fw = 384, '
+                  'fh = 288, cols = 2, rows = 3, frames = 126, prefix = "cs_introsonic" }, hq = { fps = 29.97003, '
+                  'fw = 480, fh = 360, cols = 2, rows = 2, frames = 252, prefix = "cshq_introsonic" } },',
+}
+
 LIGHT = {"fps": 15, "fw": 512, "fh": 288, "cols": 2, "rows": 3, "quality": 84}
 HQ_MAX = (1024, 576)
 HQ_QUALITY = 88
@@ -176,6 +183,10 @@ def build_cutscenes(build, ids_needed, write_module=None):
         sound = f'"{d["sound"]}"' if d.get("sound") else "nil"
         lines.append(f'\t["{name}"] = {{ duration = {d["duration"]}, sound = {sound}, light = {part(d["light"])}, '
                      f'hq = {part(d["hq"])} }},')
+    # other mods' videos, cut the same way by hand (their pictures are in upload already)
+    for name in sorted(EXTRA_LINES):
+        if name not in data:
+            lines.append(EXTRA_LINES[name])
     lines.append("}")
     text = "\n".join(lines) + "\n"
     out = os.path.join(PROJECT, "src", "shared", "Data", "Cutscenes.luau")

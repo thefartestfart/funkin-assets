@@ -1430,6 +1430,13 @@ STAGE_SCRIPT_SPRITES = {
     "arbysLordX": [("shared", "arbys/stage/cut/first"), ("shared", "arbys/stage/cut/second"),
                    ("shared", "arbys/stage/cut/third"), ("shared", "arbys/stage/cut/eye", "image"),
                    ("shared", "arbys/logo", "image")],
+    # Sonic Party Hard: its HUD (the bar with Sonic's face, the arrows' striped panel), fakeout.lua's
+    # picture and the Jumpscare card; Play/SonicPartyHard.luau draws them
+    "sonicPartyHard": [("shared", "sph/hud/healthBG", "image"), ("shared", "sph/sonic/fondo_flechas", "image"),
+                       ("shared", "sph/sonic/end"),
+                       # its own pause menu (Play/SphPause.luau)
+                       ("shared", "sph/pause/pauseBG", "image"), ("shared", "sph/pause/pauseText", "image"),
+                       ("shared", "sph/pause/sonic")],
 }
 # Vs Kapi (mods/kapi/scripts/modules/DpzKapiKapiModule.hxc): the traffic light countdown on every Kapi stage,
 # and dpz_pyoro.hxc's city pictures behind Pyoro
@@ -1613,6 +1620,8 @@ GAMEOVER_SOUNDS["gameOverEnd-miku"] = "music/miku/gameOverEnd-miku"
 GAMEOVER_SOUNDS["fnf_loss_sfx-miku"] = "sounds/miku/fnf_loss_sfx-miku"
 STAGE_SCRIPT_SOUNDS["phillyBlazin"] = [(f"w1_Lightning{i}", f"weekend1/sounds/Lightning{i}") for i in range(1, 4)]
 STAGE_SCRIPT_SOUNDS["__gameover"] = list(GAMEOVER_SOUNDS.items())
+# Sonic Party Hard's Play Sound events
+STAGE_SCRIPT_SOUNDS["sonicPartyHard"] = [("sph_jump", "sounds/sph/jump"), ("sph_badnik", "sounds/sph/badnik")]
 # pico-playable.hxc's game over: Nene tossing her knife
 STAGE_SCRIPT_SPRITES["__gameover"] = [("shared", "characters/NeneKnifeToss"),
                                      # pico-whitty.hxc createDeathSprites

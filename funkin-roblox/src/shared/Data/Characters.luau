@@ -1723,4 +1723,52 @@ return {
 		flipX = false,
 		name = "mrpoop-dark-arbys",
 	},
+	["motobug-sph"] = {
+		id = "sphsonicdancemirror",
+		isPixel = false,
+		flipX = false,
+		name = "motobug-sph",
+	},
+	["nothing-sph"] = {
+		id = "sphsonicdancemirror",
+		isPixel = false,
+		flipX = false,
+		name = "nothing-sph",
+	},
+	["numbers-sph"] = {
+		id = "sphsonicdancemirror",
+		isPixel = false,
+		flipX = false,
+		name = "numbers-sph",
+	},
+	["sonicdance-sph"] = {
+		id = "sphsonicdance",
+		isPixel = false,
+		flipX = false,
+		name = "sonicdance-sph",
+	},
+	["sonicdancemirror-sph"] = {
+		id = "sphsonicdancemirror",
+		isPixel = false,
+		flipX = false,
+		name = "sonicdancemirror-sph",
+	},
+	["sonicwhite-sph"] = {
+		id = "sphsonicdance",
+		isPixel = false,
+		flipX = false,
+		name = "sonicwhite-sph",
+	},
+	["sonicwhite2-sph"] = {
+		id = "sphsonicdance",
+		isPixel = false,
+		flipX = false,
+		name = "sonicwhite2-sph",
+	},
+	["truewhite2-sph"] = {
+		id = "sphsonicdance",
+		isPixel = false,
+		flipX = false,
+		name = "truewhite2-sph",
+	},
 }

@@ -670,6 +670,11 @@ Play.new = function(manager, args)
 		if process.env.PLAY_DIFF then
 			args.difficulty = process.env.PLAY_DIFF
 		end
+		-- PLAY_STORY=1: play it as Story Mode (story-only things like a song's intro video)
+		if process.env.PLAY_STORY then
+			args.isStoryMode = true
+			args.campaignId = args.campaignId or process.env.PLAY_STORY
+		end
 	end
 	local p = origNew(manager, args)
 	local sa = p.songAudio
@@ -781,6 +786,9 @@ step(4)
 press("ACCEPT")
 step(3)
 out("after picking a song: " .. state())
+if process.env.PLAY_STORY then
+	dumpFrame("story_start.txt")
+end
 local function untilBeatStep(stepNo)
 	local guard = 0
 	while Conductor.currentStep < stepNo and guard < 60 * 200 do
@@ -808,6 +816,8 @@ if process.env.PAUSE_OPTIONS then
 		press("UI_DOWN")
 		step(0.2)
 	end
+	step(0.6)
+	dumpFrame("pause_menu.txt")
 	press("ACCEPT")
 	step(1)
 	out("options open: pauseOptions=" .. tostring(current and current.pauseOptions ~= nil))

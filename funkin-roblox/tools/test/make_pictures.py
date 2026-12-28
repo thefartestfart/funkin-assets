@@ -108,7 +108,7 @@ def compose(dump, out, up, ids):
             continue
         key=ids.get(img.replace('rbxassetid://',''))
         if not key: continue
-        if key not in cache: cache[key]=Image.open(up+key+'.png').convert('RGBA')
+        if key not in cache: cache[key]=Image.open(up+key+('.png' if os.path.exists(up+key+'.png') else '.jpg')).convert('RGBA')
         src=cache[key]
         if rw!='nil' and float(rw)!=0:
             fx,fy=float(rw)<0,float(rh)<0

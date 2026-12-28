@@ -12,6 +12,7 @@
 --   VS Sonic.exe Rerun: its HUD, song, stage and event scripts, in Rerun.luau
 --   characters/nene*.hxc: Nene's A-Bot speaker and her knife, in Nene.luau
 --   the Arby's mod (Psych Engine): its stage, intro and HUD scripts, in Arbys.luau
+--   Sonic Party Hard (Psych Engine): its 4:3 screen, HUD, stage, song scripts and intro video, in SonicPartyHard.luau
 --   the base game's other stage and character scripts (lightning, train, limo, dark characters), in BaseStages.luau
 
 local Funkin = script.Parent.Parent.Parent
@@ -24,6 +25,7 @@ local Kapi = require(script.Parent.Kapi)
 local Dissonance = require(script.Parent.Dissonance)
 local Miku = require(script.Parent.Miku)
 local Arbys = require(script.Parent.Arbys)
+local SonicPartyHard = require(script.Parent.SonicPartyHard)
 local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
 local Nene = require(script.Parent.Nene)
@@ -234,6 +236,11 @@ function Scripts.attach(play: any): any
 		self.arbys = Arbys.new(play)
 		table.insert(self.extra, self.arbys)
 		self.skipCountdown = true
+	end
+	-- Sonic Party Hard (Psych Engine): its 4:3 screen, HUD, stage and song scripts, and its intro video
+	if SonicPartyHard.wants(play) then
+		self.sph = SonicPartyHard.new(play)
+		table.insert(self.extra, self.sph)
 	end
 
 	-- the "Lyrics" event of songs from other mods (Nerves, Too Slow, Prey, Final Escape)
@@ -507,6 +514,9 @@ function Scripts:holdsStart(dt: number): boolean
 	if self.exe and self.exe:holdsStart(dt) then
 		return true
 	end
+	if self.sph and self.sph:holdsStart(dt) then
+		return true
+	end
 	if self.rerun and self.rerun.holdsStart then
 		return self.rerun:holdsStart(dt)
 	end
@@ -527,6 +537,9 @@ end
 
 -- true when a script cancels this note's miss (a note kind that may go by)
 function Scripts:cancelsMiss(n: any): boolean
+	if self.sph and self.sph:cancelsMiss(n) then
+		return true
+	end
 	if self.tricky then
 		return self.tricky:cancelsMiss(n)
 	end
@@ -764,6 +777,9 @@ end
 
 -- the pause menu opened (true) or closed: a script's own sounds (a cutscene's) stop with the song
 function Scripts:setPaused(on: boolean)
+	if self.sph then
+		self.sph:setPaused(on)
+	end
 	if self.rerun and self.rerun.setPaused then
 		self.rerun:setPaused(on)
 	end
