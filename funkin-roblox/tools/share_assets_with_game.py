@@ -123,13 +123,17 @@ def upload_folder() -> str:
 
 
 def uploader_owner() -> dict:
-    path = os.path.join(upload_folder(), "upload_progress.json")
-    try:
-        data = json.load(open(path, encoding="utf-8"))
+    # the account that used to be "secret" is the main one now: its progress file comes first
+    for name in ("upload_progress_secret.json", "upload_progress.json"):
+        path = os.path.join(upload_folder(), name)
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+        except Exception:
+            continue
         c = data.get("creator")
-        return c if isinstance(c, dict) else {}
-    except Exception:
-        return {}
+        if isinstance(c, dict) and c:
+            return c
+    return {}
 
 
 def resolve_universe(args) -> int:

@@ -50,11 +50,15 @@ BATCH_SIZE = 50
 MAX_FILE_BYTES = 20 * 1024 * 1024  # Roblox's per-upload limit
 MAX_TRIES = 6                      # per request, for rate limits and server errors
 POLL_TIMEOUT = 180                 # seconds to wait for Roblox to finish one asset
-PROGRESS_NAME = "upload_progress.json"
-REJECTED_NAME = "rejected_assets.txt"
+# Since Dec 28 the account that used to be "secret" (3692890386) is the main one: the plain
+# uploader uses its files, the same ones upload_to_secret_account.bat always used.
+PROGRESS_NAME = "upload_progress_secret.json"
+REJECTED_NAME = "rejected_assets_secret.txt"
+LUAU_NAME = "AssetIds_secret.luau"
+DEFAULT_SKIP_LISTS = ["rejected_assets.txt", "secret_account_skip.txt"]
 # the Roblox account everything is uploaded to, unless --user or --group says otherwise, or the
-# last run's account saved in upload_progress.json
-DEFAULT_USER_ID = "12253444097"
+# last run's account saved in upload_progress_secret.json
+DEFAULT_USER_ID = "3692890386"
 
 KINDS = {
     # folder: (assetType, AssetIds.luau section, {extension: content type})
@@ -514,15 +518,11 @@ def find_upload_folder(given: str | None) -> str:
 
 
 def find_luau(upload_folder: str, given: str | None) -> str:
+    # only this account's own file: the old main account's AssetIds.luau holds IDs this account
+    # can't use, so it is never picked up by itself
     if given:
         return os.path.abspath(given)
-    for cand in (
-        os.path.join(upload_folder, "AssetIds.luau"),
-        os.path.join(upload_folder, "..", "src", "shared", "AssetIds.luau"),
-    ):
-        if os.path.isfile(cand):
-            return os.path.abspath(cand)
-    return os.path.join(upload_folder, "AssetIds.luau")
+    return os.path.join(upload_folder, LUAU_NAME)
 
 
 def collect_jobs(folder: str, only: str | None) -> tuple[list[Job], list[str]]:
@@ -838,7 +838,7 @@ def main(argv=None) -> int:
     if args.luau and not os.path.dirname(args.luau):
         args.luau = os.path.join(folder, args.luau)  # a bare name goes in the upload folder
     luau_path = find_luau(folder, args.luau)
-    never_send = load_skip_lists(args.skip_list, folder)
+    never_send = load_skip_lists(args.skip_list or DEFAULT_SKIP_LISTS, folder)
     # pictures waiting to be censored are never sent, whatever else says so (pending_censor.txt)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from pending_censor import prefixes as pending_prefixes, blocked as pending_blocked
