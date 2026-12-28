@@ -1433,7 +1433,7 @@ STAGE_SCRIPT_SPRITES = {
     # Sonic Party Hard: its HUD (the bar with Sonic's face, the arrows' striped panel), fakeout.lua's
     # picture and the Jumpscare card; Play/SonicPartyHard.luau draws them
     "sonicPartyHard": [("shared", "sph/hud/healthBG", "image"), ("shared", "sph/sonic/fondo_flechas", "image"),
-                       ("shared", "sph/sonic/end"),
+                       ("shared", "sph/sonic/rip", "image"), ("shared", "sph/sonic/end"),
                        # its own pause menu (Play/SphPause.luau)
                        ("shared", "sph/pause/pauseBG", "image"), ("shared", "sph/pause/pauseText", "image"),
                        ("shared", "sph/pause/sonic")],

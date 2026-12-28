@@ -17345,6 +17345,8 @@ return {
 		["shared_sph_pause_pauseBG_6"] = "rbxassetid://0",
 		["shared_sph_pause_pauseText_1"] = "rbxassetid://0",
 		["shared_sph_pause_sonic_1"] = "rbxassetid://0",
+		["shared_sph_sonic_rip_1"] = "rbxassetid://0",
+		["shared_sph_sonic_rip_2"] = "rbxassetid://0",
 	},
 	Sounds = {
 		["scrollMenu"] = "rbxassetid://136340024904351",

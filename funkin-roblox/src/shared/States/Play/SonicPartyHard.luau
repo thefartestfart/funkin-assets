@@ -113,14 +113,22 @@ function SonicPartyHard.new(play: any): any
 	self.tweens = {}
 	self.screen = Camera.new() -- Psych's camOther: no zoom, no scroll
 	play.viewScale = VIEW
+	play.psychCombo = true -- no "000" popup when the combo breaks (Psych shows none)
 	local hud = play.hudLayer
 
 	-- fakeout.lua's black square (in front of everything on the game camera) and the picture
 	local black = solid(play.gameLayer, Color3.new(0, 0, 0), GAME_W, GAME_H, "SphBlackSquare")
 	black.zIndex = 5000
 	self.blackSquare = black
-	-- fakeout.lua also shows rip.png (a glitchy "R.I.P") at beat 593, but the mod's gameplay video stays black
-	-- there, so it isn't ported (one picture less to upload). self.rip stays nil.
+	-- fakeout.lua's rip.png (a glitchy "R.I.P"): shown at beat 593 over the black, gone at 600 when the
+	-- script makes its tag again. (scaleObject 2: its hitbox updated, so its corner stays at -650, -50)
+	local rip = Sprite.image(play.gameLayer, "shared/sph/sonic/rip", Color3.new(0, 0, 0), Vector2.new(1261, 848))
+	rip.scaleX, rip.scaleY = 2, 2
+	rip:updateHitbox()
+	rip.x, rip.y = -650, -50
+	rip.zIndex = 5001
+	rip.visible = false
+	self.rip = rip
 
 	-- the engine's HUD, on camHUD (drawn in its own coordinates, 120 up)
 	local panel = Sprite.image(hud, "shared/sph/sonic/fondo_flechas", Color3.new(0, 0, 0), Vector2.new(668, 302))
@@ -390,6 +398,8 @@ function SonicPartyHard:stepHit(step: number)
 	-- fakeout.lua
 	if beat == 584 then
 		self:tween(self.blackSquare, { alpha = 1 }, 0.8)
+	elseif beat == 593 and self.rip then
+		self.rip.visible = true
 	elseif beat == 597 then
 		self:tween(self.blackSquare, { alpha = 0 }, 1)
 	elseif beat == 980 or beat == 996 then
@@ -525,7 +535,7 @@ function SonicPartyHard:update(dt: number, _songPos: number)
 		step = Conductor.instance.currentStep or 0
 	end
 	local at = if step >= FOLLOW_STEP then FOLLOW_B else FOLLOW_A
-	play.camGame:follow(at[1], at[2])
+	play.camGame:follow(at[1], at[2], 0.04) -- Psych eases the camera to camFollow (elapsed * 2.4)
 	-- camZooming: the zoom eases to defaultCamZoom, and the bop adds 0.015 to it
 	if self.camZooming then
 		local k = math.exp(-dt * 3.125)

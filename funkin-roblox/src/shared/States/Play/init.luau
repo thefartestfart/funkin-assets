@@ -956,7 +956,8 @@ function Play:applyScore(score: number, rating: string, healthChange: number, is
 	end
 	self.health += healthChange
 	if isComboBreak then
-		if t.combo >= 10 then
+		-- (Psych Engine mods show no "000" when a combo breaks: their scripts set psychCombo)
+		if t.combo >= 10 and not self.psychCombo then
 			self.hud:displayCombo(0, Conductor.instance:beatLengthMs())
 		end
 		t.combo = 0

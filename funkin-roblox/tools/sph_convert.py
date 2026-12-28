@@ -66,7 +66,7 @@ for rel in ("characters/sonicdance", "characters/sonicdancemirror", "characters/
             "sonic/fondogif", "sonic/end", "podoboo", "note_ddr"):
     for ext in (".png", ".xml"):
         copy(os.path.join(MOD, "images", rel + ext), f"images/sph/{rel}{ext}")
-for rel in ("theycallme", "skybox2", "montana2", "piso3", "skybox", "montana", "pasto", "clouds", "piso",
+for rel in ("theycallme", "skybox2", "montana2", "piso3", "skybox", "montana", "pasto", "clouds", "piso", "rip",
             "fondo flechas"):
     copy(os.path.join(MOD, "images", "sonic", rel + ".png"), f"images/sph/sonic/{rel.replace(' ', '_')}.png")
 # the engine's own HUD (the bar with Sonic's face, the bar's fill) and its ratings and numbers

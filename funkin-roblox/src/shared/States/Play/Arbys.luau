@@ -87,6 +87,7 @@ end
 function Arbys.new(play: any): any
 	local self = setmetatable({}, Arbys) :: any
 	self.play = play
+	play.psychCombo = true -- no "000" popup when the combo breaks (Psych shows none)
 	self.stage = play.stage
 	self.clock = play.clock
 	self.tweens = {}
