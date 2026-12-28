@@ -25,6 +25,31 @@
 
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
+
+-- Roblox's player list (Wins and Streak) takes the TAB key for itself while it's turned on, so
+-- Freeplay's "Press [ TAB ] to change characters" never got it. It's turned off while Freeplay
+-- is on screen and back on a moment after Freeplay closes.
+local StarterGui = game:GetService("StarterGui")
+local RunService = game:GetService("RunService")
+local playerListHiddenAt = -1
+local playerListShown = true
+local playerListWatch: RBXScriptConnection? = nil
+local function setPlayerList(on: boolean)
+	if playerListShown ~= on and pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, on) then
+		playerListShown = on
+	end
+end
+local function hidePlayerListThisFrame()
+	playerListHiddenAt = os.clock()
+	setPlayerList(false)
+	if not playerListWatch then
+		playerListWatch = RunService.Heartbeat:Connect(function()
+			if not playerListShown and os.clock() - playerListHiddenAt > 0.3 then
+				setPlayerList(true)
+			end
+		end)
+	end
+end
 local AssetIds = require(Funkin.AssetIds)
 local Assets = require(Engine.Assets)
 local AtlasText = require(Engine.AtlasText)
@@ -1715,6 +1740,7 @@ end
 ------------------------------------------------------------------------
 
 function Freeplay:update(dt: number)
+	hidePlayerListThisFrame()
 	self.clock:update(dt)
 	if self.destroyed then
 		return -- closed by a timer this frame
