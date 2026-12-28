@@ -257,7 +257,12 @@ for sec in chart["notes"]:
         d = int(n[1])
         if d < 0:
             continue
-        player = (d < 4) == bool(sec.get("mustHitSection"))
+        if str(chart.get("format", "")).startswith("psych_v1"):
+            # Psych 1.0 charts: 0-3 are always the player's, 4-7 the opponent's (mustHitSection
+            # only moves the camera), unlike older charts that swap the sides per section
+            player = d < 4
+        else:
+            player = (d < 4) == bool(sec.get("mustHitSection"))
         lane = d % 4 + (0 if player else 4)
         e = {"t": n[0], "d": lane}
         if n[2]:
