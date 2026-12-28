@@ -112,13 +112,16 @@ save("data/notestyles/dissonance.json", {
         "note": {"assetPath": "dissonance/NOTE_assets", "scale": 0.7,
                  "data": {"left": {"prefix": "purple0"}, "down": {"prefix": "blue0"},
                           "up": {"prefix": "green0"}, "right": {"prefix": "red0"}}},
-        "noteStrumline": {"assetPath": "dissonance/NOTE_assets", "scale": 0.7, "offsets": [0, 0], "data": {
+        "noteStrumline": {"assetPath": "dissonance/NOTE_assets", "scale": 0.7,
+                          # (Psych lines a note's corner up with its receptor's; the port centres notes
+                          # and trails on its lane, so the receptors move onto it)
+                          "offsets": [14.9, 29.65], "data": {
             **{f"{d}Static": {"prefix": f"arrow{d.upper()}"} for d in ("left", "down", "up", "right")},
             **{f"{d}Press": {"prefix": f"{d} press"} for d in ("left", "down", "up", "right")},
             **{f"{d}Confirm": {"prefix": f"{d} confirm"} for d in ("left", "down", "up", "right")},
             **{f"{d}ConfirmHold": {"prefix": f"{d} confirm"} for d in ("left", "down", "up", "right")}}},
         "holdNote": {"assetPath": "dissonance/NOTE_hold_assets", "scale": 0.7, "data": {}},
-        "noteSplash": {"assetPath": "dissonance/BloodSplash", "alpha": 0.8, "offsets": [0, 0], "data": {
+        "noteSplash": {"assetPath": "dissonance/BloodSplash", "alpha": 0.8, "offsets": [14.9, 29.65], "data": {
             "enabled": True,
             "leftSplashes": [{"prefix": "note splash purple"}], "downSplashes": [{"prefix": "note splash blue"}],
             "upSplashes": [{"prefix": "note splash green"}], "rightSplashes": [{"prefix": "note splash red"}]}},

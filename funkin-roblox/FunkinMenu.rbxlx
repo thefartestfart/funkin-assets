@@ -117151,7 +117151,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 50.0, 1.0 },
+			offsets = { -33.214800000000025, 17.7211 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117159,7 +117159,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { 0.0, 0.0 },
+			offsets = { -15.415500000000003, -32.768499999999996 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117167,7 +117167,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 2.0, 0.0 },
+			offsets = { -66.67275000000001, 52.4721 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117175,7 +117175,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 30.0, -1.0 },
+			offsets = { -61.05133000000001, 17.7735 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5, 6 },
@@ -117184,7 +117184,7 @@ return {
 		{
 			name = "singLEFTmiss",
 			prefix = "miss left",
-			offsets = { -40.0, -4.0 },
+			offsets = { -30.63625000000004, 13.2711 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -117193,7 +117193,7 @@ return {
 		{
 			name = "singLEFTmiss-loop",
 			prefix = "miss left",
-			offsets = { -40.0, -4.0 },
+			offsets = { -30.63625000000004, 13.2711 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -117202,7 +117202,7 @@ return {
 		{
 			name = "singDOWNmiss",
 			prefix = "miss down",
-			offsets = { -17.0, -33.0 },
+			offsets = { -16.965300000000035, -33.7548 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117210,7 +117210,7 @@ return {
 		{
 			name = "singDOWNmiss-loop",
 			prefix = "miss down",
-			offsets = { -17.0, -33.0 },
+			offsets = { -16.965300000000035, -33.7548 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -117219,7 +117219,7 @@ return {
 		{
 			name = "singUPmiss",
 			prefix = "miss up",
-			offsets = { -63.0, 50.0 },
+			offsets = { -67.07275000000001, 49.7221 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -117228,7 +117228,7 @@ return {
 		{
 			name = "singUPmiss-loop",
 			prefix = "miss up",
-			offsets = { -63.0, 50.0 },
+			offsets = { -67.07275000000001, 49.7221 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -117237,7 +117237,7 @@ return {
 		{
 			name = "singRIGHTmiss",
 			prefix = "miss right",
-			offsets = { -57.0, 17.0 },
+			offsets = { -60.844789999999996, 16.673499999999997 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -117246,7 +117246,7 @@ return {
 		{
 			name = "singRIGHTmiss-loop",
 			prefix = "miss right",
-			offsets = { -57.0, 17.0 },
+			offsets = { -60.844789999999996, 16.673499999999997 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -117255,7 +117255,7 @@ return {
 		{
 			name = "scared",
 			prefix = "lighting spook",
-			offsets = { 0.0, 0.0 },
+			offsets = { -3.5607500000000076, -0.10259999999999803 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117263,7 +117263,7 @@ return {
 		{
 			name = "anim",
 			prefix = "boy execution end death",
-			offsets = { -256.0, -96.0 },
+			offsets = { -0.8787180000000205, 61.4949 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117305,7 +117305,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 50.0, 1.0 },
+			offsets = { -32.34280000000001, 18.481199999999998 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117313,7 +117313,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { 0.0, 0.0 },
+			offsets = { -14.543499999999995, -32.008399999999995 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117321,7 +117321,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 2.0, 0.0 },
+			offsets = { -65.80075, 53.2322 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117329,7 +117329,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 30.0, -1.0 },
+			offsets = { -60.17932999999999, 18.533599999999996 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117337,7 +117337,7 @@ return {
 		{
 			name = "singLEFTmiss",
 			prefix = "miss left",
-			offsets = { -40.0, -4.0 },
+			offsets = { -29.764250000000033, 14.031199999999998 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -117346,7 +117346,7 @@ return {
 		{
 			name = "singLEFTmiss-loop",
 			prefix = "miss left",
-			offsets = { -40.0, -4.0 },
+			offsets = { -29.764250000000033, 14.031199999999998 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -117355,7 +117355,7 @@ return {
 		{
 			name = "singDOWNmiss",
 			prefix = "miss down",
-			offsets = { -17.0, -33.0 },
+			offsets = { -16.093300000000028, -32.9947 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -117363,7 +117363,7 @@ return {
 		{
 			name = "singDOWNmiss-loop",
 			prefix = "miss down",
-			offsets = { -17.0, -33.0 },
+			offsets = { -16.093300000000028, -32.9947 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -117372,7 +117372,7 @@ return {
 		{
 			name = "singUPmiss",
 			prefix = "miss up",
-			offsets = { -63.0, 50.0 },
+			offsets = { -66.20075, 50.4822 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -117381,7 +117381,7 @@ return {
 		{
 			name = "singUPmiss-loop",
 			prefix = "miss up",
-			offsets = { -63.0, 50.0 },
+			offsets = { -66.20075, 50.4822 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -117390,7 +117390,7 @@ return {
 		{
 			name = "singRIGHTmiss",
 			prefix = "miss right",
-			offsets = { -57.0, 17.0 },
+			offsets = { -59.97278999999999, 17.433599999999995 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -117399,7 +117399,7 @@ return {
 		{
 			name = "singRIGHTmiss-loop",
 			prefix = "miss right",
-			offsets = { -57.0, 17.0 },
+			offsets = { -59.97278999999999, 17.433599999999995 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -126996,7 +126996,7 @@ return {
 		strum = {
 			atlas = "arbys/notes/notes",
 			scale = 0.7,
-			offsets = { 0, 0 },
+			offsets = { 24.2, 28.6 },
 			static = { "staticLeft", "staticDown", "staticUp", "staticRight" },
 			press = { "pressLeft", "pressDown", "pressUp", "pressRight" },
 			confirm = { "confirmLeft", "confirmDown", "confirmUp", "confirmRight" },
@@ -127015,7 +127015,7 @@ return {
 			atlas = "arbys/notes/splash",
 			scale = 1,
 			alpha = 0.6,
-			offsets = { -8.2, -37.3 },
+			offsets = { 16.0, -8.7 },
 			fps = 24,
 			fpsVariance = 2,
 			enabled = true,
@@ -127202,7 +127202,7 @@ return {
 		strum = {
 			atlas = "dissonance/NOTE_assets",
 			scale = 0.7,
-			offsets = { 0, 0 },
+			offsets = { 14.9, 29.65 },
 			static = { "arrowLEFT", "arrowDOWN", "arrowUP", "arrowRIGHT" },
 			press = { "left press", "down press", "up press", "right press" },
 			confirm = { "left confirm", "down confirm", "up confirm", "right confirm" },
@@ -127220,7 +127220,7 @@ return {
 			atlas = "dissonance/BloodSplash",
 			scale = 1,
 			alpha = 0.8,
-			offsets = { 0, 0 },
+			offsets = { 14.9, 29.65 },
 			fps = 24,
 			fpsVariance = 2,
 			enabled = true,
@@ -179094,6 +179094,9 @@ return MainMenu
 -- Like the original's Codex, every page is built when the menu opens and only the
 -- current one is updated and shown. BACK on a page goes back to the root list;
 -- EXIT (or BACK) on the root list goes back to the main menu with the wipe.
+--
+-- The pause menu opens it over a song too (args.inGame): then it has no LAG ADJUSTMENT or CLEAR SAVE
+-- DATA (both change the music or leave the song), and EXIT / BACK on the root list call args.onClose.
 
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
@@ -179122,9 +179125,11 @@ Options.rememberedSelectedIndex = 1
 -- OptionsState
 ------------------------------------------------------------------------
 
-function Options.new(manager, _args: any?)
+function Options.new(manager, args: any?)
 	local self = setmetatable({}, Options)
 	self.manager = manager
+	self.inGame = args ~= nil and args.inGame == true
+	self.onClose = args and args.onClose
 	self.clock = Clock.new()
 	self.pages = {} :: { [string]: any }
 	self.currentName = "options"
@@ -179157,7 +179162,9 @@ function Options:create(layer: Frame)
 	self.pages.controls = controls
 	self.pages.offsets = offsets
 
-	options:addSaveDataOptionsItem()
+	if not self.inGame then
+		options:addSaveDataOptionsItem()
+	end
 	options:addExitItem()
 
 	options.onExit = function()
@@ -179224,6 +179231,12 @@ function Options:exitToMainMenu()
 	end
 	self.leaving = true
 	self:currentPage().enabled = false
+	if self.inGame then
+		if self.onClose then
+			self.onClose()
+		end
+		return
+	end
 	local MainMenu = require(script.Parent.MainMenu) :: any
 	self.manager:switch(MainMenu)
 end
@@ -180818,25 +180831,28 @@ function OptionsMenu.new(state)
 	self:createItem("CONTROLS", function()
 		state:switchPage("controls")
 	end)
-	self:createItem("LAG ADJUSTMENT", function()
-		local function switchToOffsets()
-			Audio.playMusic("offsetsLoop", {
-				startingVolume = 0,
-				overrideExisting = true,
-				restartTrack = true,
-				looped = true,
-			})
-			state.drumsBG:play(true)
-			-- fadeIn(1, 1): from 1 to 1
-			Audio.fadeIn(1, 1, 1)
-			state:switchPage("offsets")
-		end
-		if Audio.music then
-			Audio.fadeOut(0.5, 0, switchToOffsets)
-		else
-			switchToOffsets()
-		end
-	end)
+	-- (over a song the music isn't the menu's to change, so no lag adjustment there)
+	if not state.inGame then
+		self:createItem("LAG ADJUSTMENT", function()
+			local function switchToOffsets()
+				Audio.playMusic("offsetsLoop", {
+					startingVolume = 0,
+					overrideExisting = true,
+					restartTrack = true,
+					looped = true,
+				})
+				state.drumsBG:play(true)
+				-- fadeIn(1, 1): from 1 to 1
+				Audio.fadeIn(1, 1, 1)
+				state:switchPage("offsets")
+			end
+			if Audio.music then
+				Audio.fadeOut(0.5, 0, switchToOffsets)
+			else
+				switchToOffsets()
+			end
+		end)
+	end
 
 	-- the camera follows a 140x70 box at the selected item, with a deadzone
 	local cam = Camera.new()
@@ -183228,6 +183244,7 @@ function Play:closePause()
 	if not self.pause then
 		return
 	end
+	self:closePauseOptions()
 	self.pause:destroy()
 	self.pause = nil
 	self.scripts:setPaused(false)
@@ -183239,6 +183256,51 @@ function Play:closePause()
 	if not self.startingSong then
 		self.songAudio:resume()
 		Conductor.instance:update(self.songAudio:getTime() + Conductor.instance:combinedOffset(), false)
+	end
+end
+
+-- Options from the pause menu: the options menu over the paused song. What the song reads as it goes
+-- (ghost tapping, flashing lights, camera zooms, subtitles, the strumline background) takes effect
+-- when the song goes on; the arrows' layout (downscroll, middlescroll, the phone's arrow buttons) and
+-- the scroll speed are set up when a song starts, so they take effect from the next start or restart.
+function Play:openPauseOptions()
+	if self.pauseOptions or not self.pause then
+		return
+	end
+	local layer = Instance.new("Frame")
+	layer.Name = "PauseOptions"
+	layer.BackgroundTransparency = 1
+	layer.BorderSizePixel = 0
+	layer.Size = UDim2.fromScale(1, 1)
+	layer.ZIndex = 6000
+	layer.Parent = self.overlayLayer
+	self.pauseOptionsLayer = layer
+	self.pauseOptionsDone = false
+	local Options = require(Funkin.States.Options) :: any
+	local o = Options.new(nil, {
+		inGame = true,
+		onClose = function()
+			self.pauseOptionsDone = true
+		end,
+	})
+	o:create(layer)
+	self.pauseOptions = o
+	self.pause:setVisible(false)
+end
+
+function Play:closePauseOptions()
+	local o = self.pauseOptions
+	if not o then
+		return
+	end
+	self.pauseOptions = nil
+	o:destroy()
+	if self.pauseOptionsLayer then
+		self.pauseOptionsLayer:Destroy()
+		self.pauseOptionsLayer = nil
+	end
+	if self.pause then
+		self.pause:setVisible(true)
 	end
 end
 
@@ -183912,6 +183974,16 @@ function Play:update(dt: number)
 		return
 	end
 
+	if self.pauseOptions then
+		Controls.clearNoteEvents()
+		self.pauseOptions:update(dt)
+		if self.pauseOptionsDone then
+			self:closePauseOptions()
+		end
+		self:render()
+		return
+	end
+
 	if self.pause then
 		Controls.clearNoteEvents()
 		local choice, value = self.pause:update(dt)
@@ -183936,6 +184008,8 @@ function Play:update(dt: number)
 			self.pause:setMode("standard")
 		elseif choice == "difficulty" then
 			self:changeDifficulty(value)
+		elseif choice == "options" then
+			self:openPauseOptions()
 		elseif choice == "exit" then
 			self:exitToMenu()
 		end
@@ -193050,6 +193124,8 @@ function Pause:setMode(mode: string)
 			list,
 			{ label = if self.info.botplay then "Disable Botplay" else "Enable Botplay", action = "botplay" }
 		)
+		-- the options menu over the song; back in this menu once it's closed
+		table.insert(list, { label = "Options", action = "options" })
 		table.insert(list, { label = "Exit to Menu", action = "exit" })
 	else
 		for _, d in self.info.difficulties or {} do
@@ -193143,6 +193219,11 @@ function Pause:update(dt: number): (string?, any)
 		return "resume", nil
 	end
 	return nil, nil
+end
+
+-- hidden while the options menu is open over it
+function Pause:setVisible(on: boolean)
+	self.root.Visible = on
 end
 
 function Pause:render()
@@ -208331,9 +208412,13 @@ local PERS_LANE0 = 316 + 100 + 55
 -- hud.lua sets these after every character change
 local BAR_RED, BAR_GREEN = Color3.fromRGB(255, 0, 0), Color3.fromRGB(102, 255, 51)
 
+-- Psych's arrows sit at y 50, or 150 up from the bottom with downscroll (the style's receptors are
+-- 28.6 below their line, where the notes land)
+local PSYCH_LINE_Y, PSYCH_LINE_Y_DOWN = 50 - 28.6, 720 - 150 - 28.6
 local function placeLanes(line: any, lane0: number)
 	if line and line.strums and line.strums[1] then
-		line:setPosition(line.x + lane0 - line:laneCenterX(0), line.y)
+		local y = if Preferences.downscroll then PSYCH_LINE_Y_DOWN else PSYCH_LINE_Y
+		line:setPosition(line.x + lane0 - line:laneCenterX(0), y)
 	end
 end
 
@@ -213476,7 +213561,7 @@ local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
 -- which build this is, in a corner of the main menu (so a player can tell an old place file apart)
-local BUILD = "BUILD SINCE-W X"
+local BUILD = "BUILD SINCE-X Y"
 local buildLabel: any = nil
 local panel: Frame? = nil -- the box behind a popup
 local bar: Frame? = nil -- the strip behind the line at the top

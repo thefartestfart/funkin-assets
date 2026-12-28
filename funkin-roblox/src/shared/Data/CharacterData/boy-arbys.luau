@@ -24,7 +24,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 50.0, 1.0 },
+			offsets = { -33.214800000000025, 17.7211 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -32,7 +32,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { 0.0, 0.0 },
+			offsets = { -15.415500000000003, -32.768499999999996 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -40,7 +40,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 2.0, 0.0 },
+			offsets = { -66.67275000000001, 52.4721 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -48,7 +48,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 30.0, -1.0 },
+			offsets = { -61.05133000000001, 17.7735 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5, 6 },
@@ -57,7 +57,7 @@ return {
 		{
 			name = "singLEFTmiss",
 			prefix = "miss left",
-			offsets = { -40.0, -4.0 },
+			offsets = { -30.63625000000004, 13.2711 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -66,7 +66,7 @@ return {
 		{
 			name = "singLEFTmiss-loop",
 			prefix = "miss left",
-			offsets = { -40.0, -4.0 },
+			offsets = { -30.63625000000004, 13.2711 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -75,7 +75,7 @@ return {
 		{
 			name = "singDOWNmiss",
 			prefix = "miss down",
-			offsets = { -17.0, -33.0 },
+			offsets = { -16.965300000000035, -33.7548 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -83,7 +83,7 @@ return {
 		{
 			name = "singDOWNmiss-loop",
 			prefix = "miss down",
-			offsets = { -17.0, -33.0 },
+			offsets = { -16.965300000000035, -33.7548 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -92,7 +92,7 @@ return {
 		{
 			name = "singUPmiss",
 			prefix = "miss up",
-			offsets = { -63.0, 50.0 },
+			offsets = { -67.07275000000001, 49.7221 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -101,7 +101,7 @@ return {
 		{
 			name = "singUPmiss-loop",
 			prefix = "miss up",
-			offsets = { -63.0, 50.0 },
+			offsets = { -67.07275000000001, 49.7221 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -110,7 +110,7 @@ return {
 		{
 			name = "singRIGHTmiss",
 			prefix = "miss right",
-			offsets = { -57.0, 17.0 },
+			offsets = { -60.844789999999996, 16.673499999999997 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5 },
@@ -119,7 +119,7 @@ return {
 		{
 			name = "singRIGHTmiss-loop",
 			prefix = "miss right",
-			offsets = { -57.0, 17.0 },
+			offsets = { -60.844789999999996, 16.673499999999997 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 5, 6, 7, 8, 9, 10, 11, 12 },
@@ -128,7 +128,7 @@ return {
 		{
 			name = "scared",
 			prefix = "lighting spook",
-			offsets = { 0.0, 0.0 },
+			offsets = { -3.5607500000000076, -0.10259999999999803 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -136,7 +136,7 @@ return {
 		{
 			name = "anim",
 			prefix = "boy execution end death",
-			offsets = { -256.0, -96.0 },
+			offsets = { -0.8787180000000205, 61.4949 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

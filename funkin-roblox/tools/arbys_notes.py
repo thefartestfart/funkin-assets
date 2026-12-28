@@ -168,7 +168,9 @@ def main(src, out):
         "assets": {
             "note": {"assetPath": "arbys/notes/notes", "scale": 0.7,
                      "data": {dr.lower(): {"prefix": "note" + dr} for dr in DIRS}},
-            "noteStrumline": {"assetPath": "arbys/notes/notes", "scale": 0.7, "offsets": [0, 0],
+            # Psych lines a note's corner up with its receptor's (both boxes 154 x 157 here); the port
+            # centres notes and trails on its lane, so the receptors move onto it (24.2 right, 28.6 down)
+            "noteStrumline": {"assetPath": "arbys/notes/notes", "scale": 0.7, "offsets": [24.2, 28.6],
                               "data": {k: v for dr in DIRS for k, v in (
                                   (dr.lower() + "Static", {"prefix": "static" + dr}),
                                   (dr.lower() + "Press", {"prefix": "press" + dr}),
@@ -182,7 +184,7 @@ def main(src, out):
             # splash at its lane + (-0.275 * 104) + offsets, less 0.3 of its size (274 x 311):
             # these offsets land it on Psych's spot
             "noteSplash": {"assetPath": "arbys/notes/splash", "scale": 1, "alpha": 0.6,
-                           "offsets": [-8.2, -37.3],
+                           "offsets": [16.0, -8.7],
                            "data": {"enabled": True, "framerateDefault": 24, "framerateVariance": 2,
                                     **{dr.lower() + "Splashes": [{"prefix": f"splash {COLS[i]} 1"},
                                                                  {"prefix": f"splash {COLS[i]} 2"}]

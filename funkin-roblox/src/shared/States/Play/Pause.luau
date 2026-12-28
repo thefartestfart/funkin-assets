@@ -149,6 +149,8 @@ function Pause:setMode(mode: string)
 			list,
 			{ label = if self.info.botplay then "Disable Botplay" else "Enable Botplay", action = "botplay" }
 		)
+		-- the options menu over the song; back in this menu once it's closed
+		table.insert(list, { label = "Options", action = "options" })
 		table.insert(list, { label = "Exit to Menu", action = "exit" })
 	else
 		for _, d in self.info.difficulties or {} do
@@ -242,6 +244,11 @@ function Pause:update(dt: number): (string?, any)
 		return "resume", nil
 	end
 	return nil, nil
+end
+
+-- hidden while the options menu is open over it
+function Pause:setVisible(on: boolean)
+	self.root.Visible = on
 end
 
 function Pause:render()

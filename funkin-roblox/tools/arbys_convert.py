@@ -56,6 +56,40 @@ def first_frame(xml_path, prefix):
     raise SystemExit(f"no frame {prefix} in {xml_path}")
 
 
+
+def symbol_shifts(folder, names):
+    """Where the port's build puts each symbol's frames: every symbol played on its own is drawn from the
+    corner of its own drawn box (build_assets.build_animate), so each pose sits shifted by that corner.
+    Psych draws every symbol from its own origin, so the difference goes into the animation offsets."""
+    import math
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_assets as B
+    anim = json.load(open(os.path.join(folder, "Animation.json"), encoding="utf-8-sig"))
+    sizes = {}
+    for fn in os.listdir(folder):
+        if fn.startswith("spritemap") and fn.endswith(".json"):
+            sm = json.load(open(os.path.join(folder, fn), encoding="utf-8-sig"))
+            for sp in (x["SPRITE"] for x in sm["ATLAS"]["SPRITES"]):
+                sizes[sp["name"]] = (sp["h"], sp["w"]) if sp.get("rotated") else (sp["w"], sp["h"])
+    symbols = {x["SN"]: x for x in anim.get("SD", {}).get("S", [])}
+    out = {}
+    for n in names:
+        tl = symbols[n]["TL"]
+        x0 = y0 = math.inf
+        for i in range(B.timeline_length(tl)):
+            pieces = []
+            B.flatten_timeline(tl, i, symbols, [1, 0, 0, 1, 0, 0], 1.0, (1.0, 1.0, 1.0), pieces, set())
+            for name, m, *_ in pieces:
+                if name not in sizes:
+                    continue
+                w, h = sizes[name]
+                for px, py in ((0, 0), (w, 0), (0, h), (w, h)):
+                    x0 = min(x0, m[0] * px + m[2] * py + m[4])
+                    y0 = min(y0, m[1] * px + m[3] * py + m[5])
+        out[n] = (x0, y0)
+    return out
+
+
 if os.path.isdir(OUT):
     shutil.rmtree(OUT)
 os.makedirs(OUT)
@@ -125,6 +159,11 @@ for cid, (jpath, img, player, icon) in CHARS.items():
     else:
         focus_x = mid_x + 150 + cam[0]
     focus_y = mid_y - 100 + cam[1]
+    shifts = None
+    if atlas:
+        folder = os.path.join(SRC, "images", "characters", {"characters/boyfriend": "Boyfriend",
+                                                             "characters/boyfriendDark": "boyfriendDark"}[img])
+        shifts = symbol_shifts(folder, {a["name"] for a in c["animations"]})
     anims = []
     for a in c["animations"]:
         off = a.get("offsets", [0, 0])
@@ -134,6 +173,11 @@ for cid, (jpath, img, player, icon) in CHARS.items():
             e["frameIndices"] = a["indices"]
         if atlas:
             e["animType"] = "symbol"
+            # (each pose drawn from its own box's corner in the port: take away how far that corner is
+            # from the idle's, so every pose stands where Psych draws it)
+            gx_, gy_ = shifts[a["name"]]
+            ix_, iy_ = shifts[idle["name"]]
+            e["offsets"] = [e["offsets"][0] - (gx_ - ix_), e["offsets"][1] - (gy_ - iy_)]
         anims.append(e)
     data = {
         "version": "1.0.0", "name": cid, "renderType": "animateatlas" if atlas else "sparrow",

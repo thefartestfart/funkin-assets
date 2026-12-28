@@ -1446,6 +1446,7 @@ function Play:closePause()
 	if not self.pause then
 		return
 	end
+	self:closePauseOptions()
 	self.pause:destroy()
 	self.pause = nil
 	self.scripts:setPaused(false)
@@ -1457,6 +1458,51 @@ function Play:closePause()
 	if not self.startingSong then
 		self.songAudio:resume()
 		Conductor.instance:update(self.songAudio:getTime() + Conductor.instance:combinedOffset(), false)
+	end
+end
+
+-- Options from the pause menu: the options menu over the paused song. What the song reads as it goes
+-- (ghost tapping, flashing lights, camera zooms, subtitles, the strumline background) takes effect
+-- when the song goes on; the arrows' layout (downscroll, middlescroll, the phone's arrow buttons) and
+-- the scroll speed are set up when a song starts, so they take effect from the next start or restart.
+function Play:openPauseOptions()
+	if self.pauseOptions or not self.pause then
+		return
+	end
+	local layer = Instance.new("Frame")
+	layer.Name = "PauseOptions"
+	layer.BackgroundTransparency = 1
+	layer.BorderSizePixel = 0
+	layer.Size = UDim2.fromScale(1, 1)
+	layer.ZIndex = 6000
+	layer.Parent = self.overlayLayer
+	self.pauseOptionsLayer = layer
+	self.pauseOptionsDone = false
+	local Options = require(Funkin.States.Options) :: any
+	local o = Options.new(nil, {
+		inGame = true,
+		onClose = function()
+			self.pauseOptionsDone = true
+		end,
+	})
+	o:create(layer)
+	self.pauseOptions = o
+	self.pause:setVisible(false)
+end
+
+function Play:closePauseOptions()
+	local o = self.pauseOptions
+	if not o then
+		return
+	end
+	self.pauseOptions = nil
+	o:destroy()
+	if self.pauseOptionsLayer then
+		self.pauseOptionsLayer:Destroy()
+		self.pauseOptionsLayer = nil
+	end
+	if self.pause then
+		self.pause:setVisible(true)
 	end
 end
 
@@ -2130,6 +2176,16 @@ function Play:update(dt: number)
 		return
 	end
 
+	if self.pauseOptions then
+		Controls.clearNoteEvents()
+		self.pauseOptions:update(dt)
+		if self.pauseOptionsDone then
+			self:closePauseOptions()
+		end
+		self:render()
+		return
+	end
+
 	if self.pause then
 		Controls.clearNoteEvents()
 		local choice, value = self.pause:update(dt)
@@ -2154,6 +2210,8 @@ function Play:update(dt: number)
 			self.pause:setMode("standard")
 		elseif choice == "difficulty" then
 			self:changeDifficulty(value)
+		elseif choice == "options" then
+			self:openPauseOptions()
 		elseif choice == "exit" then
 			self:exitToMenu()
 		end

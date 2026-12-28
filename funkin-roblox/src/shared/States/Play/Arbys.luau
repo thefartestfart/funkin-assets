@@ -58,9 +58,13 @@ local PERS_LANE0 = 316 + 100 + 55
 -- hud.lua sets these after every character change
 local BAR_RED, BAR_GREEN = Color3.fromRGB(255, 0, 0), Color3.fromRGB(102, 255, 51)
 
+-- Psych's arrows sit at y 50, or 150 up from the bottom with downscroll (the style's receptors are
+-- 28.6 below their line, where the notes land)
+local PSYCH_LINE_Y, PSYCH_LINE_Y_DOWN = 50 - 28.6, 720 - 150 - 28.6
 local function placeLanes(line: any, lane0: number)
 	if line and line.strums and line.strums[1] then
-		line:setPosition(line.x + lane0 - line:laneCenterX(0), line.y)
+		local y = if Preferences.downscroll then PSYCH_LINE_Y_DOWN else PSYCH_LINE_Y
+		line:setPosition(line.x + lane0 - line:laneCenterX(0), y)
 	end
 end
 

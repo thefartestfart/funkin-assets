@@ -10,6 +10,9 @@
 -- Like the original's Codex, every page is built when the menu opens and only the
 -- current one is updated and shown. BACK on a page goes back to the root list;
 -- EXIT (or BACK) on the root list goes back to the main menu with the wipe.
+--
+-- The pause menu opens it over a song too (args.inGame): then it has no LAG ADJUSTMENT or CLEAR SAVE
+-- DATA (both change the music or leave the song), and EXIT / BACK on the root list call args.onClose.
 
 local Funkin = script.Parent.Parent
 local Engine = Funkin.Engine
@@ -38,9 +41,11 @@ Options.rememberedSelectedIndex = 1
 -- OptionsState
 ------------------------------------------------------------------------
 
-function Options.new(manager, _args: any?)
+function Options.new(manager, args: any?)
 	local self = setmetatable({}, Options)
 	self.manager = manager
+	self.inGame = args ~= nil and args.inGame == true
+	self.onClose = args and args.onClose
 	self.clock = Clock.new()
 	self.pages = {} :: { [string]: any }
 	self.currentName = "options"
@@ -73,7 +78,9 @@ function Options:create(layer: Frame)
 	self.pages.controls = controls
 	self.pages.offsets = offsets
 
-	options:addSaveDataOptionsItem()
+	if not self.inGame then
+		options:addSaveDataOptionsItem()
+	end
 	options:addExitItem()
 
 	options.onExit = function()
@@ -140,6 +147,12 @@ function Options:exitToMainMenu()
 	end
 	self.leaving = true
 	self:currentPage().enabled = false
+	if self.inGame then
+		if self.onClose then
+			self.onClose()
+		end
+		return
+	end
 	local MainMenu = require(script.Parent.MainMenu) :: any
 	self.manager:switch(MainMenu)
 end

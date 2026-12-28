@@ -38,25 +38,28 @@ function OptionsMenu.new(state)
 	self:createItem("CONTROLS", function()
 		state:switchPage("controls")
 	end)
-	self:createItem("LAG ADJUSTMENT", function()
-		local function switchToOffsets()
-			Audio.playMusic("offsetsLoop", {
-				startingVolume = 0,
-				overrideExisting = true,
-				restartTrack = true,
-				looped = true,
-			})
-			state.drumsBG:play(true)
-			-- fadeIn(1, 1): from 1 to 1
-			Audio.fadeIn(1, 1, 1)
-			state:switchPage("offsets")
-		end
-		if Audio.music then
-			Audio.fadeOut(0.5, 0, switchToOffsets)
-		else
-			switchToOffsets()
-		end
-	end)
+	-- (over a song the music isn't the menu's to change, so no lag adjustment there)
+	if not state.inGame then
+		self:createItem("LAG ADJUSTMENT", function()
+			local function switchToOffsets()
+				Audio.playMusic("offsetsLoop", {
+					startingVolume = 0,
+					overrideExisting = true,
+					restartTrack = true,
+					looped = true,
+				})
+				state.drumsBG:play(true)
+				-- fadeIn(1, 1): from 1 to 1
+				Audio.fadeIn(1, 1, 1)
+				state:switchPage("offsets")
+			end
+			if Audio.music then
+				Audio.fadeOut(0.5, 0, switchToOffsets)
+			else
+				switchToOffsets()
+			end
+		end)
+	end
 
 	-- the camera follows a 140x70 box at the selected item, with a deadzone
 	local cam = Camera.new()

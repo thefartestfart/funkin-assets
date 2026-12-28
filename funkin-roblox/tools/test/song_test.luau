@@ -799,6 +799,29 @@ for item in string.gmatch(process.env.SHOTS or "start:64,middle:256,late:512", "
 		shot(name, tonumber(stepNo))
 	end
 end
+-- PAUSE_OPTIONS=n: pause, go n down the list, open what's there (the options menu), save a picture,
+-- open its first page, save another, then BACK twice (back in the pause menu) and a last picture
+if process.env.PAUSE_OPTIONS then
+	press("PAUSE")
+	step(0.5)
+	for _ = 1, tonumber(process.env.PAUSE_OPTIONS) or 0 do
+		press("UI_DOWN")
+		step(0.2)
+	end
+	press("ACCEPT")
+	step(1)
+	out("options open: pauseOptions=" .. tostring(current and current.pauseOptions ~= nil))
+	dumpFrame("pause_options.txt")
+	press("ACCEPT")
+	step(1)
+	dumpFrame("pause_options_prefs.txt")
+	press("BACK")
+	step(0.5)
+	press("BACK")
+	step(1)
+	out("options closed: pauseOptions=" .. tostring(current and current.pauseOptions ~= nil) .. " pause=" .. tostring(current and current.pause ~= nil))
+	dumpFrame("pause_back.txt")
+end
 out("---- log (sounds/warnings) ----")
 local seen = {}
 for _, l in log do
