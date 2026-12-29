@@ -115,6 +115,7 @@ end
 function AtlasText:setText(value: string)
 	self.text = value
 	self:_clear()
+	self.scale = nil -- (new letters start at full size)
 	local str = self:_restrictCase(value)
 	if str == "" then
 		return
@@ -168,6 +169,21 @@ function AtlasText:setText(value: string)
 	end
 end
 
+-- shrinks or grows the letters (FlxSpriteGroup.scale): each letter and its place, from the top left
+function AtlasText:setScale(k: number)
+	local was = self.scale or 1
+	if k == was then
+		return
+	end
+	for _, c in self.chars do
+		c.lx = c.lx / was * k
+		c.ly = c.ly / was * k
+		c.sprite.scaleX, c.sprite.scaleY = k, k
+		c.sprite:updateHitbox()
+	end
+	self.scale = k
+end
+
 -- FlxSpriteGroup width: from the left edge of the first letter to the right edge of the last
 function AtlasText:getWidth(): number
 	if self._standInSize then
@@ -179,7 +195,7 @@ function AtlasText:getWidth(): number
 	local minX, maxX = math.huge, -math.huge
 	for _, c in self.chars do
 		minX = math.min(minX, c.lx)
-		maxX = math.max(maxX, c.lx + c.sprite.frameWidth)
+		maxX = math.max(maxX, c.lx + c.sprite.frameWidth * (self.scale or 1))
 	end
 	return maxX - minX
 end
@@ -191,7 +207,7 @@ function AtlasText:getHeight(): number
 	local minY, maxY = math.huge, -math.huge
 	for _, c in self.chars do
 		minY = math.min(minY, c.ly)
-		maxY = math.max(maxY, c.ly + c.sprite.frameHeight)
+		maxY = math.max(maxY, c.ly + c.sprite.frameHeight * (self.scale or 1))
 	end
 	return if #self.chars > 0 then maxY - minY else 0
 end

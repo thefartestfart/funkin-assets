@@ -1237,6 +1237,9 @@ def main(argv=None) -> int:
         for name, state in not_approved:
             print(f"  {name}: {state}")
         print("Run  upload_to_roblox.bat --check  later; publish once it shows none still in review.")
+    if new_sounds:
+        print("\nTesting new sounds on a phone or tablet: close Roblox fully first (swipe it away) and open it")
+        print("again. An app that was already open keeps a sound that failed to load silent until it restarts.")
     if not failed and not rejected and not pending and not too_big and got == len(jobs) - skipped_listed:
         print("Everything is uploaded.")
     # last: the published game may use them all (or they get shared with it)
