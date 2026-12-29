@@ -36,6 +36,7 @@ local DEFAULTS = {
 	popupMoved = false,
 	popupX = 0,
 	popupY = 0,
+	keybindHint = true,
 }
 
 local Preferences = {
@@ -80,6 +81,8 @@ local Preferences = {
 	popupMoved = false,
 	popupX = 0,
 	popupY = 0,
+	-- the keys of your four lanes shown by your arrows for 3 seconds when a song starts (KeybindHint)
+	keybindHint = true,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)

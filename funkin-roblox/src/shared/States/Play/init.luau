@@ -33,6 +33,7 @@ local Warm = require(Engine.Warm)
 
 local ChartLoader = require(script.ChartLoader)
 local Hud = require(script.Hud)
+local KeybindHint = require(script.KeybindHint)
 local Pause = require(script.Pause)
 local SphPause = require(script.SphPause)
 local SongAudio = require(script.SongAudio)
@@ -404,6 +405,11 @@ function Play:applyMiddlescroll()
 	end
 end
 
+-- Options > Show Opponent Notes (read each frame, so turning it off from the pause menu works at once)
+function Play:opponentNotesShown(): boolean
+	return Preferences.middlescrollOpponentNotes ~= false
+end
+
 -- (re)start: everything back to the beginning of the song, then the countdown
 function Play:startCountdownFresh()
 	-- a new run keeps Botplay's score lock only while Botplay is still on
@@ -497,6 +503,14 @@ function Play:startCountdownFresh()
 		self.scripts:countdownStart()
 	end
 	Controls.clearNoteEvents()
+	-- Options > Keybind Hint: your keys by your arrows for a few seconds
+	if not self.keybindHint then
+		self.keybindHint = KeybindHint.new(self.hudLayer)
+	end
+	self.keybindHint:start(
+		self.arrowControls == true or MobileControls.isTouchDevice(),
+		self.playerStrumline.extraKeys ~= nil
+	)
 
 	-- a stage script can cancel the countdown (Vs Hijinx): the song starts right away,
 	-- so the next frame crosses beat 0
@@ -2159,6 +2173,9 @@ end
 
 function Play:update(dt: number)
 	self.clock:update(dt)
+	if self.keybindHint and not self.pause then
+		self.keybindHint:update(dt)
+	end
 	if self.destroyed then
 		return
 	end
@@ -2363,7 +2380,9 @@ function Play:render()
 	-- a song script can fade the whole HUD (camHUD.alpha), notes and all
 	local hudAlpha = self.hudAlpha or 1
 	-- (and a song script can fade one side's arrows on their own)
-	self.opponentStrumline.alpha = if self.opponentStrumline.hidden
+	-- Options > Show Opponent Notes off: the opponent's arrows, notes, holds and splashes go, in every
+	-- layout (middlescroll or not, a match, the phone's arrow buttons); on, middlescroll fades them
+	self.opponentStrumline.alpha = if self.opponentStrumline.hidden or not self:opponentNotesShown()
 		then 0
 		else hudAlpha * (self.opponentStrumAlpha or 1) * (self.middleOpponentAlpha or 1)
 	self.playerStrumline.alpha = if self.playerStrumline.hidden then 0 else hudAlpha * (self.playerStrumAlpha or 1)
@@ -2372,6 +2391,9 @@ function Play:render()
 	lane.Visible, lane.Rotation, lane.Position = hudL.Visible, hudL.Rotation, hudL.Position
 	self.opponentStrumline:render(self.camHUD)
 	self.playerStrumline:render(self.camHUD)
+	if self.keybindHint then
+		self.keybindHint:render(self.camHUD, self.playerStrumline, hudAlpha)
+	end
 	self.hud:render(self.camHUD, hudAlpha)
 	if not self.stage.deathMode then
 		self.scripts:renderHud(self.camHUD)
@@ -2591,6 +2613,10 @@ end
 
 function Play:destroy()
 	self.destroyed = true
+	if self.keybindHint then
+		self.keybindHint:destroy()
+		self.keybindHint = nil
+	end
 	Warm.stop(self)
 	if self.pause then
 		self.pause:destroy()

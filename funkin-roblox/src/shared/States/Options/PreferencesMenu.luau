@@ -262,11 +262,19 @@ function PreferencesMenu:createPrefItems()
 	)
 	self:createPrefItemCheckbox(
 		"Show Opponent Notes",
-		"With middlescroll on, the opponent's arrows stay faded at the sides of the screen.",
+		"When off, the opponent's arrows and notes are hidden. With middlescroll, they stay faded at the sides.",
 		function(value)
 			Preferences.middlescrollOpponentNotes = value
 		end,
 		Preferences.middlescrollOpponentNotes
+	)
+	self:createPrefItemCheckbox(
+		"Keybind Hint",
+		"When a song starts, your keys show by your arrows for 3 seconds.",
+		function(value)
+			Preferences.keybindHint = value
+		end,
+		Preferences.keybindHint
 	)
 	self:createPrefItemPercentage(
 		"Strumline Background",

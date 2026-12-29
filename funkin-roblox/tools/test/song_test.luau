@@ -667,6 +667,13 @@ end
 
 ------------------------------------------------------------------ gameplay scenario
 local States = funkin:FindFirstChild("States")
+-- PREFS=key=value,...: set options before the song (true/false/numbers), e.g. PREFS=downscroll=true
+if process.env.PREFS then
+	local Prefs = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Preferences"))
+	for k, v in string.gmatch(process.env.PREFS, "([%w_]+)=([^,]+)") do
+		Prefs[k] = if v == "true" then true elseif v == "false" then false else tonumber(v) or v
+	end
+end
 do
 	local fpMod = mockRequire(States:FindFirstChild("Freeplay"))
 	local orig = fpMod.new

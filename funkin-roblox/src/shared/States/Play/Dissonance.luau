@@ -600,7 +600,7 @@ function Dissonance:update(dt: number, songPos: number)
 			a.y = first.y - (self.jitter[if i == 1 then 1 else 11] or { 0, 0 })[2]
 		end
 		a.alpha = if i == 1 then 1 else self.aura2
-		if i == 1 and play.middlescrolled then
+		if i == 1 and (play.middlescrolled or not play:opponentNotesShown()) then
 			-- Options > Middlescroll splits the opponent's arrows to the two sides, faded, so their
 			-- glow (one strip behind four arrows in a row) has nothing to sit behind
 			a.alpha = 0
