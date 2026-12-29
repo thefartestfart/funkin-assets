@@ -889,6 +889,15 @@ def make_game_able_to_use(args, progress: dict, progress_path: str, luau_path: s
             name, owner = share.game_owner(universe)
             same = (owner.get("type") == "User" and str(owner.get("id")) == str(mine.get("userId"))) or (
                 owner.get("type") == "Group" and str(owner.get("id")) == str(mine.get("groupId")))
+            if str(owner.get("id", "0")) in ("0", "", "None"):
+                print(f"\nUniverse {universe}: Roblox doesn't show who owns it (private or not public yet),")
+                print("so I share everything with it to be safe.")
+                os.environ["ROBLOX_API_KEY"] = get_key()
+                try:
+                    share.main(["--universe", str(universe), "--luau", luau_path, "--force"])
+                except share.StopRun as e:
+                    print(f"Couldn't share with universe {universe}: {e}")
+                continue
             print(f"\n{name} (universe {universe}) belongs to {str(owner.get('type', '?')).lower()} {owner.get('id', '?')}.")
             if same:
                 print("Same owner, so it may use all of them. A sound that's still silent for players is")

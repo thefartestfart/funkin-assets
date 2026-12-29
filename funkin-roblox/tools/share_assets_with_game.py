@@ -207,8 +207,14 @@ def main(argv=None) -> int:
         universe = resolve_universe(args)
         name, owner = game_owner(universe)
         mine = uploader_owner()
-        print(f"Game: {name} (universe {universe})")
-        if owner:
+        known = bool(owner) and str(owner.get("id", "0")) not in ("0", "", "None")
+        if not known:
+            owner = {}
+            print(f"Game: universe {universe}")
+            print("Roblox doesn't show who owns this game (it's private or not public yet), so I'll")
+            print("share everything with it to be safe. Sharing with your own game does no harm.")
+        else:
+            print(f"Game: {name} (universe {universe})")
             print(f"Owned by {owner.get('type', '?')} {owner.get('id', '?')}")
         same = (owner.get("type") == "User" and str(owner.get("id")) == str(mine.get("userId"))) or (
             owner.get("type") == "Group" and str(owner.get("id")) == str(mine.get("groupId")))
@@ -223,7 +229,7 @@ def main(argv=None) -> int:
         progress = load_progress(prog_path)
         done = set(progress.get(str(universe), []))
         todo = [i for i in ids if i not in done]
-        print(f"{len(ids)} assets in AssetIds.luau, {len(done)} already shared, {len(todo)} to share.")
+        print(f"{len(ids)} assets in {os.path.basename(luau)}, {len(done)} already shared, {len(todo)} to share.")
         if not todo:
             print("Everything is already shared with this game.")
             return 0
