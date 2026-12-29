@@ -5,7 +5,7 @@
 -- Like FlxSpriteGroup, every piece's position is relative to the capsule's x, y.
 -- Each capsule draws in its own frame, so a later capsule draws over an earlier one.
 -- The rank badge glows through a blur shader and an ADD blend in the original; Roblox has neither,
--- so its blurred copy is drawn see-through on top. Not included: the "new" badge,
+-- so its blurred copy is drawn see-through on top. Not included: the "new" badge's hue shader,
 -- and the blur shader on the glow (an outline stands in for it). The original's grey shader on
 -- capsules that aren't picked is made but never put on anything, so those capsules aren't darkened.
 
@@ -224,6 +224,16 @@ function SongMenuItem.new(fp, zIndex: number)
 	fav:setGraphicSize(50, 50)
 	fav.visible = false
 	self.favIcon = add(fav, 380, 40)
+
+	-- newText: the "NEW" badge on the newest update's songs (FreeplaySongData.isNew), at 454, 9,
+	-- 0.9 of its size
+	local newText = Sprite.atlas(frame, "freeplay/freeplayCapsule/new", "NEW", Vector2.new(68, 32))
+	newText:addByPrefix("newAnim", "NEW notif", 24, true)
+	newText:play("newAnim", true)
+	newText.scaleX, newText.scaleY = 0.9, 0.9
+	newText:updateHitbox()
+	newText.visible = false
+	self.newText = add(newText, 454, 9)
 
 	self:setVisibleGrp(false)
 	return self
@@ -667,6 +677,7 @@ function SongMenuItem:refreshDisplay(updateRank: boolean?)
 		self.ranking.visible = false
 		self.blurredRanking.visible = false
 		self.favIcon.visible = false
+		self.newText.visible = false
 	else
 		self:setText(data:fullSongName())
 		local char = data:songCharacter()
@@ -682,6 +693,7 @@ function SongMenuItem:refreshDisplay(updateRank: boolean?)
 			self:updateScoringRank(data:scoringRank())
 		end
 		self.favIcon.visible = data:isFav()
+		self.newText.visible = data:isNew()
 		self:checkClip()
 	end
 	self:updateSelected()
@@ -857,6 +869,7 @@ function SongMenuItem:update(dt: number)
 	end
 	capsule:update(dt)
 	self.favIcon:update(dt)
+	self.newText:update(dt)
 	for _, r in { self.ranking, self.blurredRanking, self.fakeRanking, self.fakeBlurredRanking, self.sparkle } do
 		r:update(dt)
 	end

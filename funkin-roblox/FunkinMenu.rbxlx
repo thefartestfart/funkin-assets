@@ -156692,6 +156692,21 @@ trending--only on x
 ]]></string>
           </Properties>
         </Item>
+        <Item class="ModuleScript" referent="3475">
+          <Properties>
+            <string name="Name">NewSongs</string>
+            <string name="Source"><![CDATA[-- The songs of the newest update, newest first: Freeplay lists them at the top with the "NEW"
+-- badge, whatever difficulty is picked (a song without that difficulty plays its own first one).
+-- Change this list for each update.
+return {
+	"green-sun",
+	"green-sun-luis",
+	"ultra-sonic-blast",
+	"execution-arbys",
+}
+]]></string>
+          </Properties>
+        </Item>
       </Item>
       <Item class="Folder" referent="2215">
         <Properties>
@@ -183141,7 +183156,8 @@ local FADE_IN_DELAY = 0.25
 local BASE_LEVELS = { "tutorial", "week1", "week2", "week3", "week4", "week5", "week6", "week7", "weekend1" }
 
 -- static vars: where freeplay was left last time
-local rememberedSongId: string? = "tutorial"
+-- (Freeplay first opens on the newest update's first song, so the new songs are easy to find)
+local rememberedSongId: string? = (require(script.Parent.Parent.Data.NewSongs) :: { string })[1] or "tutorial"
 local rememberedDifficulty = DEFAULT_DIFFICULTY
 local rememberedVariation = DEFAULT_VARIATION
 local rememberedCharacterId = "boy"
@@ -184073,12 +184089,23 @@ function Freeplay:generateSongList(filter: any, force: boolean?, onlyIfChanged: 
 	if filter ~= nil then
 		tempSongs = self:sortSongs(tempSongs, filter)
 	end
-	local kept = {}
+	-- the newest update's songs (Data/NewSongs) come first, newest first, and stay on every
+	-- difficulty; the rest keep their order and need the picked difficulty
+	local newOnes, kept = {}, {}
 	for _, song in tempSongs do
 		local vars = song.data:getVariationsByCharacter(self.player)
-		if table.find(song.data:listDifficulties(vars), self.currentDifficulty) then
+		local at = table.find(SongData.NEW_SONGS, song.data.id)
+		if at and #song.data:listDifficulties(vars) > 0 then
+			table.insert(newOnes, { at = at, song = song })
+		elseif table.find(song.data:listDifficulties(vars), self.currentDifficulty) then
 			table.insert(kept, song)
 		end
+	end
+	table.sort(newOnes, function(a, b)
+		return a.at < b.at
+	end)
+	for i = #newOnes, 1, -1 do
+		table.insert(kept, 1, newOnes[i].song)
 	end
 	tempSongs = kept
 
@@ -184609,6 +184636,21 @@ function Freeplay:capsuleOnOpenDefault(cap: any)
 		return
 	end
 	local d = song.data:getDifficulty(self.currentDifficulty, self.currentVariation)
+	if not d and song:isNew() then
+		-- a new song shown on a difficulty it doesn't have plays its own first difficulty
+		local vars = song.data:getVariationsByCharacter(self.player)
+		local diff = song.data:listDifficulties(vars)[1]
+		if diff then
+			for _, variation in vars do
+				if song.data:hasDifficulty(diff, variation) then
+					self:setDifficulty(diff)
+					self.currentVariation = variation
+					d = song.data:getDifficulty(diff, variation)
+					break
+				end
+			end
+		end
+	end
 	if not d then
 		warn("[Funkin] Freeplay: no difficulty " .. self.currentDifficulty .. " for " .. song.data.id)
 		self.uiState = "Idle"
@@ -186914,10 +186956,12 @@ function FreeplaySongData:scoringRank(): string?
 	return Save.getSongRank(self.data.id, self.state.rememberedDifficulty, self:curVariation())
 end
 
--- no "new song" marks yet (the original reads this from the save)
+-- the newest update's songs (Data/NewSongs) get the "NEW" badge and the top of the list
+local NewSongs = require(script.Parent.Parent.Parent.Data.NewSongs) :: { string }
 function FreeplaySongData:isNew(): boolean
-	return false
+	return table.find(NewSongs, self.data.id) ~= nil
 end
+SongData.NEW_SONGS = NewSongs
 
 function FreeplaySongData:isDifficultyNew(_diff: string): boolean
 	return false
@@ -186937,7 +186981,7 @@ return SongData
 -- Like FlxSpriteGroup, every piece's position is relative to the capsule's x, y.
 -- Each capsule draws in its own frame, so a later capsule draws over an earlier one.
 -- The rank badge glows through a blur shader and an ADD blend in the original; Roblox has neither,
--- so its blurred copy is drawn see-through on top. Not included: the "new" badge,
+-- so its blurred copy is drawn see-through on top. Not included: the "new" badge's hue shader,
 -- and the blur shader on the glow (an outline stands in for it). The original's grey shader on
 -- capsules that aren't picked is made but never put on anything, so those capsules aren't darkened.
 
@@ -187156,6 +187200,16 @@ function SongMenuItem.new(fp, zIndex: number)
 	fav:setGraphicSize(50, 50)
 	fav.visible = false
 	self.favIcon = add(fav, 380, 40)
+
+	-- newText: the "NEW" badge on the newest update's songs (FreeplaySongData.isNew), at 454, 9,
+	-- 0.9 of its size
+	local newText = Sprite.atlas(frame, "freeplay/freeplayCapsule/new", "NEW", Vector2.new(68, 32))
+	newText:addByPrefix("newAnim", "NEW notif", 24, true)
+	newText:play("newAnim", true)
+	newText.scaleX, newText.scaleY = 0.9, 0.9
+	newText:updateHitbox()
+	newText.visible = false
+	self.newText = add(newText, 454, 9)
 
 	self:setVisibleGrp(false)
 	return self
@@ -187599,6 +187653,7 @@ function SongMenuItem:refreshDisplay(updateRank: boolean?)
 		self.ranking.visible = false
 		self.blurredRanking.visible = false
 		self.favIcon.visible = false
+		self.newText.visible = false
 	else
 		self:setText(data:fullSongName())
 		local char = data:songCharacter()
@@ -187614,6 +187669,7 @@ function SongMenuItem:refreshDisplay(updateRank: boolean?)
 			self:updateScoringRank(data:scoringRank())
 		end
 		self.favIcon.visible = data:isFav()
+		self.newText.visible = data:isNew()
 		self:checkClip()
 	end
 	self:updateSelected()
@@ -187789,6 +187845,7 @@ function SongMenuItem:update(dt: number)
 	end
 	capsule:update(dt)
 	self.favIcon:update(dt)
+	self.newText:update(dt)
 	for _, r in { self.ranking, self.blurredRanking, self.fakeRanking, self.fakeBlurredRanking, self.sparkle } do
 		r:update(dt)
 	end
@@ -224979,7 +225036,7 @@ local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
 -- which build this is, in a corner of the main menu (so a player can tell an old place file apart)
-local BUILD = "BUILD SINCE-AA AB"
+local BUILD = "BUILD SINCE-AB AC"
 local buildLabel: any = nil
 local panel: Frame? = nil -- the box behind a popup
 local bar: Frame? = nil -- the strip behind the line at the top

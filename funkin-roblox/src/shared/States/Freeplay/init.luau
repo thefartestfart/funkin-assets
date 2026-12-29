@@ -80,7 +80,8 @@ local FADE_IN_DELAY = 0.25
 local BASE_LEVELS = { "tutorial", "week1", "week2", "week3", "week4", "week5", "week6", "week7", "weekend1" }
 
 -- static vars: where freeplay was left last time
-local rememberedSongId: string? = "tutorial"
+-- (Freeplay first opens on the newest update's first song, so the new songs are easy to find)
+local rememberedSongId: string? = (require(script.Parent.Parent.Data.NewSongs) :: { string })[1] or "tutorial"
 local rememberedDifficulty = DEFAULT_DIFFICULTY
 local rememberedVariation = DEFAULT_VARIATION
 local rememberedCharacterId = "boy"
@@ -1012,12 +1013,23 @@ function Freeplay:generateSongList(filter: any, force: boolean?, onlyIfChanged: 
 	if filter ~= nil then
 		tempSongs = self:sortSongs(tempSongs, filter)
 	end
-	local kept = {}
+	-- the newest update's songs (Data/NewSongs) come first, newest first, and stay on every
+	-- difficulty; the rest keep their order and need the picked difficulty
+	local newOnes, kept = {}, {}
 	for _, song in tempSongs do
 		local vars = song.data:getVariationsByCharacter(self.player)
-		if table.find(song.data:listDifficulties(vars), self.currentDifficulty) then
+		local at = table.find(SongData.NEW_SONGS, song.data.id)
+		if at and #song.data:listDifficulties(vars) > 0 then
+			table.insert(newOnes, { at = at, song = song })
+		elseif table.find(song.data:listDifficulties(vars), self.currentDifficulty) then
 			table.insert(kept, song)
 		end
+	end
+	table.sort(newOnes, function(a, b)
+		return a.at < b.at
+	end)
+	for i = #newOnes, 1, -1 do
+		table.insert(kept, 1, newOnes[i].song)
 	end
 	tempSongs = kept
 
@@ -1548,6 +1560,21 @@ function Freeplay:capsuleOnOpenDefault(cap: any)
 		return
 	end
 	local d = song.data:getDifficulty(self.currentDifficulty, self.currentVariation)
+	if not d and song:isNew() then
+		-- a new song shown on a difficulty it doesn't have plays its own first difficulty
+		local vars = song.data:getVariationsByCharacter(self.player)
+		local diff = song.data:listDifficulties(vars)[1]
+		if diff then
+			for _, variation in vars do
+				if song.data:hasDifficulty(diff, variation) then
+					self:setDifficulty(diff)
+					self.currentVariation = variation
+					d = song.data:getDifficulty(diff, variation)
+					break
+				end
+			end
+		end
+	end
 	if not d then
 		warn("[Funkin] Freeplay: no difficulty " .. self.currentDifficulty .. " for " .. song.data.id)
 		self.uiState = "Idle"

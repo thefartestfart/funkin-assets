@@ -789,6 +789,10 @@ press("UI_DOWN")
 step(0.3)
 press("ACCEPT")
 step(4)
+-- FREEPLAY_SHOT=1: a picture of the Freeplay list before a song is picked
+if process.env.FREEPLAY_SHOT then
+	dumpFrame("freeplay.txt")
+end
 press("ACCEPT")
 step(3)
 out("after picking a song: " .. state())

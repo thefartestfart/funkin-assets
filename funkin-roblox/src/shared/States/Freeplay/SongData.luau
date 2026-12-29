@@ -273,10 +273,12 @@ function FreeplaySongData:scoringRank(): string?
 	return Save.getSongRank(self.data.id, self.state.rememberedDifficulty, self:curVariation())
 end
 
--- no "new song" marks yet (the original reads this from the save)
+-- the newest update's songs (Data/NewSongs) get the "NEW" badge and the top of the list
+local NewSongs = require(script.Parent.Parent.Parent.Data.NewSongs) :: { string }
 function FreeplaySongData:isNew(): boolean
-	return false
+	return table.find(NewSongs, self.data.id) ~= nil
 end
+SongData.NEW_SONGS = NewSongs
 
 function FreeplaySongData:isDifficultyNew(_diff: string): boolean
 	return false
