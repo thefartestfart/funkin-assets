@@ -39,6 +39,20 @@ function AssetAccess.explain(soundId: string?, name: string?)
 			-- (in Studio before the place is published there is no owner to compare)
 			return
 		end
+		-- the details (account numbers, the tools to run) only for the game's owner or in Studio:
+		-- every player can open the console, and these are nobody else's business
+		local okMe, isOwner = pcall(function()
+			local RunService = game:GetService("RunService")
+			if RunService:IsStudio() then
+				return true
+			end
+			local me = game:GetService("Players").LocalPlayer
+			return me ~= nil and tostring(gameKind) == "Enum.CreatorType.User" and me.UserId == gameOwner
+		end)
+		if not (okMe and isOwner) then
+			warn("[Funkin] " .. (name or "a sound") .. " won't load right now.")
+			return
+		end
 		local game_ = ownerText(gameKind, gameOwner)
 		if not ok or type(info) ~= "table" or type(info.Creator) ~= "table" then
 			warn(

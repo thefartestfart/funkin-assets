@@ -43,7 +43,7 @@ local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
 -- which build this is, in a corner of the main menu (so a player can tell an old place file apart)
-local BUILD = "BUILD SINCE-AH AI"
+local BUILD = "BUILD SINCE-AI AJ"
 local buildLabel: any = nil
 local panel: Frame? = nil -- the box behind a popup
 local bar: Frame? = nil -- the strip behind the line at the top
