@@ -1139,6 +1139,12 @@ function Play:keepSinging(h: any, slot: string)
 		local dad = self.stage:getCharacter("dad")
 		if dad and dad.isSinging and dad:isSinging() then
 			dad.holdTimer = 0
+			dad.sustainActive = true
+		end
+	elseif slot == "boy" then
+		local boy = self.stage:getCharacter("boy")
+		if boy then
+			boy.sustainActive = true
 		end
 	end
 end

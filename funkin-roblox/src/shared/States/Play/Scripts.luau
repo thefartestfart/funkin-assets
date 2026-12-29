@@ -13,6 +13,7 @@
 --   characters/nene*.hxc: Nene's A-Bot speaker and her knife, in Nene.luau
 --   the Arby's mod (Psych Engine): its stage, intro and HUD scripts, in Arbys.luau
 --   Sonic Party Hard (Psych Engine): its 4:3 screen, HUD, stage, song scripts and intro video, in SonicPartyHard.luau
+--   green exe (Codename Engine): Green Sun and its Luis mix, camera, silhouettes and HUD, in GreenExe.luau
 --   the base game's other stage and character scripts (lightning, train, limo, dark characters), in BaseStages.luau
 
 local Funkin = script.Parent.Parent.Parent
@@ -26,6 +27,7 @@ local Dissonance = require(script.Parent.Dissonance)
 local Miku = require(script.Parent.Miku)
 local Arbys = require(script.Parent.Arbys)
 local SonicPartyHard = require(script.Parent.SonicPartyHard)
+local GreenExe = require(script.Parent.GreenExe)
 local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
 local Nene = require(script.Parent.Nene)
@@ -241,6 +243,10 @@ function Scripts.attach(play: any): any
 	if SonicPartyHard.wants(play) then
 		self.sph = SonicPartyHard.new(play)
 		table.insert(self.extra, self.sph)
+	end
+	if GreenExe.wants(play) then
+		self.gexe = GreenExe.new(play)
+		table.insert(self.extra, self.gexe)
 	end
 
 	-- the "Lyrics" event of songs from other mods (Nerves, Too Slow, Prey, Final Escape)

@@ -32,6 +32,10 @@ local DEFAULTS = {
 	mobileControlsChosen = false,
 	scrollSpeed = 0,
 	ghostTapping = true,
+	popupScale = 100,
+	popupMoved = false,
+	popupX = 0,
+	popupY = 0,
 }
 
 local Preferences = {
@@ -69,6 +73,13 @@ local Preferences = {
 	scrollSpeed = 0,
 	-- a key pressed with no note to hit is no miss (no health or score lost)
 	ghostTapping = true,
+	-- the rating pop-ups (SICK!!, GOOD, BAD, MEH and the combo under them): their size in percent
+	-- (50 to 200) and, once the player has dragged them (popupMoved), where the rating's middle goes on
+	-- the 1280 x 720 screen in every song, over each song's own spot
+	popupScale = 100,
+	popupMoved = false,
+	popupX = 0,
+	popupY = 0,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
@@ -97,6 +108,12 @@ function Preferences.import(data: any)
 		if v ~= nil and type(v) == type(default) then
 			if k == "scrollSpeed" then
 				v = if v >= 0.5 then math.clamp(v, 0.5, 4) else 0
+			elseif k == "popupScale" then
+				v = math.clamp(v, 50, 200)
+			elseif k == "popupX" then
+				v = math.clamp(v, 0, 1280)
+			elseif k == "popupY" then
+				v = math.clamp(v, 0, 720)
 			elseif type(v) == "number" then
 				v = math.clamp(v, -1500, 1500)
 			elseif k == "mobileControls" and v ~= "arrows" then

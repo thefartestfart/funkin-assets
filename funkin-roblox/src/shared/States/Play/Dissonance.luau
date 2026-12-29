@@ -47,9 +47,12 @@ local SNOW = {
 	{ "snow3", 1, 1700, 700 },
 	{ "snow4", 0.5, 1800, 800 },
 }
--- Psych's HUD: strums at STRUM_X 42 + 50 (the player's half a screen over), y 50; a strum's left
--- edge is the strumline's x plus INITIAL_OFFSET (-28.6) in this port
-local PSYCH_STRUM_X, PSYCH_STRUM_Y = 92 + 0.275 * 104, 50
+-- Psych's HUD: an arrow's corner at STRUM_X 42 + 50 (the player's half a screen over) and y 50, or
+-- 150 up from the bottom with downscroll; the notes land on it corner to corner. The port's notes
+-- land 50 right of the line's x and 28.6 below its y (and this style's receptors sit on them), so the
+-- line goes where a note's middle (128 x 131) lands in Psych
+local PSYCH_STRUM_X = 92 + 128 / 2 - 50
+local PSYCH_STRUM_Y, PSYCH_STRUM_Y_DOWN = 50 - 28.6, 720 - 150 - 28.6
 -- the animated icons: top-left (950, 590.8) and (200, 590.8) at scale 0.4 of a 310 x 260 frame,
 -- bopping to 0.45 every beat and easing back over 0.75 seconds
 local ICON_P1_CENTER = Vector2.new(950 + 62, 590.8 + 52)
@@ -321,7 +324,7 @@ function Dissonance:reset()
 	self.play.hudAlpha = 0.5
 	local opp, ply = self.play.opponentStrumline, self.play.playerStrumline
 	if opp and ply then
-		local y = if opp.y < 360 then PSYCH_STRUM_Y else opp.y
+		local y = if opp.y < 360 then PSYCH_STRUM_Y else PSYCH_STRUM_Y_DOWN
 		opp:setPosition(PSYCH_STRUM_X, y)
 		ply:setPosition(PSYCH_STRUM_X + GAME_W / 2, y)
 	end

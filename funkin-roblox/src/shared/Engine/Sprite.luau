@@ -76,8 +76,12 @@ local function put(gui: Instance, key: string, value: any)
 end
 Sprite.put = put
 
-local function place(gui: GuiObject, camera: any, left: number, top: number, w: number, h: number)
+local function place(gui: GuiObject, camera: any, left: number, top: number, w: number, h: number, zf: number?)
 	local z = if camera and camera.zoom then camera.zoom else 1
+	-- Codename's zoomFactor: the sprite gets lerp(1, zoom, zoomFactor) (0 = not zoomed at all)
+	if zf and zf ~= 1 then
+		z = 1 + (z - 1) * zf
+	end
 	if z ~= 1 then
 		left = GAME_W / 2 + (left - GAME_W / 2) * z
 		top = GAME_H / 2 + (top - GAME_H / 2) * z
@@ -503,7 +507,7 @@ function Sprite:render(camera)
 			top += (dx * sn + dy * c) - dy
 		end
 		put(gui, "Rotation", self.angle)
-		place(gui, camera, left, top, w, h)
+		place(gui, camera, left, top, w, h, self.zoomFactor)
 		if self._tiles then
 			local tr, col = 1 - self.alpha, self.color
 			local rs = if self.pixelated then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
@@ -549,7 +553,7 @@ function Sprite:render(camera)
 		-- stand-in text box fills the whole frame box
 		local left = px + self.originX - self.originX * sx
 		local top = py + self.originY - self.originY * sy
-		place(gui, camera, left, top, frame.fw * sx, frame.fh * sy)
+		place(gui, camera, left, top, frame.fw * sx, frame.fh * sy, self.zoomFactor)
 		gui.TextTransparency = 1 - self.alpha
 		self._stroke.Transparency = 1 - self.alpha
 		if self.color ~= Color3.new(1, 1, 1) then
@@ -575,7 +579,7 @@ function Sprite:render(camera)
 		top += (dx * sn + dy * c) - dy
 	end
 	put(gui, "Rotation", self.angle)
-	place(gui, camera, left, top, w, h)
+	place(gui, camera, left, top, w, h, self.zoomFactor)
 	local pageGuis = self._pageGuis
 	if pageGuis then
 		-- the frame's own page label, inside the sprite's label, which draws nothing itself

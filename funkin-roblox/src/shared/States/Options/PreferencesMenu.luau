@@ -301,6 +301,26 @@ function PreferencesMenu:createPrefItems()
 		table.insert(self.numberItems, item)
 		table.insert(self.preferenceDesc, "How fast the notes move. Song keeps each song's own speed.")
 	end
+	self:createPrefItemPercentage(
+		"Rating Size",
+		"The size of the SICK!!, GOOD, BAD and MEH pop-ups and the combo under them, in every song.",
+		function(value)
+			Preferences.popupScale = value
+		end,
+		Preferences.popupScale or 100,
+		50,
+		200
+	)
+	do
+		local items = self.items
+		items:createItem(self.frame, 0, 120 * #items.items + 30, "Rating Position", "bold", function()
+			self.state:switchPage("popup")
+		end, false)
+		table.insert(
+			self.preferenceDesc,
+			"Drag the SICK!!, GOOD, BAD and MEH pop-ups to where you want them on your screen, for every song."
+		)
+	end
 	self:createPrefItemCheckbox(
 		"Flashing Lights",
 		"When disabled, flashing effects are dampened. Useful for people with photosensitive epilepsy.",

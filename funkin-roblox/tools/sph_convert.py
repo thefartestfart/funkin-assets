@@ -125,7 +125,7 @@ for cid, (psych, img, icon) in CHARS.items():
             e["frameIndices"] = a["indices"]
         anims.append(e)
     data = {
-        "version": "1.0.0", "name": cid, "renderType": "sparrow", "assetPath": f"shared:sph/{img}",
+        "version": "1.0.0", "name": cid, "holdStyle": "psych", "renderType": "sparrow", "assetPath": f"shared:sph/{img}",
         "scale": scale, "flipX": bool(c.get("flip_x")), "offsets": [gx, gy],
         # (data/camera.lua holds the camera on its own points the whole song)
         "cameraOffsets": [0, 0],
@@ -179,11 +179,13 @@ props.append({"name": "fondogif", "assetPath": "sph/sonic/fondogif", "position":
               "startingAnimation": "idle"})
 save(f"data/stages/{STAGE}.json", {
     "version": "1.0.1", "name": "Sonic Party Hard", "cameraZoom": st["defaultZoom"], "props": props,
-    # gf.lua puts the girl's group just above the opponent's; Psych draws the girl at 0.95 scroll
+    # gf.lua: setObjectOrder('gfGroup', getObjectOrder('dadGroup') + 1). Taking the girl out first moves
+    # the others down one, so she goes back in after the player: over both Sonics. Psych draws the girl
+    # at 0.95 scroll
     "characters": {
         "bf": {"zIndex": 300, "position": st["boyfriend"], "cameraOffsets": [0, 0]},
         "dad": {"zIndex": 200, "position": st["opponent"], "cameraOffsets": [0, 0]},
-        "gf": {"zIndex": 250, "position": st["girlfriend"], "cameraOffsets": [0, 0], "scroll": [0.95, 0.95]}}})
+        "gf": {"zIndex": 350, "position": st["girlfriend"], "cameraOffsets": [0, 0], "scroll": [0.95, 0.95]}}})
 
 # ------------------------------------------------------------------ the chart
 chart = load(os.path.join(MOD, "data", SONG, SONG + ".json"))["song"]

@@ -1109,13 +1109,19 @@ function Strumline:render(camera: any)
 			obj.scaleX, obj.scaleY = sx0, sy0
 		end
 	end
+	-- strumTint / noteTint: a song script's colour over the receptors / the notes (FlxSprite.color;
+	-- green exe's "Bad Apple" event turns them black)
+	local strumTint, noteTint = self.strumTint, self.noteTint
 	for i, s in self.strums do
-		local a = s.alpha
+		local a, col = s.alpha, s.color
 		s.alpha = a * self.alpha
+		if strumTint then
+			s.color = strumTint
+		end
 		shifted(s, i - 1, function()
 			s:render(camera)
 		end, true)
-		s.alpha = a
+		s.alpha, s.color = a, col
 	end
 	-- miniMode (the opponent's small receptors with the phone's arrow buttons, Strumline.enterMiniMode):
 	-- only the receptors show, not the notes, holds, splashes or covers
@@ -1137,6 +1143,10 @@ function Strumline:render(camera: any)
 	for _, n in self.notes do
 		local a = n.alpha
 		n.alpha = a * partsAlpha
+		if noteTint or n.gexeTinted then
+			n.color = noteTint or Color3.new(1, 1, 1)
+			n.gexeTinted = noteTint ~= nil
+		end
 		n.visible = n.alive and n.y > -GAME_H and n.y < GAME_H * 2
 		local own = n.kindStyle and n.kindStyle.centerX
 		shifted(n, if own then nil else n.direction, function()

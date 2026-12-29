@@ -180,7 +180,7 @@ for cid, (jpath, img, player, icon) in CHARS.items():
             e["offsets"] = [e["offsets"][0] - (gx_ - ix_), e["offsets"][1] - (gy_ - iy_)]
         anims.append(e)
     data = {
-        "version": "1.0.0", "name": cid, "renderType": "animateatlas" if atlas else "sparrow",
+        "version": "1.0.0", "name": cid, "holdStyle": "psych", "renderType": "animateatlas" if atlas else "sparrow",
         "assetPath": f"shared:arbys/{img}", "scale": scale, "flipX": bool(c.get("flip_x")),
         "offsets": [gx, gy],
         # (the port's point is feet - frame height * scale / 2 + offsets down, so that half frame goes back in)

@@ -27,6 +27,7 @@ local OffsetMenu = require(script.OffsetMenu)
 local OptionsMenu = require(script.OptionsMenu)
 local PreferencesMenu = require(script.PreferencesMenu)
 local ControlsMenu = require(script.ControlsMenu)
+local PopupPlacer = require(script.PopupPlacer)
 
 local GAME_W = Canvas.WIDTH
 
@@ -77,6 +78,11 @@ function Options:create(layer: Frame)
 	self.pages.preferences = preferences
 	self.pages.controls = controls
 	self.pages.offsets = offsets
+	local popup = PopupPlacer.new(self)
+	self.pages.popup = popup
+	popup.onExit = function()
+		self:switchPage("preferences")
+	end
 
 	if not self.inGame then
 		options:addSaveDataOptionsItem()

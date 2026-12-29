@@ -120,13 +120,14 @@ function SonicPartyHard.new(play: any): any
 	local black = solid(play.gameLayer, Color3.new(0, 0, 0), GAME_W, GAME_H, "SphBlackSquare")
 	black.zIndex = 5000
 	self.blackSquare = black
-	-- fakeout.lua's rip.png (a glitchy "R.I.P"): shown at beat 593 over the black, gone at 600 when the
-	-- script makes its tag again. (scaleObject 2: its hitbox updated, so its corner stays at -650, -50)
+	-- fakeout.lua's rip.png (a glitchy "R.I.P" on black): made at beat 593, gone at 600 when the script
+	-- makes its tag again. The mod's gameplay video shows it under the black square: the screen stays
+	-- black until the square fades out at beat 597, and the picture fades in with it. (scaleObject 2: its hitbox updated, so its corner stays at -650, -50)
 	local rip = Sprite.image(play.gameLayer, "shared/sph/sonic/rip", Color3.new(0, 0, 0), Vector2.new(1261, 848))
 	rip.scaleX, rip.scaleY = 2, 2
 	rip:updateHitbox()
 	rip.x, rip.y = -650, -50
-	rip.zIndex = 5001
+	rip.zIndex = 4999
 	rip.visible = false
 	self.rip = rip
 
@@ -279,6 +280,11 @@ end
 function SonicPartyHard:placeArrows()
 	local play = self.play
 	local line = play.playerStrumline
+	-- custom_notetypes/podoboo.lua: the podoboo notes are drawn with podoboo.png (black blocks) and may
+	-- go by (ignoreNote)
+	if line and not line.kindStyles.podoboo then
+		line:setKindStyle("podoboo", { style = "sphpodoboo", lowPriority = true })
+	end
 	if line and line.strums and line.strums[1] then
 		local down = Preferences.downscroll
 		local y = (if down then ARROW_Y_DOWN else ARROW_Y) + HUD_DY - 28.6

@@ -351,6 +351,28 @@ local function popupSprite(parent: Instance, path: string, fallbackText: string,
 	return s
 end
 
+-- the rating's middle (its default spot, moved by the song's popupOffset) and the player's size for
+-- the pop-ups; the player's own spot (Options > Preferences > Rating Position) wins over the song's
+local RATING_CX, RATING_CY = GAME_W * 0.474, GAME_H * 0.45 - 60
+function Hud:popupAnchor(): (number, number, number)
+	local k = math.clamp((Preferences.popupScale or 100) / 100, 0.5, 2)
+	if Preferences.popupMoved then
+		return Preferences.popupX, Preferences.popupY, k
+	end
+	return RATING_CX + self.popupOffsetX, RATING_CY + self.popupOffsetY, k
+end
+
+-- puts a pop-up whose default middle is (cx, cy) where the player's spot and size put it
+function Hud:placePopup(s: any, cx: number, cy: number)
+	local ax, ay, k = self:popupAnchor()
+	s.scaleX *= k
+	s.scaleY *= k
+	s:updateHitbox()
+	s.x = ax + (cx - RATING_CX) * k - s.width / 2
+	s.y = ay + (cy - RATING_CY) * k - s.height / 2
+	return k
+end
+
 function Hud:displayRating(rating: string, beatLengthMs: number)
 	local style = self.noteStyle
 	if style.popupsHidden then
@@ -360,9 +382,14 @@ function Hud:displayRating(rating: string, beatLengthMs: number)
 	s.scaleX, s.scaleY = style.judgement.scale, style.judgement.scale
 	s:updateHitbox()
 	s.zIndex = 1000
-	s.x = GAME_W * 0.474 - s.width / 2 + self.popupOffsetX
-	s.y = GAME_H * 0.45 - 60 - s.height / 2 + self.popupOffsetY
-	local p = { sprite = s, vx = -math.random(0, 10), vy = -math.random(140, 175), ay = 550, dead = false }
+	local k = self:placePopup(s, RATING_CX, RATING_CY)
+	local p = {
+		sprite = s,
+		vx = -math.random(0, 10) * k,
+		vy = -math.random(140, 175) * k,
+		ay = 550 * k,
+		dead = false,
+	}
 	table.insert(self.popups, p)
 	self.clock:tweenProps(s, { alpha = 0 }, 0.2, if style.pixel then stepped(2) else nil, function()
 		p.dead = true
@@ -388,13 +415,13 @@ function Hud:displayCombo(combo: number, beatLengthMs: number)
 		s.scaleX, s.scaleY = style.combo.scale, style.combo.scale
 		s:updateHitbox()
 		s.zIndex = 1000
-		s.x = GAME_W * 0.507 - 36 * loop - 65 + self.popupOffsetX
-		s.y = GAME_H * 0.44 + self.popupOffsetY
+		-- (its default corner: x 0.507 of the screen - 36 per digit - 65, y 0.44)
+		local k = self:placePopup(s, GAME_W * 0.507 - 36 * loop - 65 + s.width / 2, GAME_H * 0.44 + s.height / 2)
 		local p = {
 			sprite = s,
-			vx = (math.random() * 10) - 5,
-			vy = -math.random(130, 150),
-			ay = math.random(250, 300),
+			vx = ((math.random() * 10) - 5) * k,
+			vy = -math.random(130, 150) * k,
+			ay = math.random(250, 300) * k,
 			dead = false,
 		}
 		table.insert(self.popups, p)

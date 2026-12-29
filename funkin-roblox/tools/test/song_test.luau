@@ -317,7 +317,7 @@ local services = {
 			end
 		end,
 	},
-	UserInputService = { InputEnded = Signal(), InputBegan = Signal() },
+	UserInputService = { InputEnded = Signal(), InputBegan = Signal(), InputChanged = Signal() },
 	Stats = { GetTotalMemoryUsageMb = function() return 0 end },
 }
 local game = {
@@ -458,6 +458,12 @@ if not okRun then
 end
 
 local Controls = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Controls"))
+-- POPUP_SPOT=x,y,size: the rating pop-ups' spot and size from Options (Rating Position / Size)
+if process.env.POPUP_SPOT then
+	local px, py, ps = string.match(process.env.POPUP_SPOT, "([%d.]+),([%d.]+),([%d.]+)")
+	local Prefs = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Preferences"))
+	Prefs.popupMoved, Prefs.popupX, Prefs.popupY, Prefs.popupScale = true, tonumber(px), tonumber(py), tonumber(ps)
+end
 local function press(action)
 	Controls.simulate(action)
 end
@@ -825,6 +831,25 @@ if process.env.PAUSE_OPTIONS then
 	press("ACCEPT")
 	step(1)
 	dumpFrame("pause_options_prefs.txt")
+	-- PLACER=1: down to Rating Position, open it, a picture, hold right a second, another picture
+	if process.env.PLACER then
+		for _ = 1, 8 do
+			press("UI_DOWN")
+			step(0.2)
+		end
+		step(0.4)
+		dumpFrame("placer_item.txt")
+		press("ACCEPT")
+		step(1.5)
+		dumpFrame("placer_open.txt")
+		-- (as if dragged to the top right, at size 150)
+		local Prefs = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Preferences"))
+		Prefs.popupMoved, Prefs.popupX, Prefs.popupY, Prefs.popupScale = true, 1000, 200, 150
+		step(0.3)
+		dumpFrame("placer_moved.txt")
+		press("BACK")
+		step(0.5)
+	end
 	press("BACK")
 	step(0.5)
 	press("BACK")

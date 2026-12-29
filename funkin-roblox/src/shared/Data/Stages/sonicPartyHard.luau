@@ -127,7 +127,7 @@ return {
 			cameraOffsets = { 0, 0 },
 		},
 		girl = {
-			zIndex = 250,
+			zIndex = 350,
 			position = { 850, 700 },
 			cameraOffsets = { 0, 0 },
 			scroll = { 0.95, 0.95 },

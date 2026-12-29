@@ -71,6 +71,11 @@ function Character.new(parent: Instance, charId: string, slot: string): any?
 	self.isPixel = data.isPixel == true
 	self.danceEvery = if data.danceEvery ~= nil then data.danceEvery else 1
 	self.singTimeSteps = data.singTime or 8
+	-- holdStyle: how a character from another engine sings through a long note. "psych": Psych Engine
+	-- plays the sing animation again on every step of the hold (each sustain piece is a hit);
+	-- "codename": green exe's song script ("very funny script that fixes anims") freezes the animation
+	-- on the frame it reached for as long as the note is held. Without one: V-Slice (the pose holds)
+	self.holdStyle = data.holdStyle
 	self.globalOffsets = data.offsets or { 0, 0 }
 	self.animOffsets = { 0, 0 }
 	self.holdTimer = 0
@@ -616,6 +621,29 @@ function Character:update(dt: number, stepLengthMs: number, holdingNote: boolean
 	end
 	if self.isDead then
 		return
+	end
+	-- a long note being held (Play:keepSinging marks it each frame)
+	local sustained = self.sustainActive == true
+	self.sustainActive = false
+	if self.holdStyle then
+		if sustained and self:isSinging() then
+			local stepSec = stepLengthMs / 1000
+			self.sustainTime = (self.sustainTime or 0) + dt
+			if self.holdStyle == "psych" then
+				if self.sustainTime >= stepSec then
+					self.sustainTime -= stepSec
+					self:playAnimation(cur, true)
+					self.holdTimer = 0
+				end
+			elseif part and self.sustainTime >= stepSec then
+				part.paused = true
+			end
+		elseif self.sustainTime then
+			self.sustainTime = nil
+			if part and self.holdStyle == "codename" then
+				part.paused = false
+			end
+		end
 	end
 	-- "<name>-hold" plays after "<name>" finishes
 	if self:isAnimationFinished() and not endsWith(cur, "-hold") and self:hasAnimation(cur .. "-hold") then
