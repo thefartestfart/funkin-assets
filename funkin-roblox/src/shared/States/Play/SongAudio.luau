@@ -350,7 +350,7 @@ function SongAudio:_checkInst()
 					(meta and meta.songName) or "this song",
 					other.Name,
 					"vocals or part",
-					"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+					"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
 				)
 			end
 		end)
@@ -371,7 +371,7 @@ function SongAudio:_checkInst()
 				name,
 				key,
 				"music and vocals (one file)",
-				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
 			)
 			o:_rebuild()
 		else
@@ -379,7 +379,7 @@ function SongAudio:_checkInst()
 				name,
 				key,
 				if o.isMix then "music and vocals (one file)" else "music",
-				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries"
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
 			)
 		end
 	end)

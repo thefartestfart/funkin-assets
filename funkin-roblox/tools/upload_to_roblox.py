@@ -481,6 +481,14 @@ def print_check(report: dict):
     print(f"{len(report['ok'])} work.")
     if report["review"]:
         print(f"{len(report['review'])} are still in Roblox's review (they show blank until approved).")
+        def key_of(e):
+            return e[0] if isinstance(e, (tuple, list)) else e
+        sounds = sorted(str(key_of(e)) for e in report["review"] if str(key_of(e)).startswith("audio/"))
+        if sounds:
+            print(f"!!! {len(sounds)} of them are SOUNDS: players hear nothing there until Roblox approves")
+            print("!!! them (Studio plays them for you anyway). Don't publish songs that use these yet:")
+            for k in sounds[:80]:
+                print(f"  {k}")
     if report["broken"]:
         print(f"{len(report['broken'])} were broken and are being uploaded again:")
         for k, why in sorted(report["broken"])[:60]:
@@ -494,6 +502,44 @@ def print_check(report: dict):
         print(f"{len(report['unknown'])} couldn't be checked (run --check again later):")
         for k, why in sorted(report["unknown"])[:10]:
             print(f"  {k}: {why}")
+
+
+def wait_for_sounds(args, new_sounds, files, jobs) -> list:
+    """Asks Roblox every 30 seconds whether the sounds just uploaded are approved, for up to
+    --wait-sounds minutes. Returns [(name, state)] of those still not approved."""
+    client = Client(get_key(), args.api_base)
+    left = dict(new_sounds)
+    deadline = time.time() + max(0, args.wait_sounds) * 60
+    states = {}
+    print(f"\nWaiting for Roblox to approve {len(left)} new sound(s) "
+          f"(up to {args.wait_sounds} minutes; Ctrl+C skips the wait)...")
+    try:
+        while left:
+            for name, aid in list(left.items()):
+                try:
+                    resp = client.request("GET", f"{client.base}/assets/{aid}?readMask=moderationResult",
+                                          soft=True)
+                except Permanent as e:
+                    states[name] = f"couldn't ask Roblox ({e})"
+                    continue
+                state = str((resp.get("moderationResult") or {}).get("moderationState", "")).lower()
+                states[name] = state or "unknown"
+                if state == "approved":
+                    print(f"  approved: {name}")
+                    del left[name]
+                elif state == "rejected":
+                    print(f"  REJECTED by Roblox: {name} (it will play silent)")
+                    del left[name]
+            if not left or time.time() >= deadline:
+                break
+            time.sleep(30)
+    except KeyboardInterrupt:
+        print("  (stopped waiting)")
+    for job in jobs:
+        rec = files.get(job.key)
+        if rec and job.name in states and states[job.name] in ("approved", "rejected", "reviewing"):
+            rec["state"] = states[job.name].capitalize()
+    return [(name, states.get(name, "not checked")) for name in left]
 
 
 def sha1_of(path: str) -> str:
@@ -825,6 +871,9 @@ def main(argv=None) -> int:
                    help="a text file of files never to send (one per line, like "
                         "images/characters_skyManifest_4.png); can be given more than once. "
                         "A name without a folder is looked for in the upload folder, then next to this script")
+    p.add_argument("--wait-sounds", type=int, default=30, metavar="MINUTES",
+                   help="after uploading, wait up to this many minutes for Roblox to approve the new "
+                        "sounds and say which are ready (default 30; 0 skips the wait)")
     p.add_argument("--api-base", default=os.environ.get("ROBLOX_ASSETS_API", DEFAULT_API_BASE),
                    help=argparse.SUPPRESS)
     args = p.parse_args(argv)
@@ -1045,6 +1094,18 @@ def main(argv=None) -> int:
                 all_names["Sounds"].append(name)
     write_luau(luau_path, ids, all_names, reset=fresh)
 
+    # New sounds: Roblox plays a sound in the published game only once its moderation has
+    # approved it. In Studio the uploader hears it right away, so a song can work in Studio and
+    # be silent for players ("Requester does not have permission for Asset"). Wait for approval
+    # here and say plainly which sounds are ready.
+    new_sounds = [(job.name, files[job.key].get("assetId")) for job in todo
+                  if job.folder == "audio" and files.get(job.key, {}).get("status") == "done"
+                  and files[job.key].get("assetId")] if todo else []
+    not_approved = []
+    if new_sounds and args.wait_sounds > 0 and not args.dry_run:
+        not_approved = wait_for_sounds(args, new_sounds, files, todo)
+        save_progress(progress_path, progress)
+
     # Summary
     got = sum(1 for job in jobs if ids[job.section].get(job.name, "0") != "0")
     failed = [(k, r) for k, r in files.items() if r.get("status") == "failed"]
@@ -1092,6 +1153,12 @@ def main(argv=None) -> int:
     if skipped_listed:
         print(f"{skipped_listed} files on the skip list(s) were left out on purpose; "
               "in the game they show blank or play silent.")
+    if not_approved:
+        print("\n!!! DON'T PUBLISH YET: these new sounds aren't approved by Roblox yet, so players")
+        print("!!! would hear nothing (Studio still plays them for you, which is why it looks fine):")
+        for name, state in not_approved:
+            print(f"  {name}: {state}")
+        print("Run  upload_to_roblox.bat --check  later; publish once it shows none still in review.")
     if not failed and not rejected and not pending and not too_big and got == len(jobs) - skipped_listed:
         print("Everything is uploaded.")
     return 0 if not failed else 1
