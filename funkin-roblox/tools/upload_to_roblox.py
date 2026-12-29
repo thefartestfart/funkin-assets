@@ -844,6 +844,57 @@ def get_key() -> str:
     return key
 
 
+def make_game_able_to_use(args, progress: dict, progress_path: str, luau_path: str, creator: dict | None) -> None:
+    """Roblox lets a published game play a sound (and show a private picture) only when the game
+    belongs to the same account or group that uploaded it, or that owner has shared the asset with
+    the game. Studio always plays them for the uploader, so a song can work there and be silent for
+    players with "Requester does not have permission for Asset". This asks for the game once, says
+    who owns it, and, when that's someone else, shares every ID in AssetIds.luau with the game
+    (share_assets_with_game.py: only the ones not shared yet)."""
+    if args.no_game or args.dry_run:
+        return
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import share_assets_with_game as share
+    try:
+        universe = None
+        if args.game:
+            universe = share.resolve_universe(argparse.Namespace(universe=None, game=args.game))
+        elif progress.get("gameUniverse"):
+            universe = int(progress["gameUniverse"])
+        else:
+            print("\nWhich game do these go in? Roblox only plays a sound in a game owned by the account")
+            print("that uploaded it, unless that account shares it with the game. I'll check, and share")
+            print("them if needed.")
+            raw = input("Paste your game's link (or press Enter to skip): ").strip()
+            if not raw:
+                print("Skipped: I couldn't check that your game may use them.")
+                return
+            universe = share.resolve_universe(argparse.Namespace(universe=None, game=raw))
+        progress["gameUniverse"] = universe
+        save_progress(progress_path, progress)
+        name, owner = share.game_owner(universe)
+        mine = creator or {}
+        same = (owner.get("type") == "User" and str(owner.get("id")) == str(mine.get("userId"))) or (
+            owner.get("type") == "Group" and str(owner.get("id")) == str(mine.get("groupId")))
+        up = ("group " + str(mine["groupId"])) if mine.get("groupId") else ("user " + str(mine.get("userId", "?")))
+        print("\n========== Your game ==========")
+        print(f"{name} (universe {universe}) belongs to {str(owner.get('type', '?')).lower()} {owner.get('id', '?')}.")
+        print(f"The pictures and sounds were uploaded by {up}.")
+        if same:
+            print("Same owner, so the published game may use all of them. A sound that's still silent")
+            print("for players is waiting for Roblox's review (see the check above).")
+            return
+        print("!!! Different owners: players get \"Requester does not have permission for Asset\" until")
+        print("!!! the uploading account shares each file with the game. Sharing them now...")
+        os.environ["ROBLOX_API_KEY"] = get_key()
+        share.main(["--universe", str(universe), "--luau", luau_path, "--force"])
+    except share.StopRun as e:
+        print(f"\nCouldn't make sure your game may use them: {e}")
+        print("Run share_assets_with_game.bat with your game's link to try again.")
+    except (EOFError, KeyboardInterrupt):
+        print("\nSkipped the game check.")
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Upload the Funkin images and sounds to Roblox.")
     p.add_argument("--folder", help="folder that holds images/ and audio/ (found by itself)")
@@ -874,6 +925,9 @@ def main(argv=None) -> int:
     p.add_argument("--wait-sounds", type=int, default=30, metavar="MINUTES",
                    help="after uploading, wait up to this many minutes for Roblox to approve the new "
                         "sounds and say which are ready (default 30; 0 skips the wait)")
+    p.add_argument("--game", help="your game's link or place ID: the uploader makes sure that game may "
+                        "use every picture and sound (asked once, then remembered)")
+    p.add_argument("--no-game", action="store_true", help="skip the step that checks your game may use them")
     p.add_argument("--api-base", default=os.environ.get("ROBLOX_ASSETS_API", DEFAULT_API_BASE),
                    help=argparse.SUPPRESS)
     args = p.parse_args(argv)
@@ -1161,6 +1215,8 @@ def main(argv=None) -> int:
         print("Run  upload_to_roblox.bat --check  later; publish once it shows none still in review.")
     if not failed and not rejected and not pending and not too_big and got == len(jobs) - skipped_listed:
         print("Everything is uploaded.")
+    # last: the published game may use them all (or they get shared with it)
+    make_game_able_to_use(args, progress, progress_path, luau_path, creator)
     return 0 if not failed else 1
 
 

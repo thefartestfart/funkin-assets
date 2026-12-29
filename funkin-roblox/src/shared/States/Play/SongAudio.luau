@@ -11,6 +11,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local Funkin = script.Parent.Parent.Parent
 local Assets = require(Funkin.Engine.Assets)
 local Names = require(Funkin.Engine.Names)
+local AssetAccess = require(Funkin.Engine.AssetAccess)
 -- songs longer than Roblox takes (7 minutes), cut into parts by tools/split_long_sounds.py
 local SoundParts = require(Funkin.Data.SoundParts) :: { [string]: { { key: string, start: number, switch: number } } }
 -- one-file song audios that run on past their music (see the module): where the song ends
@@ -96,6 +97,8 @@ local function warnSkipped(songName: string, key: string, part: string, why: str
 	end
 	reported[key] = true
 	warn(string.format("[Funkin] %s: the %s won't play (%s). File: %s", tostring(songName), part, why, key))
+	-- and why: who uploaded it and who owns this game
+	AssetAccess.explain(Assets.getSound(key), key)
 end
 local function reportMissing(songName: string, key: string?, part: string)
 	if key and Assets.hasSoundKey(key) and not Assets.hasRealSound(key) then
@@ -350,7 +353,7 @@ function SongAudio:_checkInst()
 					(meta and meta.songName) or "this song",
 					other.Name,
 					"vocals or part",
-					"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
+					"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; the next line says why"
 				)
 			end
 		end)
@@ -371,7 +374,7 @@ function SongAudio:_checkInst()
 				name,
 				key,
 				"music and vocals (one file)",
-				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; the next line says why"
 			)
 			o:_rebuild()
 		else
@@ -379,7 +382,7 @@ function SongAudio:_checkInst()
 				name,
 				key,
 				if o.isMix then "music and vocals (one file)" else "music",
-				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; the next line says why"
 			)
 		end
 	end)

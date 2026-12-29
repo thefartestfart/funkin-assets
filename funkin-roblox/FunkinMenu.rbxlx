@@ -157904,6 +157904,7 @@ return AtlasText
 
 local SoundService = game:GetService("SoundService")
 local Assets = require(script.Parent.Assets)
+local AssetAccess = require(script.Parent.AssetAccess)
 local Conductor = require(script.Parent.Conductor)
 
 local Audio = {}
@@ -158072,6 +158073,12 @@ function Audio.playMusic(
 	sound.Parent = getFolder()
 	if id then
 		sound:Play()
+		-- a track Roblox never sends: say why in the console (who uploaded it, who owns the game)
+		task.delay(8, function()
+			if sound.Parent and not sound.IsLoaded then
+				AssetAccess.explain(id, key)
+			end
+		end)
 	end
 	silent = id == nil
 	silentTime = 0
@@ -163538,6 +163545,92 @@ function Warm.count(): number
 end
 
 return Warm
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="3477">
+          <Properties>
+            <string name="Name">AssetAccess</string>
+            <string name="Source"><![CDATA[--!strict
+-- When a sound won't load in the published game ("Requester does not have permission for Asset"),
+-- this says why in the developer console, once per sound: it compares who uploaded the sound with
+-- who owns this game. Roblox only lets a game play a sound uploaded by another account (or group)
+-- once that account shares it with the game (tools\share_assets_with_game.bat, or the uploader,
+-- which now does it by itself). When both are the same owner, the sound is most likely still
+-- waiting for Roblox's review. In Studio a sound always plays for the account that uploaded it,
+-- which is why a song can work there and be silent for players.
+
+local AssetAccess = {}
+
+local told: { [string]: boolean } = {}
+
+local function ownerText(kind: any, id: any): string
+	local k = tostring(kind)
+	if string.find(k, "Group") then
+		return "group " .. tostring(id)
+	end
+	return "user " .. tostring(id)
+end
+
+-- soundId: "rbxassetid://123" (or just the number); name: the file's name, for the message
+function AssetAccess.explain(soundId: string?, name: string?)
+	local num = soundId and string.match(soundId, "(%d+)")
+	if not num or told[num] then
+		return
+	end
+	told[num] = true
+	task.spawn(function()
+		local okGame, gameOwner, gameKind = pcall(function()
+			return game.CreatorId, game.CreatorType
+		end)
+		local MarketplaceService = game:GetService("MarketplaceService")
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(tonumber(num) :: number, Enum.InfoType.Asset)
+		end)
+		local label = (name or "a sound") .. " (" .. num .. ")"
+		if not okGame or not gameOwner or gameOwner == 0 then
+			-- (in Studio before the place is published there is no owner to compare)
+			return
+		end
+		local game_ = ownerText(gameKind, gameOwner)
+		if not ok or type(info) ~= "table" or type(info.Creator) ~= "table" then
+			warn(
+				"[Funkin] "
+					.. label
+					.. " won't load, and Roblox won't say who uploaded it. This game belongs to "
+					.. game_
+					.. ". If the sounds were uploaded by another account, run tools\\share_assets_with_game.bat with this game's link."
+			)
+			return
+		end
+		local c = info.Creator
+		local assetOwner = c.CreatorTargetId or c.Id
+		local assetKind = c.CreatorType
+		local same = tostring(assetOwner) == tostring(gameOwner)
+			and (string.find(tostring(assetKind), "Group") ~= nil) == (string.find(tostring(gameKind), "Group") ~= nil)
+		if same then
+			warn(
+				"[Funkin] "
+					.. label
+					.. " won't load. It was uploaded by "
+					.. game_
+					.. ", which also owns this game, so it is most likely still waiting for Roblox's review (run tools\\check_and_fix_assets.bat to see)."
+			)
+		else
+			warn(
+				"[Funkin] "
+					.. label
+					.. " won't load: it was uploaded by "
+					.. ownerText(assetKind, assetOwner)
+					.. ", but this game belongs to "
+					.. game_
+					.. ". Roblox lets a game use another account's sound only once that account shares it: run tools\\share_assets_with_game.bat with this game's link (with the uploading account's API key)."
+			)
+		end
+	end)
+end
+
+return AssetAccess
 ]]></string>
           </Properties>
         </Item>
@@ -209664,6 +209757,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local Funkin = script.Parent.Parent.Parent
 local Assets = require(Funkin.Engine.Assets)
 local Names = require(Funkin.Engine.Names)
+local AssetAccess = require(Funkin.Engine.AssetAccess)
 -- songs longer than Roblox takes (7 minutes), cut into parts by tools/split_long_sounds.py
 local SoundParts = require(Funkin.Data.SoundParts) :: { [string]: { { key: string, start: number, switch: number } } }
 -- one-file song audios that run on past their music (see the module): where the song ends
@@ -209749,6 +209843,8 @@ local function warnSkipped(songName: string, key: string, part: string, why: str
 	end
 	reported[key] = true
 	warn(string.format("[Funkin] %s: the %s won't play (%s). File: %s", tostring(songName), part, why, key))
+	-- and why: who uploaded it and who owns this game
+	AssetAccess.explain(Assets.getSound(key), key)
 end
 local function reportMissing(songName: string, key: string?, part: string)
 	if key and Assets.hasSoundKey(key) and not Assets.hasRealSound(key) then
@@ -210003,7 +210099,7 @@ function SongAudio:_checkInst()
 					(meta and meta.songName) or "this song",
 					other.Name,
 					"vocals or part",
-					"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
+					"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; the next line says why"
 				)
 			end
 		end)
@@ -210024,7 +210120,7 @@ function SongAudio:_checkInst()
 				name,
 				key,
 				"music and vocals (one file)",
-				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; the next line says why"
 			)
 			o:_rebuild()
 		else
@@ -210032,7 +210128,7 @@ function SongAudio:_checkInst()
 				name,
 				key,
 				if o.isMix then "music and vocals (one file)" else "music",
-				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; a newly uploaded sound plays only once Roblox approves it"
+				"Roblox wouldn't send it after " .. FETCH_TRIES .. " tries; the next line says why"
 			)
 		end
 	end)
@@ -225290,7 +225386,7 @@ local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
 -- which build this is, in a corner of the main menu (so a player can tell an old place file apart)
-local BUILD = "BUILD SINCE-AE AF"
+local BUILD = "BUILD SINCE-AF AG"
 local buildLabel: any = nil
 local panel: Frame? = nil -- the box behind a popup
 local bar: Frame? = nil -- the strip behind the line at the top

@@ -7,6 +7,7 @@
 
 local SoundService = game:GetService("SoundService")
 local Assets = require(script.Parent.Assets)
+local AssetAccess = require(script.Parent.AssetAccess)
 local Conductor = require(script.Parent.Conductor)
 
 local Audio = {}
@@ -175,6 +176,12 @@ function Audio.playMusic(
 	sound.Parent = getFolder()
 	if id then
 		sound:Play()
+		-- a track Roblox never sends: say why in the console (who uploaded it, who owns the game)
+		task.delay(8, function()
+			if sound.Parent and not sound.IsLoaded then
+				AssetAccess.explain(id, key)
+			end
+		end)
 	end
 	silent = id == nil
 	silentTime = 0
