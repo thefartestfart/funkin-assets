@@ -405,6 +405,14 @@ function Play:applyMiddlescroll()
 	end
 end
 
+-- a miss's sound (missnote1-3), unless Options > Miss Sounds is off
+function Play:playMissSound(volume: number)
+	if Preferences.missSounds == false then
+		return
+	end
+	Audio.playOnce("missnote" .. math.random(1, 3), volume)
+end
+
 -- Options > Show Opponent Notes (read each frame, so turning it off from the pause menu works at once)
 function Play:opponentNotesShown(): boolean
 	return Preferences.middlescrollOpponentNotes ~= false
@@ -1195,7 +1203,7 @@ function Play:onNoteMiss(n: any)
 	self:applyScore(-100, "miss", HEALTH_MISS_PENALTY, true)
 	self:playComboDropAnimation(comboBefore)
 	self:myVoices(0)
-	Audio.playOnce("missnote" .. math.random(1, 3), 0.5 + math.random() * 0.1)
+	self:playMissSound(0.5 + math.random() * 0.1)
 	if self.vs then
 		self.vs:localMiss(n)
 	end
@@ -1224,7 +1232,7 @@ function Play:ghostNoteMiss(direction: number)
 		self.vs:fairGhost()
 	end
 	self:myVoices(0)
-	Audio.playOnce("missnote" .. math.random(1, 3), 0.1 + math.random() * 0.1)
+	self:playMissSound(0.1 + math.random() * 0.1)
 	if self.vs then
 		self.vs:ghost(direction)
 	end
@@ -1436,7 +1444,7 @@ function Play:processNotes(dt: number)
 				end
 				self:playComboDropAnimation(comboBefore)
 				self:myVoices(0)
-				Audio.playOnce("missnote" .. math.random(1, 3), 0.5 + math.random() * 0.1)
+				self:playMissSound(0.5 + math.random() * 0.1)
 			end
 		end
 	end

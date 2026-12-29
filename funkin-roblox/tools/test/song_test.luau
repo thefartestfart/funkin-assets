@@ -667,6 +667,24 @@ end
 
 ------------------------------------------------------------------ gameplay scenario
 local States = funkin:FindFirstChild("States")
+-- ARROWS=1: the phone's arrow buttons layout (Options > Mobile Controls: Arrows)
+if process.env.ARROWS then
+	local MC = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("MobileControls"))
+	MC.isArrowMode = function()
+		return true
+	end
+end
+-- every miss sound played is logged (to check Options > Miss Sounds)
+do
+	local AudioMod = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Audio"))
+	local orig = AudioMod.playOnce
+	AudioMod.playOnce = function(key, ...)
+		if string.sub(tostring(key), 1, 8) == "missnote" then
+			out("MISS SOUND " .. tostring(key))
+		end
+		return orig(key, ...)
+	end
+end
 -- PREFS=key=value,...: set options before the song (true/false/numbers), e.g. PREFS=downscroll=true
 if process.env.PREFS then
 	local Prefs = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Preferences"))

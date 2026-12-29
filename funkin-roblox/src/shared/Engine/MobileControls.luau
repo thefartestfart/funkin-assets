@@ -84,9 +84,7 @@ end
 MobileControls.isArrowMode = arrowMode
 
 -- the lane under a point: the screen split in four from left to right; with the arrow buttons, the
--- arrow whose button is there (FunkinHitbox's transparent notes: a box 1.35 times as wide as the
--- arrow's doubled width, from 220 above the arrow down past the bottom; where two boxes meet, the
--- nearer arrow)
+-- nearest arrow (each arrow's button is its whole column, so no tap falls between buttons)
 local function laneAt(p: Vector2): number?
 	if p.X < 0 or p.X > GAME_W or p.Y < 0 or p.Y > GAME_H then
 		return nil
@@ -527,14 +525,16 @@ function MobileControls.followStrums(line: any?)
 	end
 	if arrows and line and line.strums and line.laneCenterX then
 		local hints = {}
-		local k = line.modScaleX or 1
 		for d = 0, 3 do
 			local st = line.strums[d + 1]
 			if st then
+				-- each arrow's button is its whole column, top to bottom: a tap goes to the nearest
+				-- arrow wherever it lands, so small note skins (Sonic Party Hard's) and the 4:3 songs
+				-- get buttons as big as any other
 				hints[d + 1] = {
 					cx = line:laneCenterX(d),
-					halfW = st.width * k * 2 * 1.35 / 2,
-					top = st.y - 220,
+					halfW = math.huge,
+					top = -math.huge,
 				}
 			end
 		end

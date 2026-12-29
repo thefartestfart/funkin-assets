@@ -276,6 +276,14 @@ function PreferencesMenu:createPrefItems()
 		end,
 		Preferences.keybindHint
 	)
+	self:createPrefItemCheckbox(
+		"Miss Sounds",
+		"When off, missing a note makes no sound.",
+		function(value)
+			Preferences.missSounds = value
+		end,
+		Preferences.missSounds
+	)
 	self:createPrefItemPercentage(
 		"Strumline Background",
 		"Show a semi-transparent background behind the strumline.",

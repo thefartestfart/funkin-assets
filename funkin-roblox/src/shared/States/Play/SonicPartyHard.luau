@@ -591,6 +591,8 @@ end
 
 function SonicPartyHard:renderHud(camera: any)
 	local play = self.play
+	-- (with the phone's arrow buttons your arrows sit at the bottom, so the panel would stand empty)
+	self.panel.visible = not play.arrowControls
 	self.panel:render(camera)
 	-- the fill: the opponent's colour left of the split, the player's right of it (the split measured
 	-- against the video at full health / 2)

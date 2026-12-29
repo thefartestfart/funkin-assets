@@ -37,6 +37,7 @@ local DEFAULTS = {
 	popupX = 0,
 	popupY = 0,
 	keybindHint = true,
+	missSounds = true,
 }
 
 local Preferences = {
@@ -83,6 +84,8 @@ local Preferences = {
 	popupY = 0,
 	-- the keys of your four lanes shown by your arrows for 3 seconds when a song starts (KeybindHint)
 	keybindHint = true,
+	-- the sound a missed note makes (missnote1-3); off: misses are quiet
+	missSounds = true,
 }
 
 -- back to the defaults (CLEAR SAVE DATA)
