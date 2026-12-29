@@ -469,6 +469,7 @@ local function press(action)
 end
 
 local t = 0
+local traceHook = nil
 local function step(seconds)
 	local frames = math.floor(seconds * 60 + 0.5)
 	for _ = 1, frames do
@@ -479,6 +480,9 @@ local function step(seconds)
 			end
 		end
 		runService.RenderStepped:Fire(1 / 60)
+		if traceHook then
+			traceHook()
+		end
 	end
 end
 
@@ -663,6 +667,15 @@ end
 
 ------------------------------------------------------------------ gameplay scenario
 local States = funkin:FindFirstChild("States")
+do
+	local fpMod = mockRequire(States:FindFirstChild("Freeplay"))
+	local orig = fpMod.new
+	fpMod.new = function(...)
+		local f = orig(...)
+		fpMod.lastInstance = f
+		return f
+	end
+end
 local Play = mockRequire(States:FindFirstChild("Play"))
 local Conductor = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Conductor")).instance
 local current = nil
@@ -711,10 +724,30 @@ local function chars()
 		if c then
 			local kind = if c.placeOnStage then "real" else "box"
 			local anim = if c.getCurrentAnimation then c:getCurrentAnimation() else ""
-			table.insert(parts, slot .. "=" .. c.charId .. "(" .. kind .. (if anim ~= "" then ":" .. anim else "") .. ")")
+			local part = c.curPart
+			local fr = if part and part.animIndex then "#" .. tostring(part.animIndex) .. (if part.paused then "p" else "") else ""
+			table.insert(parts, slot .. "=" .. c.charId .. "(" .. kind .. (if anim ~= "" then ":" .. anim .. fr else "") .. ")")
 		end
 	end
 	return " chars=" .. table.concat(parts, ",")
+end
+-- TRACE=from,to: every 4th frame between those steps, the characters' animations and frames
+if process.env.TRACE then
+	local a, b = string.match(process.env.TRACE, "(%d+),(%d+)")
+	local n = 0
+	traceHook = function()
+		local Cond = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Conductor"))
+		local inst = Cond.instance
+		if current and inst and inst.currentStep >= tonumber(a) and inst.currentStep <= tonumber(b) then
+			n += 1
+			if process.env.TRACE_SHOTS and n % 4 == 0 then
+				dumpFrame(string.format("tr%04d.txt", n // 4))
+			end
+			if n % 4 == 0 then
+				out(string.format("TRACE step=%.2f pos=%d%s", inst.currentStepTime or inst.currentStep, inst.songPosition or 0, chars()))
+			end
+		end
+	end
 end
 
 local function state()
@@ -789,6 +822,18 @@ press("UI_DOWN")
 step(0.3)
 press("ACCEPT")
 step(4)
+-- FREEPLAY_KEYS=UI_DOWN,UI_LEFT,...: press these in Freeplay one by one and log the picked song
+if process.env.FREEPLAY_KEYS then
+	local fpMod = mockRequire(States:FindFirstChild("Freeplay"))
+	for key in string.gmatch(process.env.FREEPLAY_KEYS, "[^,]+") do
+		press(key)
+		step(0.4)
+		local fp = fpMod.lastInstance
+		local cap = fp and fp:currentCapsule()
+		out(string.format("FP %s -> sel=%s song=%s diff=%s", key, tostring(fp and fp.curSelected), tostring(cap and cap.freeplayData and cap.freeplayData.data.id), tostring(fp and fp.currentDifficulty)))
+	end
+	process.exit(0)
+end
 -- FREEPLAY_SHOT=1: a picture of the Freeplay list before a song is picked
 if process.env.FREEPLAY_SHOT then
 	dumpFrame("freeplay.txt")

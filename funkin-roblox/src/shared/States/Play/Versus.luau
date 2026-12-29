@@ -419,6 +419,9 @@ function Versus:processOpponent(dt: number, songPos: number)
 			if dad and dad.singTimer then
 				dad.singTimer = math.max(dad.singTimer, 0.1)
 			end
+			-- a real character keeps singing to the hold's end too, the way their own engine does it
+			-- (Psych restarts the pose each step, Codename holds it), as in a solo song
+			play:keepSinging(h, "dad")
 		end
 	end
 end

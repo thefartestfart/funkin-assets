@@ -184384,7 +184384,9 @@ function Freeplay:changeDiff(change: number?, force: boolean?)
 	end
 	self:setDifficulty(difficultiesAvailable[index + 1])
 
-	if daSong and not table.find(songDifficulties, self.currentDifficulty) then
+	-- (the newest update's songs are listed on every difficulty, so the selection stays on them and
+	-- the list scrolls past them; picking one plays its own difficulty, see capsuleOnOpenDefault)
+	if daSong and not daSong:isNew() and not table.find(songDifficulties, self.currentDifficulty) then
 		self.curSelected = self:findClosestDiff(self.currentDifficulty)
 		cur = self:currentCapsule()
 		daSong = cur and cur.freeplayData
@@ -216784,6 +216786,9 @@ function Versus:processOpponent(dt: number, songPos: number)
 			if dad and dad.singTimer then
 				dad.singTimer = math.max(dad.singTimer, 0.1)
 			end
+			-- a real character keeps singing to the hold's end too, the way their own engine does it
+			-- (Psych restarts the pose each step, Codename holds it), as in a solo song
+			play:keepSinging(h, "dad")
 		end
 	end
 end
@@ -225036,7 +225041,7 @@ local challengeTab: any = nil -- Freeplay's CHALLENGE tab
 local tabButton: TextButton? = nil
 local flashUntil = 0
 -- which build this is, in a corner of the main menu (so a player can tell an old place file apart)
-local BUILD = "BUILD SINCE-AC AD"
+local BUILD = "BUILD SINCE-AD AE"
 local buildLabel: any = nil
 local panel: Frame? = nil -- the box behind a popup
 local bar: Frame? = nil -- the strip behind the line at the top

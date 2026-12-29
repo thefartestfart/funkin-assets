@@ -1308,7 +1308,9 @@ function Freeplay:changeDiff(change: number?, force: boolean?)
 	end
 	self:setDifficulty(difficultiesAvailable[index + 1])
 
-	if daSong and not table.find(songDifficulties, self.currentDifficulty) then
+	-- (the newest update's songs are listed on every difficulty, so the selection stays on them and
+	-- the list scrolls past them; picking one plays its own difficulty, see capsuleOnOpenDefault)
+	if daSong and not daSong:isNew() and not table.find(songDifficulties, self.currentDifficulty) then
 		self.curSelected = self:findClosestDiff(self.currentDifficulty)
 		cur = self:currentCapsule()
 		daSong = cur and cur.freeplayData
