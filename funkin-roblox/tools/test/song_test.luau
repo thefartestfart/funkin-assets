@@ -470,6 +470,8 @@ end
 
 local t = 0
 local traceHook = nil
+local current = nil -- the Play state (set when a song starts)
+
 local function step(seconds)
 	local frames = math.floor(seconds * 60 + 0.5)
 	for _ = 1, frames do
@@ -480,6 +482,10 @@ local function step(seconds)
 			end
 		end
 		runService.RenderStepped:Fire(1 / 60)
+		-- GODMODE=1: the health never drops below half, so a long song can be looked at to its end
+		if process.env.GODMODE and current and current.health then
+			current.health = math.max(current.health, 1)
+		end
 		if traceHook then
 			traceHook()
 		end
@@ -703,7 +709,7 @@ do
 end
 local Play = mockRequire(States:FindFirstChild("Play"))
 local Conductor = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Conductor")).instance
-local current = nil
+current = nil
 local origNew = Play.new
 Play.new = function(manager, args)
 	-- PLAY_SONG / PLAY_VAR: play another song and variation than the one picked in Freeplay

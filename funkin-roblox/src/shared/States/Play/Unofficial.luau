@@ -1,0 +1,217 @@
+--!strict
+-- Vs Sonic.exe Unofficial (a Psych Engine 1.0 build with its own engine changes; Stephano asked for all
+-- its songs). tools/unoff_convert.py turns its charts, characters and stages into the port's, and
+-- writes the camera spots, stage changes and character swaps as the port's own events. The rest of
+-- the engine and scripts the songs use goes through the chart's UnoffEvent events, handled here:
+--
+--   Tweening Camera          camGame.targetOffset tweened to x, y (seconds, ease)
+--   Set Character Offset     the engine's camera lean: the camera moves this far toward the way the
+--                            character it looks at sings
+--   idleSuffix               Psych's boyfriend.idleSuffix (Triple Trouble's -knux idle)
+--   FlashCamera, Flash       a flash of a colour over the game
+--   Screen Shake             the game and HUD cameras shake (duration, intensity)
+--   TooSlowStatic,           a burst of static over the screen (the Rerun port's own static)
+--   TripleTStatic
+--   Jumpscare, EXEJumpscare  the jumpscares (the Rerun port's own pictures)
+--   (Yourself)               the opponent copies Boyfriend's poses until beat 191
+--
+-- The static, phantom and ring notes and the HUD come from the Rerun port (SonicExe.luau), which takes
+-- these songs too. Anything else is left for the songs' own scripts, still to be rewritten.
+
+local Funkin = script.Parent.Parent.Parent
+local Clock = require(Funkin.Engine.Clock)
+local Conductor = require(Funkin.Engine.Conductor)
+local Preferences = require(Funkin.Engine.Preferences)
+local ScreenFx = require(Funkin.Engine.ScreenFx)
+
+local Ease = Clock.Ease :: any
+
+local SONGS = {
+	["too-slow-unofficial"] = true,
+	["you-cant-run-unofficial"] = true,
+	["triple-trouble-unofficial"] = true,
+	["final-escape-unofficial"] = true,
+	["yourself-unofficial"] = true,
+}
+local SLOTS = { bf = "boy", boyfriend = "boy", dad = "dad", gf = "girl", girlfriend = "girl" }
+local JUMP_KINDS = { [""] = "sonic", sonic = "sonic", tails = "tails", knuckles = "knuckles", eggman = "eggman" }
+
+local Unofficial = {}
+Unofficial.__index = Unofficial
+
+function Unofficial.wants(play: any): boolean
+	return SONGS[play.songId or ""] == true and not play.customVersus
+end
+
+function Unofficial.new(play: any, exe: any?): any
+	local self = setmetatable({}, Unofficial) :: any
+	self.play = play
+	self.exe = exe
+	self.fx = ScreenFx.new(play.gameLayer, 1999990)
+	self.tweens = {}
+	self:reset()
+	return self
+end
+
+function Unofficial:reset()
+	for _, h in self.tweens do
+		if h and h.cancel then
+			h:cancel()
+		end
+	end
+	self.tweens = {}
+	self.offset = { x = 0, y = 0 }
+	self.lean = { x = 0, y = 0 }
+	self.leanBy = { boy = 25, dad = 25, girl = 25 }
+	self.focus = "dad"
+	self.middle = false
+end
+
+function Unofficial:tween(name: string, box: any, props: { [string]: number }, secs: number, ease: any?)
+	if self.tweens[name] then
+		self.tweens[name]:cancel()
+	end
+	local from = {}
+	for k in props do
+		from[k] = box[k]
+	end
+	self.tweens[name] = self.play.clock:tween(math.max(secs, 0), 0, 1, ease, function(k)
+		for key, to in props do
+			box[key] = from[key] + (to - from[key]) * k
+		end
+	end)
+end
+
+local function nums(s: string): { number }
+	local out = {}
+	for n in string.gmatch(s or "", "-?%d+%.?%d*") do
+		table.insert(out, tonumber(n) :: number)
+	end
+	return out
+end
+
+local function words(s: string): { string }
+	local out = {}
+	for w in string.gmatch(s or "", "[^,]+") do
+		table.insert(out, (string.gsub(w, "^%s*(.-)%s*$", "%1")))
+	end
+	return out
+end
+
+local function hex(s: string): Color3
+	s = string.gsub(s or "", "^0x", "")
+	s = string.gsub(s, "^#", "")
+	if #s == 8 then
+		s = string.sub(s, 3)
+	end
+	local n = tonumber(s, 16) or 0xFFFFFF
+	return Color3.fromRGB(bit32.rshift(n, 16) % 256, bit32.rshift(n, 8) % 256, n % 256)
+end
+
+function Unofficial:songEvent(e: any)
+	if e.kind ~= "UnoffEvent" then
+		return
+	end
+	local play = self.play
+	local v = e.value or {}
+	local name, v1, v2 = tostring(v.name or ""), tostring(v.v1 or ""), tostring(v.v2 or "")
+	if name == "section" then
+		self.focus = SLOTS[v1] or "dad"
+		self.middle = v2 == "middle"
+	elseif name == "Tweening Camera" then
+		local xy, how = nums(v1), words(v2)
+		local secs = tonumber(how[1]) or 0
+		self:tween("offset", self.offset, { x = xy[1] or 0, y = xy[2] or 0 }, secs, Ease[how[2] or "linear"])
+	elseif name == "Set Character Offset" then
+		local slot = SLOTS[string.lower(v1)]
+		if slot then
+			self.leanBy[slot] = tonumber(v2) or 0
+		end
+	elseif name == "idleSuffix" then
+		local c = play.stage:getCharacter(SLOTS[v1] or "boy")
+		if c then
+			c.idleSuffix = v2
+		end
+	elseif name == "FlashCamera" or name == "Flash" then
+		if Preferences.flashingLights ~= false then
+			local w = words(v1)
+			self.fx:flash(hex(w[1] or "FFFFFF"), tonumber(v2) or tonumber(w[2]) or 1, nil, true)
+		end
+	elseif name == "Screen Shake" then
+		local a, b = nums(v1), nums(v2)
+		if a[1] and a[2] then
+			play.camGame:shake(a[2], a[1])
+		end
+		if b[1] and b[2] and play.camHUD and play.camHUD.shake then
+			play.camHUD:shake(b[2], b[1])
+		end
+	elseif name == "TooSlowStatic" or name == "TripleTStatic" then
+		if self.exe and self.exe.triggerStatic then
+			self.exe:triggerStatic()
+		end
+	elseif name == "Jumpscare" or name == "EXEJumpscare" or name == "EXEJumscareBIG" then
+		local kind = JUMP_KINDS[string.lower(v1)]
+		if kind and self.exe and self.exe.jumpscare then
+			self.exe:jumpscare(kind)
+		end
+	end
+end
+
+function Unofficial:update(dt: number, _songPos: number)
+	self.fx:update(dt)
+	-- Yourself (stages/yourself.lua): until beat 191 the opponent is Boyfriend's reflection, playing
+	-- whatever Boyfriend plays
+	local play = self.play
+	if play.songId == "yourself-unofficial" and Conductor.instance.currentBeat < 191 then
+		local boy, dad = play.stage:getCharacter("boy"), play.stage:getCharacter("dad")
+		if boy and dad and dad.playAnimation and boy.curName and dad.curName ~= boy.curName then
+			if dad:hasAnimation(boy.curName) then
+				dad:playAnimation(boy.curName, true, true)
+			end
+		end
+		if dad then
+			dad.holdTimer = 0
+		end
+	end
+	-- the camera lean: toward the way the character the camera looks at sings
+	local tx, ty = 0, 0
+	if not self.middle then
+		local c = self.play.stage:getCharacter(self.focus)
+		local by = self.leanBy[self.focus] or 0
+		local anim = c and c.curName or ""
+		if string.find(anim, "^singLEFT") then
+			tx = -by
+		elseif string.find(anim, "^singDOWN") then
+			ty = by
+		elseif string.find(anim, "^singUP") then
+			ty = -by
+		elseif string.find(anim, "^singRIGHT") then
+			tx = by
+		end
+	end
+	local k = 1 - (1 - 0.1) ^ (dt * 60)
+	self.lean.x += (tx - self.lean.x) * k
+	self.lean.y += (ty - self.lean.y) * k
+	local cam = self.play.camGame
+	cam.targetOffsetX = self.offset.x + self.lean.x
+	cam.targetOffsetY = self.offset.y + self.lean.y
+end
+
+function Unofficial:prefetch() end
+function Unofficial:onTime(_beat: number, _step: number) end
+function Unofficial:playerNoteHit(_n: any) end
+function Unofficial:playerNoteMiss(_n: any) end
+function Unofficial:render(_camera: any) end
+function Unofficial:renderHud(_camera: any) end
+function Unofficial:setVisible(_on: boolean) end
+
+function Unofficial:destroy()
+	self:reset()
+	self.fx:destroy()
+	local cam = self.play.camGame
+	if cam then
+		cam.targetOffsetX, cam.targetOffsetY = 0, 0
+	end
+end
+
+return Unofficial

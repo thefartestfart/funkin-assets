@@ -2,6 +2,11 @@
 -- badge, whatever difficulty is picked (a song without that difficulty plays its own first one).
 -- Change this list for each update.
 return {
+	"too-slow-unofficial",
+	"you-cant-run-unofficial",
+	"triple-trouble-unofficial",
+	"final-escape-unofficial",
+	"yourself-unofficial",
 	"green-sun",
 	"green-sun-luis",
 	"ultra-sonic-blast",

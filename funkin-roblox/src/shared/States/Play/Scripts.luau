@@ -14,6 +14,7 @@
 --   the Arby's mod (Psych Engine): its stage, intro and HUD scripts, in Arbys.luau
 --   Sonic Party Hard (Psych Engine): its 4:3 screen, HUD, stage, song scripts and intro video, in SonicPartyHard.luau
 --   green exe (Codename Engine): Green Sun and its Luis mix, camera, silhouettes and HUD, in GreenExe.luau
+--   Vs Sonic.exe Unofficial (Psych Engine): its camera, stage changes and events, in Unofficial.luau
 --   the base game's other stage and character scripts (lightning, train, limo, dark characters), in BaseStages.luau
 
 local Funkin = script.Parent.Parent.Parent
@@ -28,6 +29,7 @@ local Miku = require(script.Parent.Miku)
 local Arbys = require(script.Parent.Arbys)
 local SonicPartyHard = require(script.Parent.SonicPartyHard)
 local GreenExe = require(script.Parent.GreenExe)
+local Unofficial = require(script.Parent.Unofficial)
 local Sky = require(script.Parent.Sky)
 local Rerun = require(script.Parent.Rerun)
 local Nene = require(script.Parent.Nene)
@@ -247,6 +249,12 @@ function Scripts.attach(play: any): any
 	if GreenExe.wants(play) then
 		self.gexe = GreenExe.new(play)
 		table.insert(self.extra, self.gexe)
+	end
+	-- Vs Sonic.exe Unofficial (Psych Engine): its camera, stage changes and events (the Rerun port's
+	-- SonicExe.luau does its note kinds, static and jumpscares)
+	if Unofficial.wants(play) then
+		self.unofficial = Unofficial.new(play, self.exe)
+		table.insert(self.extra, self.unofficial)
 	end
 
 	-- the "Lyrics" event of songs from other mods (Nerves, Too Slow, Prey, Final Escape)

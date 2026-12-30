@@ -1,0 +1,864 @@
+"""Turns songs of "Vs Sonic.exe Unofficial" (a Psych Engine 1.0 build with its own engine changes) into a
+V-Slice style mod folder the port's build reads.
+
+usage: python3 -I unoff_convert.py <the game's folder (unofficial-windows-hotfix4b)> <resources folder> <output folder>
+
+The game keeps all its data (charts, characters, stage and event scripts) inside "Vs Sonic.exe"; the
+resources folder is what tools/unoff_resmap.py took out of it (contents_<folder>_<path> files). The
+pictures and the music are in the game's folders (contents/<FOLDER>/images, songs).
+
+Each song gets its own id (<song>-unofficial) so it sits next to the Rerun port's song of the same name.
+Characters end in -unoff, the stages are <stage>Unoff, and the pictures go under images/unoff.
+
+What is converted here (the rest of each song's scripts is rewritten by hand in
+src/shared/States/Play/Unofficial.luau, which reads the chart's UnoffEvent events):
+  - the chart (Psych 1.0: lanes 0-3 are the player's), its note kinds (Static, Phantom, Ring, Alt
+    Animation, No Animation, Hey!) and the engine's own events
+  - the camera: this engine points it at fixed spots from data/<song>/camerasettings.json (BFx, DADx,
+    MiddleX...), not at the characters; each section's spot becomes a FocusCamera event, cameracenter
+    and Set customCamera Position change them
+  - the stages: the picture lists at the top of each stage script, and the stage changes (TT's
+    tripletroublebgchange, YCR's stageMode) as extra stages with ChangeStage events
+  - the characters, Sparrow sheets and Animate atlases (frame labels or symbols)
+"""
+import ast
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+GAME, RES, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+SM = os.path.join(GAME, "contents", "STORY MODE")
+IMG_ROOTS = [os.path.join(SM, "images"), os.path.join(GAME, "assets", "shared", "images")]
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build_assets as B  # noqa: E402  (its Animate atlas readers)
+from PIL import Image  # noqa: E402
+
+# the user's censored pictures (blood painted black), by the picture's path in the mod
+OVERRIDES = {}
+ov_file = os.path.join(HERE, "unoff_overrides.json")
+if os.path.isfile(ov_file):
+    OVERRIDES = json.load(open(ov_file, encoding="utf-8"))
+
+
+def load(p):
+    with open(p, encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def res(rel):
+    """a resource file by its path in the mod (e.g. story_mode/data/too_slow/too_slow.json)"""
+    name = "contents_" + re.sub(r"[ /\-\.]", "_", rel.rsplit(".", 1)[0]).lower() + "." + rel.rsplit(".", 1)[1]
+    p = os.path.join(RES, name)
+    return p if os.path.isfile(p) else None
+
+
+def save(rel, data):
+    p = os.path.join(OUT, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+
+
+def find_image(path):
+    for root in IMG_ROOTS:
+        for ext in (".webp", ".png"):
+            p = os.path.join(root, path + ext)
+            if os.path.isfile(p):
+                return p
+    return None
+
+
+def find_atlas(path):
+    for root in IMG_ROOTS:
+        p = os.path.join(root, path)
+        if os.path.isdir(p):
+            return p
+    return None
+
+
+def to_png(src, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    Image.open(src).convert("RGBA").save(dst)
+
+
+COPIED = {}
+
+
+def clean_rel(path):
+    """the picture's name in the port: spaces to _, and bf / gf in names as boy / girl"""
+    rel = "unoff/" + path.replace(" ", "_")
+    return re.sub(r"(?<![a-z])gf", "girl", re.sub(r"(?<![a-z])bf", "boy", rel))
+
+
+def copy_image(path, sparrow=False):
+    """the picture (and its .xml) under images/unoff; gives (asset path, width, height)"""
+    if path in COPIED:
+        return COPIED[path]
+    src = OVERRIDES.get(path) or find_image(path)
+    if not src:
+        print("!! missing picture", path)
+        COPIED[path] = (None, 0, 0)
+        return COPIED[path]
+    rel = clean_rel(path)
+    to_png(src, os.path.join(OUT, "images", rel + ".png"))
+    if sparrow:
+        xml = os.path.splitext(find_image(path))[0] + ".xml"
+        if os.path.isfile(xml):
+            txt = open(xml, encoding="utf-8-sig").read().replace(".webp", ".png")
+            with open(os.path.join(OUT, "images", rel + ".xml"), "w", encoding="utf-8") as f:
+                f.write(txt)
+        else:
+            print("!! missing sheet", path + ".xml")
+    w, h = Image.open(src).size
+    COPIED[path] = (rel, w, h)
+    return COPIED[path]
+
+
+def copy_atlas(path):
+    """an Animate atlas folder: Animation.json and spritemaps (from the program's resources when the
+    folder only holds the pictures)"""
+    folder = find_atlas(path)
+    rel = clean_rel(path)
+    dst = os.path.join(OUT, "images", rel)
+    os.makedirs(dst, exist_ok=True)
+    key = re.sub(r"[ /\-\.]", "_", path).lower()
+    anim = os.path.join(folder, "Animation.json")
+    if not os.path.isfile(anim):
+        anim = os.path.join(RES, f"contents_story_mode_images_{key}_animation.json")
+    shutil.copyfile(anim, os.path.join(dst, "Animation.json"))
+    i = 1
+    while True:
+        pic = OVERRIDES.get(f"{path}/spritemap{i}") or os.path.join(folder, f"spritemap{i}.webp")
+        if not os.path.isfile(pic):
+            pic = os.path.join(folder, f"spritemap{i}.png")
+        if not os.path.isfile(pic):
+            break
+        sm = os.path.join(folder, f"spritemap{i}.json")
+        if not os.path.isfile(sm):
+            sm = os.path.join(RES, f"contents_story_mode_images_{key}_spritemap{i}.json")
+        data = load(sm)
+        data.setdefault("meta", {})["image"] = f"spritemap{i}.png"
+        with open(os.path.join(dst, f"spritemap{i}.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        to_png(pic, os.path.join(dst, f"spritemap{i}.png"))
+        i += 1
+    return rel, dst
+
+
+def atlas_info(dst):
+    """(labels on the main timeline, the main timeline's whole box (x0, y0, w, h), symbol names)"""
+    anim = load(os.path.join(dst, "Animation.json"))
+    sizes = {}
+    for fn in os.listdir(dst):
+        if fn.startswith("spritemap") and fn.endswith(".json"):
+            for sp in (x["SPRITE"] for x in load(os.path.join(dst, fn))["ATLAS"]["SPRITES"]):
+                sizes[sp["name"]] = (sp["h"], sp["w"]) if sp.get("rotated") else (sp["w"], sp["h"])
+    symbols = {x["SN"]: x for x in anim.get("SD", {}).get("S", [])}
+    labels = set()
+    for layer in anim["AN"]["TL"].get("L", []):
+        for fr in layer.get("FR", []):
+            if fr.get("N"):
+                labels.add(fr["N"])
+
+    def box(tl, frames=None):
+        x0 = y0 = math.inf
+        x1 = y1 = -math.inf
+        for i in (frames if frames is not None else range(B.timeline_length(tl))):
+            pieces = []
+            B.flatten_timeline(tl, i, symbols, [1, 0, 0, 1, 0, 0], 1.0, (1.0, 1.0, 1.0), pieces, set())
+            for name, m, *_ in pieces:
+                if name not in sizes:
+                    continue
+                w, h = sizes[name]
+                for px, py in ((0, 0), (w, 0), (0, h), (w, h)):
+                    x, y = m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5]
+                    x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+        if x0 == math.inf:
+            return 0, 0, 0, 0
+        return x0, y0, x1 - x0, y1 - y0
+
+    spans = {}
+    for layer in anim["AN"]["TL"].get("L", []):
+        for fr in layer.get("FR", []):
+            if fr.get("N"):
+                spans[fr["N"]] = range(fr["I"], fr["I"] + fr["DU"])
+    return labels, box(anim["AN"]["TL"]), symbols, box, spans, anim["AN"]["TL"]
+
+
+def first_frame(xml_path, prefix):
+    root = ET.parse(xml_path).getroot()
+    for st in root.iter("SubTexture"):
+        if st.get("name", "").startswith(prefix):
+            w, h = int(float(st.get("width"))), int(float(st.get("height")))
+            return int(float(st.get("frameWidth", w))), int(float(st.get("frameHeight", h)))
+    st = next(root.iter("SubTexture"))
+    w, h = int(float(st.get("width"))), int(float(st.get("height")))
+    return int(float(st.get("frameWidth", w))), int(float(st.get("frameHeight", h)))
+
+
+# ------------------------------------------------------------------ characters
+NAME_FIX = {"bf": "boy", "gf": "girl", "boyfriend": "boy", "girlfriend": "girl"}
+
+
+def char_id(psych):
+    words = re.split(r"[ \-\.]+", psych.lower())
+    words = [re.sub(r"^bf", "boy", re.sub(r"^gf", "girl", w)) for w in words]
+    return "-".join(NAME_FIX.get(w, w) for w in words if w) + "-unoff"
+
+
+def char_json(psych):
+    p = res(f"story_mode/characters/{psych}.json")
+    if not p:
+        p = os.path.join(GAME, "assets", "shared", "characters", psych + ".json")
+    if not os.path.isfile(p):
+        # Psych loads its default character (bf) for a name with no file (Yourself's opponent)
+        p = os.path.join(GAME, "assets", "shared", "characters", "bf.json")
+    return load(p)
+
+
+ICONS = {}
+
+
+def icon_of(name):
+    if name in ICONS:
+        return ICONS[name]
+    for path in (f"icons/{name}", f"icons/icon-{name}"):
+        src = find_image(path)
+        if src:
+            short = re.sub(r"[^a-z0-9]", "", name.lower())
+            short = re.sub(r"^icon", "", short).replace("bf", "boy").replace("gf", "girl")
+            to_png(src, os.path.join(OUT, "images", "icons", f"icon-unoff{short}.png"))
+            ICONS[name] = "unoff" + short
+            return ICONS[name]
+    ICONS[name] = {"bf": "boy", "gf": "girl"}.get(name, name)
+    return ICONS[name]
+
+
+CHAR_DONE = {}
+SCALE_OVERRIDE = {"bfpixel": 4, "sonic.exe 2 p": 4, "gf pixel yrc": 4}
+
+
+def convert_char(psych, player=False):
+    cid = char_id(psych)
+    if cid in CHAR_DONE:
+        return cid
+    c = char_json(psych)
+    # (YCR's PixelMode: scale.set(4, 4) on the pixel characters with no updateHitbox, which Psych draws
+    # the same way as a character made at that scale)
+    scale = SCALE_OVERRIDE.get(psych, c.get("scale", 1))
+    pos = c.get("position", [0, 0])
+    img = c["image"]
+    atlas = find_atlas(img) is not None and find_image(img) is None
+    anims_in = c["animations"]
+    idle = next((a for a in anims_in if a["anim"] in ("idle", "danceLeft", "danceRight")), anims_in[0])
+    shifts = None
+    if atlas:
+        rel, dst = copy_atlas(img)
+        labels, (bx, by, fw, fh), symbols, box, spans, main_tl = atlas_info(dst)
+        use_labels = all(a["name"] in labels for a in anims_in)
+        if use_labels and idle["name"] in spans:
+            # (the box of the idle's own frames: the pose it is made with)
+            fw, fh = box(main_tl, spans[idle["name"]])[2:]
+        if not use_labels:
+            # symbols played on their own: each is drawn from its own box's corner in the port
+            shifts = {}
+            for a in anims_in:
+                if a["name"] in symbols:
+                    b = box(symbols[a["name"]]["TL"])
+                    shifts[a["name"]] = (b[0], b[1])
+            b = box(symbols[idle["name"]]["TL"]) if idle["name"] in symbols else (0, 0, fw, fh)
+            fw, fh = b[2], b[3]
+        gx = (pos[0] + fw / 2) / (1 + scale)
+        gy = pos[1] / (1 + scale) + fh / 2
+        mid_x, mid_y = pos[0], pos[1]
+    else:
+        rel, _, _ = copy_image(img, sparrow=True)
+        xml = os.path.join(OUT, "images", rel + ".xml")
+        fw0, fh0 = first_frame(xml, "")
+        fwi, fhi = first_frame(xml, idle["name"])
+        gx = (pos[0] + fw0 * (1 - scale) / 2 + fwi * scale / 2) / (1 + scale)
+        gy = (pos[1] + fh0 * (1 - scale) / 2 + fhi * scale) / (1 + scale)
+        fw, fh = fwi, fhi
+        mid_x, mid_y = pos[0] + fw * scale / 2, pos[1] + fh * scale / 2
+    cam = c.get("camera_position", [0, 0])
+    focus_x = mid_x - 100 - cam[0] if player else mid_x + 150 + cam[0]
+    focus_y = mid_y - 100 + cam[1]
+    names = {a["anim"] for a in anims_in}
+    alternates = "danceLeft" in names and "danceRight" in names
+    anims = []
+    for a in anims_in:
+        if a["anim"] == "danceLeft" and not alternates:
+            continue
+        off = a.get("offsets", [0, 0])
+        e = {"name": a["anim"], "prefix": a["name"], "offsets": [off[0] / scale, off[1] / scale],
+             "frameRate": a.get("fps", 24), "looped": bool(a.get("loop"))}
+        if a.get("indices"):
+            e["frameIndices"] = a["indices"]
+        if shifts is not None:
+            e["animType"] = "symbol"
+            if a["name"] in shifts and idle["name"] in shifts:
+                sx, sy = shifts[a["name"]]
+                ix, iy = shifts[idle["name"]]
+                e["offsets"] = [e["offsets"][0] - (sx - ix), e["offsets"][1] - (sy - iy)]
+        anims.append(e)
+    data = {
+        "version": "1.0.0", "name": cid, "renderType": "animateatlas" if atlas else "sparrow",
+        "assetPath": f"shared:{rel}", "scale": scale, "flipX": bool(c.get("flip_x")),
+        "offsets": [gx, gy],
+        "cameraOffsets": [focus_x - gx, focus_y - gy + (fh * scale / 2 if not atlas else 0)],
+        "danceEvery": 1 if alternates else 2,
+        "singTime": c.get("sing_duration", 4), "healthIcon": {"id": icon_of(c.get("healthicon", "face"))},
+        "animations": anims, "holdStyle": "psych"}
+    if c.get("no_antialiasing"):
+        data["isPixel"] = True
+    if player:
+        data["death"] = {"cameraOffsets": [0, 0]}
+    save(f"data/characters/{cid}.json", data)
+    CHAR_DONE[cid] = c
+    return cid
+
+
+# ------------------------------------------------------------------ stage scripts
+def hx_array(text, var):
+    """the list literal assigned to `var` in a Haxe or Lua stage script, as Python dicts"""
+    m = re.search(r"(?:var|local|final)\s+" + re.escape(var) + r"\b[^=]*=\s*", text)
+    if not m:
+        raise SystemExit(f"no {var} in the stage script")
+    i = m.end()
+    opener = text[i]
+    depth, j = 0, i
+    while True:
+        ch = text[j]
+        if ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+            if depth == 0:
+                break
+        j += 1
+    body = text[i:j + 1]
+    body = re.sub(r"//[^\n]*|--[^\n]*", "", body)
+    body = re.sub(r"getProperty\([^)]*\)\s*\+?\s*", "", body)
+    if "=" in body and opener == "{":
+        # Lua: { {k = v}, ... } -> [ {"k": v}, ... ]
+        body = re.sub(r"(\w+)\s*=(?!=)", r'"\1":', body)
+        body = "[" + body[1:-1] + "]"
+    else:
+        body = re.sub(r"(?<=[{,\s])(\w+)\s*:", r'"\1":', body)
+    body = re.sub(r"\btrue\b", "True", body)
+    body = re.sub(r"\bfalse\b", "False", body)
+    body = re.sub(r"\bnull\b", "None", body)
+    body = re.sub(r"\}\s*\n\s*\{", "},{", body)
+    return ast.literal_eval(body)
+
+
+def make_prop(sp, z, prefix="p", flip=False, visible=None):
+    """one picture of a stage script: { path, position | x/y, scale, scroll, animation, alpha... }"""
+    path = sp.get("path")
+    animated = bool(sp.get("animation") or sp.get("animated"))
+    rel, w, h = copy_image(path, sparrow=animated)
+    if not rel:
+        return None
+    if "position" in sp or "x" in sp:
+        x, y = sp.get("position", [sp.get("x", 0), sp.get("y", 0)])[:2]
+    else:
+        x, y = 0, 0
+    sc = sp.get("scale")
+    hitbox = True
+    if isinstance(sc, list):
+        sx, sy = sc[0], sc[1]
+        # BackgroundSprite: scale.set alone (drawn scaled about its middle) unless the third value says
+        # to update the hitbox; the port keeps the corner, so the corner moves in by the difference
+        hitbox = len(sc) > 2 and bool(sc[2])
+    else:
+        s = sc if isinstance(sc, (int, float)) else 1
+        sx, sy = sp.get("scaleX", s), sp.get("scaleY", s)
+    if animated and not hitbox:
+        fw, fh = first_frame(os.path.join(OUT, "images", rel + ".xml"), "")
+    else:
+        fw, fh = w, h
+    if not hitbox:
+        x += fw * (1 - sx) / 2
+        y += fh * (1 - sy) / 2
+    scroll = sp.get("scroll") or [sp.get("scrollX", 1), sp.get("scrollY", sp.get("scrollX", 1))]
+    prop = {"name": sp.get("name") or f"{prefix}{z}", "assetPath": rel.replace("unoff/", "unoff/", 1),
+            "position": [x, y], "scroll": scroll, "zIndex": z, "scale": [sx, sy],
+            "animType": "sparrow", "animations": []}
+    if animated:
+        anims = sp.get("animation") or [{"name": sp.get("animName", "idle"),
+                                         "prefix": sp.get("animPrefix") or sp.get("prefix") or "idle",
+                                         "fps": sp.get("fps", 24), "loop": sp.get("loop", True)}]
+        for a in anims:
+            prop["animations"].append({"name": a["name"], "prefix": a.get("prefix") or a["name"],
+                                       "frameRate": a.get("fps", 24),
+                                       "looped": bool(a.get("loop", a.get("looped", True)))})
+        prop["startingAnimation"] = prop["animations"][-1]["name"]
+    alpha = sp.get("alpha", 1)
+    if visible is False or (visible is None and sp.get("visible") is False):
+        alpha = 0
+    if alpha != 1:
+        prop["alpha"] = alpha
+    if flip:
+        prop["flipX"] = True
+    if sp.get("antialiasing") is False:
+        prop["isPixel"] = True
+    if sp.get("blend") in ("multiply", "add"):
+        prop["blend"] = sp["blend"]
+    return prop
+
+
+def stage_file(sid, name, zoom, back, front, chars, girl_hidden=False):
+    props = []
+    for i, sp in enumerate(back):
+        if sp:
+            sp = dict(sp)
+            sp["zIndex"] = 10 + i
+            props.append(sp)
+    for i, sp in enumerate(front):
+        if sp:
+            sp = dict(sp)
+            sp["zIndex"] = 400 + i
+            props.append(sp)
+    c = {}
+    for slot, (pos, z, extra) in chars.items():
+        c[slot] = {"zIndex": z, "position": pos, "cameraOffsets": [0, 0], **extra}
+    if girl_hidden:
+        c["gf"]["alpha"] = 0
+    save(f"data/stages/{sid}.json", {"version": "1.0.1", "name": name, "cameraZoom": zoom,
+                                      "props": props, "characters": c})
+
+
+def split_front(defs, **kw):
+    back, front = [], []
+    for sp in defs:
+        p = make_prop(sp, 0, **kw)
+        (front if sp.get("front") else back).append(p)
+    return back, front
+
+
+# ------------------------------------------------------------------ the songs
+EASE_FIX = {"quadinout": "quadInOut"}
+
+
+def ease_name(s):
+    s = (s or "linear").strip()
+    return s if s else "linear"
+
+
+def nums(s):
+    return [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", s or "")]
+
+
+def convert_song(spec):
+    key, sid, name = spec["key"], spec["id"], spec["name"]
+    folder = key.replace("-", "_")
+    chart = load(res(f"story_mode/data/{folder}/{folder}.json"))
+    chart = chart["song"] if isinstance(chart.get("song"), dict) else chart
+    psych_events = []
+    for t, evs in chart.get("events", []):
+        for e in evs:
+            psych_events.append((t, e[0], e[1], e[2] if len(e) > 2 else ""))
+    evp = res(f"story_mode/data/{folder}/events.json")
+    if evp:
+        ev = load(evp)
+        ev = ev["song"] if isinstance(ev.get("song"), dict) else ev
+        for t, evs in ev.get("events", []):
+            for e in evs:
+                psych_events.append((t, e[0], e[1], e[2] if len(e) > 2 else ""))
+    # the same event twice at the same time (the chart and events.json both have some) counts once
+    cs = load(res(f"story_mode/data/{folder}/camerasettings.json"))
+    # the camera lean of camerasettings.json first, so the chart's own Set Character Offset wins
+    lean = [(0, "Set Character Offset", k, str(cs.get(f"Offsets{k.upper()}", 25))) for k in ("bf", "dad", "gf")]
+    seen = set()
+    uniq = []
+    for e in lean + psych_events:
+        if e not in seen:
+            seen.add(e)
+            uniq.append(e)
+    psych_events = sorted(uniq, key=lambda e: e[0])
+    if spec.get("rewrite"):
+        out = []
+        for t, n, a, b in psych_events:
+            r = spec["rewrite"](t, n, a, b)
+            out += [(t, *x) for x in r] if r is not None else [(t, n, a, b)]
+        psych_events = out
+    psych_events += spec.get("extra_events", [])
+    psych_events.sort(key=lambda e: e[0])
+    bpm = chart["bpm"]
+    step_ms = 60000 / bpm / 4
+    spots = {"bf": [cs["BFx"], cs["BFy"]], "dad": [cs["DADx"], cs["DADy"]], "gf": [cs["GFx"], cs["GFy"]],
+             "middle": [cs["MiddleX"], cs["MiddleY"]]}
+    middle = bool(cs.get("MiddleCamera"))
+
+    events = []
+    SLOT = {"bf": "boy", "boyfriend": "boy", "dad": "dad", "gf": "girl", "girlfriend": "girl",
+            "0": "boy", "1": "dad", "2": "girl"}
+    TARGET = {"boy": "boyfriend", "dad": "dad", "girl": "girlfriend"}
+    camera_changes = []  # (t, kind, value): applied while walking the sections
+    for t, ename, v1, v2 in psych_events:
+        if ename == "Add Camera Zoom":
+            events.append({"t": t, "e": "AddCameraZoom", "v": {"game": float(v1 or 0.015), "hud": float(v2 or 0.03)}})
+        elif ename == "Tween Camera Zoom":
+            parts = [p.strip() for p in v1.split(",")]
+            p2 = [p.strip() for p in v2.split(",")]
+            zoom = float(parts[0])
+            secs = float(p2[0]) if p2 and p2[0] else 0
+            tween = len(parts) > 1 and parts[1] != ""
+            if tween and secs > 0.01:
+                events.append({"t": t, "e": "ZoomCamera", "v": {"zoom": zoom, "duration": secs * 1000 / step_ms,
+                                                                "ease": ease_name(p2[1] if len(p2) > 1 else ""),
+                                                                "mode": "direct"}})
+            else:
+                events.append({"t": t, "e": "ZoomCamera", "v": {"zoom": zoom, "ease": "INSTANT", "mode": "direct"}})
+        elif ename == "Change Scroll Speed":
+            secs = float(v2 or 0)
+            events.append({"t": t, "e": "ScrollSpeed", "v": {"scroll": float(v1 or 1), "absolute": False,
+                                                             "durationSeconds": secs,
+                                                             "ease": "INSTANT" if secs <= 0 else "linear",
+                                                             "strumline": "both"}})
+        elif ename == "Play Animation":
+            slot = SLOT.get(v2.strip().lower(), "dad")
+            events.append({"t": t, "e": "PlayAnimation", "v": {"target": TARGET[slot], "anim": v1, "force": True}})
+        elif ename == "Change Character":
+            slot = SLOT.get(v1.strip().lower(), "dad")
+            cid = convert_char(v2, player=slot == "boy")
+            events.append({"t": t, "e": "Change Character", "v": {"target": slot, "char": cid}})
+        elif ename == "ChangeStage":
+            events.append({"t": t, "e": "ChangeStage", "v": {"stageid": v1}})
+        elif ename in ("cameracenter", "Set customCamera Position"):
+            camera_changes.append((t, ename, v1, v2))
+        elif ename == "Set Property" and v1 == "cameraSpeed":
+            camera_changes.append((t, "speed", v1, v2))
+        elif ename == "Set customCamera Zoom":
+            pass
+        else:
+            events.append({"t": t, "e": "UnoffEvent", "v": {"name": ename, "v1": v1, "v2": v2}})
+
+    notes = []
+    t = 0.0
+    time_changes = [{"t": 0, "bpm": bpm}]
+    cur_bpm = bpm
+    ci = 0
+    camera_changes.sort(key=lambda e: e[0])
+    last_focus = None
+    instant = True
+    for sec in chart["notes"]:
+        if sec.get("changeBPM") and sec.get("bpm") and sec["bpm"] != cur_bpm:
+            cur_bpm = sec["bpm"]
+            time_changes.append({"t": t, "bpm": cur_bpm})
+        sec_end = t + (sec.get("sectionBeats") or 4) * 60000 / cur_bpm
+        # camera changes inside this section move the camera when they happen
+        points = [t]
+        while ci < len(camera_changes) and camera_changes[ci][0] < sec_end - 1:
+            ct, kind, a, b = camera_changes[ci]
+            if kind == "cameracenter":
+                middle = a.strip().lower() == "true"
+            elif kind == "Set customCamera Position":
+                spots[a.strip().lower()] = nums(b)[:2]
+            elif kind == "speed":
+                instant = float(b or 1) > 1000
+            points.append(max(ct, t))
+            ci += 1
+        who = "gf" if sec.get("gfSection") else ("bf" if sec.get("mustHitSection") else "dad")
+        spot = spots["middle"] if middle else spots[who]
+        for pt in sorted(set(points)):
+            if (spot, middle) != last_focus or pt == 0:
+                events.append({"t": pt, "e": "FocusCamera",
+                               "v": {"char": -1, "x": spot[0], "y": spot[1], "ease": "INSTANT" if instant else "CLASSIC"}})
+                last_focus = (spot, middle)
+        events.append({"t": t, "e": "UnoffEvent", "v": {"name": "section", "v1": who, "v2": "middle" if middle else ""}})
+        for n in sec["sectionNotes"]:
+            d = int(n[1])
+            if d < 0:
+                continue
+            lane = d % 4 + (0 if d < 4 else 4)
+            e = {"t": n[0], "d": lane}
+            if n[2]:
+                e["l"] = n[2]
+            kind = n[3] if len(n) > 3 and isinstance(n[3], str) else ""
+            k = {"Static Note": "staticnote", "Phantom Note": "phantomnote", "Ring Note": "ringnote",
+                 "Alt Animation": "Alt Animation", "No Animation": "noanim"}.get(kind)
+            if k:
+                e["k"] = k
+            elif kind == "Hey!":
+                events.append({"t": n[0], "e": "PlayAnimation", "v": {"target": "boyfriend" if d < 4 else "dad",
+                                                                       "anim": "hey", "force": True}})
+            elif kind:
+                print("   note kind", kind)
+            notes.append(e)
+        t = sec_end
+    notes.sort(key=lambda e: (e["t"], e["d"]))
+    events.sort(key=lambda e: e["t"])
+
+    chars = spec["chars"]
+    save(f"data/songs/{sid}/{sid}-chart.json", {
+        "version": "2.0.0", "scrollSpeed": {"hard": chart.get("speed", 1)}, "events": events,
+        "notes": {"hard": notes}, "generatedBy": "unoff_convert.py (from the Psych Engine chart)"})
+    save(f"data/songs/{sid}/{sid}-metadata.json", {
+        "version": "2.2.0", "songName": name, "artist": spec.get("artist", "Vs Sonic.exe Unofficial"),
+        "charter": "Vs Sonic.exe Unofficial", "timeFormat": "ms", "timeChanges": time_changes,
+        "playData": {"songVariations": [], "difficulties": ["hard"],
+                     "characters": {"player": chars["boy"], "opponent": chars["dad"], "girlfriend": chars["girl"],
+                                    "playerVocals": [], "opponentVocals": []},
+                     "stage": spec["stage"], "noteStyle": "funkin", "ratings": {"hard": 0},
+                     "previewStart": 0, "previewEnd": 15000}})
+    sd = os.path.join(OUT, "songs", sid)
+    os.makedirs(sd, exist_ok=True)
+    src = os.path.join(SM, "songs", key)
+    shutil.copyfile(os.path.join(src, "Inst.ogg"), os.path.join(sd, "Inst.ogg"))
+    voices = [os.path.join(src, f) for f in ("Voices.ogg", "Voices-Player.ogg", "Voices-Opponent.ogg")
+              if os.path.isfile(os.path.join(src, f))]
+    if voices:
+        cmd = ["ffmpeg", "-v", "error", "-y"]
+        for v in voices:
+            cmd += ["-i", v]
+        cmd += ["-filter_complex", f"amix=inputs={len(voices)}:duration=longest:normalize=0",
+                "-c:a", "libvorbis", "-q:a", "5", os.path.join(sd, "Voices.ogg")]
+        subprocess.run(cmd, check=True)
+    print("ok", sid, "notes", len(notes), "events", len(events))
+
+
+def stage_script(rel):
+    p = res(rel)
+    return open(p, encoding="utf-8-sig").read()
+
+
+def positions(stage_json, chars, deltas=None):
+    """the three character slots: Psych's group positions (the stage json), moved by deltas"""
+    st = load(res(stage_json))
+    deltas = deltas or {}
+    out = {}
+    for slot, key, z in (("bf", "boyfriend", 300), ("dad", "opponent", 200), ("gf", "girlfriend", 100)):
+        p = list(st[key])
+        d = deltas.get(slot)
+        if d:
+            p = [p[0] + d[0], p[1] + d[1]]
+        out[slot] = [p, z, {}]
+    return st, out
+
+
+def set_position(cid_psych, x, y):
+    """Psych's setPosition(x, y) on a character: its group position is x, y less the json's position"""
+    c = char_json(cid_psych)
+    pos = c.get("position", [0, 0])
+    return [x - pos[0], y - pos[1]]
+
+
+if os.path.isdir(OUT):
+    shutil.rmtree(OUT)
+os.makedirs(OUT)
+
+# ---- Too Slow: stages/tooslow.hx (the pictures and the flashback the tooSlowEvents flashBack event fades in)
+hx = stage_script("story_mode/stages/tooslow.hx")
+sprites, flash = hx_array(hx, "sprites"), hx_array(hx, "flashBackBG")
+st, slots = positions("story_mode/stages/tooslow.json", None)
+back, front = split_front(sprites)
+stage_file("tooSlowUnoff", "Too Slow (Unofficial)", st["defaultZoom"], back, front, slots)
+# the flashback: its pictures shown, the stage's own hidden (but Tails' eyes), the girl faded out
+fb_back, fb_front = split_front(flash, visible=True)
+eyes = [make_prop(sp, 0) for sp in sprites if sp.get("prefix") == "Símbolo 10 instancia"]
+stage_file("tooSlowFlashbackUnoff", "Too Slow (Unofficial, flashback)", st["defaultZoom"], fb_back,
+           fb_front + eyes, slots, girl_hidden=True)
+
+
+def too_slow_events(t, n, v1, v2):
+    if n == "tooSlowEvents" and v1 == "flashBack":
+        return [("ChangeStage", "tooSlowFlashbackUnoff" if v2 == "" else "tooSlowUnoff", ""), (n, v1, v2)]
+    return None
+
+
+convert_char("bf", player=True)
+convert_char("gf")
+convert_song({"key": "too-slow", "id": "too-slow-unofficial", "name": "Too Slow (Unofficial)", "stage": "tooSlowUnoff",
+              "rewrite": too_slow_events, "chars": {"boy": "boy-unoff", "dad": convert_char("sonic.exe"), "girl": "girl-unoff"}})
+
+# ---- You Can't Run: stages/you_cant_run.hx (generalBG + normalBG; PixelMode and CrystalMode swap the
+# front part and move the characters)
+hx = stage_script("story_mode/stages/you_cant_run.hx")
+general, normal_, pixel, crystal = (hx_array(hx, n) for n in ("generalBG", "normalBG", "pixelBG", "crystalBG"))
+st, slots = positions("story_mode/stages/you-cant-run.json".replace("-", "_"), None)
+g_back, g_front = split_front(general)
+n_back, n_front = split_front(normal_)
+stage_file("youCantRunUnoff", "You Can't Run (Unofficial)", st["defaultZoom"], g_back + n_back, g_front + n_front, slots)
+p_back, p_front = split_front(pixel, visible=True)
+_, pslots = positions("story_mode/stages/you_cant_run.json", None, {"bf": (-780, -420), "dad": (-525, -450), "gf": (-105, -230)})
+pslots["gf"][2]["scroll"] = [0.9, 0.9]
+stage_file("youCantRunPixelUnoff", "You Can't Run (Unofficial, pixel)", 1, g_back + p_back, g_front + p_front, pslots)
+c_back, c_front = split_front(crystal, visible=True)
+for p in c_back + c_front:
+    if p and p["name"] == "frontRocksCrystal":
+        pass
+    if p and p["name"] == "floorCrystal":
+        pass
+stage_file("youCantRunCrystalUnoff", "You Can't Run (Unofficial, crystal)", st["defaultZoom"], g_back + c_back,
+           g_front + c_front, slots)
+
+
+def ycr_events(t, n, v1, v2):
+    if n == "ycrEvents" and v1 == "stageMode":
+        if v2.startswith("PixelMode"):
+            return [("ChangeStage", "youCantRunPixelUnoff", ""), ("Tween Camera Zoom", "1", "0, linear"),
+                    ("Set customCamera Position", "bf", "900, 120"), ("Set customCamera Position", "dad", "600, 120"),
+                    ("Set customCamera Position", "middle", "850, 110"), (n, v1, v2)]
+        if v2.startswith("CrystalMode"):
+            return [("ChangeStage", "youCantRunCrystalUnoff", ""), ("Tween Camera Zoom", "0.65", "0, linear"),
+                    ("Set customCamera Position", "bf", "1200, 590"), ("Set customCamera Position", "dad", "650, 590"),
+                    ("Set customCamera Position", "middle", "930, 530"), (n, v1, v2)]
+    return None
+
+
+# (onCreatePost: the camera starts 500 left and zoomed to 1.4)
+convert_song({"key": "you-cant-run", "id": "you-cant-run-unofficial", "name": "You Can't Run (Unofficial)",
+              "stage": "youCantRunUnoff", "rewrite": ycr_events,
+              "extra_events": [(0, "Tweening Camera", "-500, 0", "0.001, linear"),
+                               (0, "Tween Camera Zoom", "1.4, true", "0.001, linear")],
+              "chars": {"boy": "boy-unoff", "dad": convert_char("sonic.exe 2"), "girl": convert_char("gf parada")}})
+
+# ---- Triple Trouble: stages/triple_trouble.hx (each changeBG is a stage of its own here)
+hx = stage_script("story_mode/stages/triple_trouble.hx")
+normal_, xeno = hx_array(hx, "normal"), hx_array(hx, "xeno")
+st, slots = positions("story_mode/stages/triple_trouble.json", None)
+
+
+def tt_defs(defs, extra=1.0, fire_div=1.0, fire=False, which="sprite"):
+    """makeBackgroundAlt: every picture 1.2 times its scale (its hitbox updated), the xeno ones 1.25
+    more and the fires smaller; which = sprite (the normal picture) or fire (the burning one, pathF)"""
+    out = []
+    for d in defs:
+        d = dict(d)
+        sc = d.get("scale") or [1, 1, True]
+        k = 1.2 * extra / (fire_div if d.get("isFire") else 1)
+        d["scale"] = [sc[0] * k, sc[1] * k, True]
+        if d.get("isFire"):
+            d["visible"] = fire
+            if d.get("animation"):
+                d["animation"] = [{"name": a["name"], "prefix": a["name"], "loop": a.get("looped", False)}
+                                  for a in d["animation"]]
+        elif which == "fire":
+            if not d.get("pathF"):
+                continue
+            d["path"] = d["pathF"]
+            d["visible"] = True
+        else:
+            d["visible"] = True
+            if d.get("animation"):
+                d["animation"] = [{"name": a["name"], "prefix": a["name"], "loop": a.get("looped", False)}
+                                  for a in d["animation"]]
+        if d.get("oushi"):
+            d["visible"] = which == "sprite"
+        out.append(d)
+    return out
+
+
+def tt_stage(sid, label, defs, flip=False, chars=None, girl=False):
+    back, front = [], []
+    for i, d in enumerate(defs):
+        p = make_prop(d, 0, prefix=f"tt{i}_", flip=flip)
+        if p and d.get("visible") is False:
+            continue
+        (front if d.get("front") else back).append(p)
+    s = json.loads(json.dumps(slots))
+    for slot, pos in (chars or {}).items():
+        s[slot][0] = pos
+    stage_file(sid, label, 0.6, back, front, s, girl_hidden=not girl)
+
+
+tt_stage("tripleTroubleUnoff", "Triple Trouble (Unofficial)", tt_defs(normal_))
+tt_stage("tripleTroubleXenoUnoff", "Triple Trouble (Unofficial, Xeno)", tt_defs(xeno, 1.25, 1.5),
+         chars={"dad": set_position("BEAST", 350, 680), "bf": set_position("bf perspective", 1200, 950)})
+kn = tt_defs(normal_)
+for i, dx in ((1, 150), (2, 50), (4, 500), (6, 100)):
+    kn[i]["position"] = [kn[i]["position"][0] + dx, kn[i]["position"][1]]
+tt_stage("tripleTroubleKnuxUnoff", "Triple Trouble (Unofficial, Knuckles)", kn, flip=True,
+         chars={"dad": set_position("knux", 1248, 900), "bf": set_position("bf", 110, 768)})
+tt_stage("tripleTroubleXeno2Unoff", "Triple Trouble (Unofficial, Xeno 2)", tt_defs(xeno, 1.25, 1.5), flip=True,
+         chars={"dad": set_position("BEAST-RIGHT", 1435, 695), "bf": set_position("bf perspective", 130, 950)})
+tt_stage("tripleTroubleEggUnoff", "Triple Trouble (Unofficial, Eggman)", tt_defs(normal_, fire=True, which="fire"),
+         chars={"dad": set_position("eggman", 315, 815), "bf": set_position("bf", 1045, 777)})
+tt_stage("tripleTroubleXeno3Unoff", "Triple Trouble (Unofficial, Xeno 3)", tt_defs(xeno, 1.25, 1.5, fire=True, which="fire"),
+         chars={"dad": set_position("BEAST", 350, 680), "bf": set_position("bf perspective", 1200, 950)})
+TT_PHASES = {"xeno": ("tripleTroubleXenoUnoff", "BEAST", "bf-perspective", ""),
+             "knux": ("tripleTroubleKnuxUnoff", "knux", "bf", "-knux"),
+             "xeno2": ("tripleTroubleXeno2Unoff", "BEAST-RIGHT", "bf-perspective", "-knux"),
+             "egg": ("tripleTroubleEggUnoff", "eggman", "bf", ""),
+             "xeno3": ("tripleTroubleXeno3Unoff", "BEAST", "bf-perspective", "")}
+
+
+def tt_events(t, n, v1, v2):
+    if n == "tripletroublebgchange" and v1 in TT_PHASES:
+        sid, dad, bf, idle = TT_PHASES[v1]
+        return [("ChangeStage", sid, ""), ("Change Character", "dad", dad), ("Change Character", "bf", bf),
+                ("idleSuffix", "bf", idle), (n, v1, v2)]
+    return None
+
+
+convert_song({"key": "triple-trouble", "id": "triple-trouble-unofficial", "name": "Triple Trouble (Unofficial)",
+              "stage": "tripleTroubleUnoff", "rewrite": tt_events,
+              "chars": {"boy": "boy-unoff", "dad": convert_char("tails"), "girl": ""}})
+
+# ---- Final Escape: stages/final_escape.hx (its first part; the escape, the third part and the
+# carnival come with its script)
+hx = stage_script("story_mode/stages/final_escape.hx")
+intro = hx_array(hx, "bgIntro")
+st, slots = positions("story_mode/stages/final_escape.json", None)
+for d in intro:
+    if d.get("animation"):
+        d["animation"] = [{"name": a["name"], "prefix": a["name"], "loop": a.get("looped", False)} for a in d["animation"]]
+fb, ff = split_front(intro)
+stage_file("finalEscapeUnoff", "Final Escape (Unofficial)", 0.8, fb, ff, slots, girl_hidden=True)
+convert_song({"key": "final-escape", "id": "final-escape-unofficial", "name": "Final Escape (Unofficial)",
+              "stage": "finalEscapeUnoff",
+              "chars": {"boy": convert_char("bf-intro", player=True), "dad": convert_char("xeno-intro"), "girl": ""}})
+
+# ---- Yourself: stages/yourself.lua (the girl hidden; the opponent's file is missing, so Psych makes
+# Boyfriend, who copies the player's poses as his reflection until beat 191)
+lua = stage_script("story_mode/stages/yourself.lua")
+yn = hx_array(lua, "yourselfNormal")
+yb = hx_array(lua, "yourselfBG2")
+st, slots = positions("story_mode/stages/yourself.json", None)
+b1, f1 = split_front(yn)
+b2, f2 = split_front(yb)
+stage_file("yourselfUnoff", "Yourself (Unofficial)", st["defaultZoom"], b1 + b2, f1 + f2, slots, girl_hidden=True)
+convert_char("mirror look2 dark")
+convert_song({"key": "yourself", "id": "yourself-unofficial", "name": "Yourself (Unofficial)", "stage": "yourselfUnoff",
+              "chars": {"boy": "boy-unoff", "dad": "mirror-look2-dark-unoff", "girl": ""}})
+
+# ---- the week: in story mode and Freeplay (weeks/week_sonic_exe.json). Its title is the mod's name
+# in the font other weeks' titles use (the mod's own menu picture isn't a week title)
+def make_title():
+    from PIL import ImageDraw, ImageFont
+    font = ImageFont.truetype(os.path.join(HERE, "fonts", "SUPEB__.TTF"), 64)
+    lines = []
+    for t in ("SONIC.EXE", "UNOFFICIAL"):
+        bb = font.getbbox(t, stroke_width=6)
+        im = Image.new("RGBA", (bb[2] - bb[0] + 8, bb[3] - bb[1] + 8), (0, 0, 0, 0))
+        ImageDraw.Draw(im).text((4 - bb[0], 4 - bb[1]), t, font=font, fill="white", stroke_width=6, stroke_fill="black")
+        lines.append(im.crop(im.getchannel("A").getbbox()))
+    w = max(i.width for i in lines)
+    h = sum(i.height for i in lines) + 6
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    y = 0
+    for i in lines:
+        out.alpha_composite(i, ((w - i.width) // 2, y))
+        y += i.height + 6
+    k = 110 / out.height
+    out = out.resize((round(out.width * k), round(out.height * k)), Image.LANCZOS)
+    d = os.path.join(OUT, "images/storymenu/titles")
+    os.makedirs(d, exist_ok=True)
+    out.save(os.path.join(d, "unofficialstory.png"))
+
+
+make_title()
+
+save("data/levels/unofficialstory.json", {
+    "version": "1.0.0", "name": "VS SONIC.EXE UNOFFICIAL", "visible": True,
+    "songs": ["too-slow-unofficial", "you-cant-run-unofficial", "triple-trouble-unofficial",
+              "final-escape-unofficial", "yourself-unofficial"],
+    "background": "#000000", "titleAsset": "storymenu/titles/unofficialstory", "props": []})
+print("characters", sorted(CHAR_DONE))

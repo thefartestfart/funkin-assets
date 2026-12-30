@@ -35,6 +35,7 @@ import concurrent.futures as futures
 import getpass
 import hashlib
 import json
+import subprocess
 import os
 import random
 import re
@@ -917,6 +918,79 @@ def make_game_able_to_use(args, progress: dict, progress_path: str, luau_path: s
         print("\nSkipped the game check.")
 
 
+RISK_LIST = "risk_list.txt"
+RISK_ANSWERS = "risk_answers.json"
+
+
+def ask_about_risky(todo: list, folder: str) -> tuple[list, list]:
+    """Files on risk_list.txt (pictures and sounds that could break Roblox's rules: blood, weapons,
+    swearing...) are asked about one by one before they're sent: y sends it, n leaves it out, o opens it
+    first. The answer is kept in risk_answers.json in the upload folder (for that exact file: a changed
+    file is asked about again). You can also edit that file: "y" or "n" for each name."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    listed = {}
+    for path in (os.path.join(here, RISK_LIST), os.path.join(folder, RISK_LIST)):
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                name, _, why = line.strip().replace("\\", "/").partition("#")
+                name = name.strip()
+                if re.fullmatch(r"(images|audio|cutscenes_hq)/[^/]+\.\w+", name):
+                    listed[name] = why.strip()
+    asking = [job for job in todo if job.key in listed]
+    if not asking:
+        return todo, []
+    answers_path = os.path.join(folder, RISK_ANSWERS)
+    answers = {}
+    if os.path.isfile(answers_path):
+        try:
+            answers = json.load(open(answers_path, encoding="utf-8"))
+        except ValueError:
+            print(f"Note: {RISK_ANSWERS} couldn't be read, so every listed file is asked about again.")
+    interactive = sys.stdin is not None and sys.stdin.isatty()
+    keep, skipped = [], []
+    print()
+    print(f"{len(asking)} of the files to send are on the risk list (they could break Roblox's rules).")
+    for job in todo:
+        if job.key not in listed:
+            keep.append(job)
+            continue
+        a = answers.get(job.key)
+        if isinstance(a, str):
+            a = {"answer": a}
+        if a and a.get("answer") in ("y", "n") and a.get("sha1") in (None, job.sha1):
+            (keep if a["answer"] == "y" else skipped).append(job)
+            continue
+        if not interactive:
+            print(f"  left out (no answer yet, run it in a window to answer): {job.key}")
+            skipped.append(job)
+            continue
+        while True:
+            print(f"  {job.key}" + (f"  ({listed[job.key]})" if listed[job.key] else ""))
+            ans = input("    Send it? y = yes, n = no, o = open it first: ").strip().lower()
+            if ans == "o":
+                try:
+                    if hasattr(os, "startfile"):
+                        os.startfile(job.path)  # type: ignore[attr-defined]
+                    else:
+                        subprocess.run(["xdg-open", job.path], check=False)
+                except OSError as e:
+                    print(f"    couldn't open it: {e}")
+                continue
+            if ans in ("y", "n"):
+                break
+        answers[job.key] = {"answer": ans, "sha1": job.sha1}
+        with open(answers_path, "w", encoding="utf-8") as f:
+            json.dump(answers, f, indent=1, sort_keys=True)
+        (keep if ans == "y" else skipped).append(job)
+    if skipped:
+        print(f"{len(skipped)} file(s) on the risk list are left out: the game shows a stand-in for them. "
+              f"Change the answer in {RISK_ANSWERS} (or delete its line to be asked again).")
+    print()
+    return keep, skipped
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Upload the Funkin images and sounds to Roblox.")
     p.add_argument("--folder", help="folder that holds images/ and audio/ (found by itself)")
@@ -1058,6 +1132,8 @@ def main(argv=None) -> int:
             skipped_mix.append(job.key)
             continue
         todo.append(job)
+
+    todo, risky_skipped = ask_about_risky(todo, folder)
 
     all_names = {"Images": [], "Sounds": []}
     for job in jobs:

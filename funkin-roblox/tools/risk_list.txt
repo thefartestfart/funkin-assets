@@ -1,0 +1,27 @@
+Pictures and sounds that could break Roblox's rules. The uploader asks about each one before
+sending it (y sends it, n leaves it out, o opens it first) and keeps your answer in the upload
+folder's risk_answers.json. One file per line; a note after # says why it's listed.
+
+Vs Sonic.exe Unofficial, batch 1 (Story Mode):
+images/shared_unoff_slow_flashback_ground_1.png  # Too Slow flashback floor: torn-up bodies (gore)
+images/shared_unoff_slow_flashback_ground_2.png  # Too Slow flashback floor: torn-up bodies (gore)
+images/shared_unoff_slow_flashback_ground_3.png  # Too Slow flashback floor: torn-up bodies (gore)
+images/shared_unoff_slow_flashback_ground_4.png  # Too Slow flashback floor: torn-up bodies (gore)
+images/shared_unoff_slow_flashback_pico_ded_1.png  # Too Slow flashback: Pico's head on a stick (gore)
+images/shared_unoff_slow_flashback_pico_ded_2.png  # Too Slow flashback: Pico's head on a stick (gore)
+images/shared_unoff_slow_eggman_1.png  # Too Slow stage: dead Eggman with blood on his head
+images/unoff_characters_lookalike_1.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_10.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_11.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_12.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_13.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_14.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_2.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_3.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_4.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_5.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_6.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_7.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_8.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+images/unoff_characters_lookalike_9.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
+audio/songs_too-slow-unofficial_Mix.ogg  # Too Slow: Roblox rejected the Rerun port's Too Slow music before

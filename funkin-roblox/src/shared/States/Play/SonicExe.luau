@@ -96,6 +96,12 @@ for _, id in
 		"execution",
 		"endless-og",
 		"milk-og",
+		-- Vs Sonic.exe Unofficial (Unofficial.luau): its static, phantom and ring notes, static and jumpscares
+		"too-slow-unofficial",
+		"you-cant-run-unofficial",
+		"triple-trouble-unofficial",
+		"final-escape-unofficial",
+		"yourself-unofficial",
 	}
 do
 	SONGS[id] = true
@@ -146,7 +152,7 @@ local RING_X_MOBILE, RING_Y_MOBILE = -47.5, -22 -- ringXOffsetMobile, ringYOffse
 local RING_CONFIRM_X, RING_CONFIRM_Y = -15, -20 -- confirmXOffset, confirmYOffset
 local RING_WINDOW_MS = 160 -- how close a ring note has to be for the ring key to take it
 -- songs whose script calls EXERingMechanic.useRingMechanic() (the mod's Ring Mechanic option is on by default)
-local RING_SONGS = { ["triple-trouble"] = true }
+local RING_SONGS = { ["triple-trouble"] = true, ["triple-trouble-unofficial"] = true }
 local JUMPS = {
 	sonic = P .. "events/jumpscares/Sonic",
 	tails = P .. "events/jumpscares/Tails",
