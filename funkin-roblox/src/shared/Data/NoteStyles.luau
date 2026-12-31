@@ -2185,4 +2185,19 @@ return {
 			scale = 0.5,
 		},
 	},
+	unoffyellowring = {
+		id = "unoffyellowring",
+		fallback = "funkin",
+		note = {
+			atlas = "notekinds/unoffyellowring/yellow-ring",
+			scale = 0.7,
+			pixel = false,
+			animated = false,
+			prefixes = { "purple", "blue", "green", "red" },
+		},
+		countdown = {
+			sounds = { "", "", "", "" },
+			hidden = true,
+		},
+	},
 }

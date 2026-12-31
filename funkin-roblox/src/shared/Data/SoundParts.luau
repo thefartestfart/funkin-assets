@@ -22,8 +22,16 @@ return {
 		{ key = "songs_triple-trouble_Mix", start = 0, switch = 0 },
 		{ key = "songs_triple-trouble_Mix_part2", start = 398, switch = 399 },
 	},
-	["songs_triple-trouble-unofficial_Mix"] = {
-		{ key = "songs_triple-trouble-unofficial_Mix", start = 0, switch = 0 },
-		{ key = "songs_triple-trouble-unofficial_Mix_part2", start = 398, switch = 399 },
+	["songs_triple-trouble-unofficial_Inst"] = {
+		{ key = "songs_triple-trouble-unofficial_Inst", start = 0, switch = 0 },
+		{ key = "songs_triple-trouble-unofficial_Inst_part2", start = 398, switch = 399 },
+	},
+	["songs_triple-trouble-unofficial_Voices-boy-unoff"] = {
+		{ key = "songs_triple-trouble-unofficial_Voices-boy-unoff", start = 0, switch = 0 },
+		{ key = "songs_triple-trouble-unofficial_Voices-boy-unoff_part2", start = 398, switch = 399 },
+	},
+	["songs_triple-trouble-unofficial_Voices-tails-unoff"] = {
+		{ key = "songs_triple-trouble-unofficial_Voices-tails-unoff", start = 0, switch = 0 },
+		{ key = "songs_triple-trouble-unofficial_Voices-tails-unoff_part2", start = 398, switch = 399 },
 	},
 }

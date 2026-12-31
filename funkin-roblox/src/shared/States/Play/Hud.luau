@@ -228,6 +228,20 @@ function Hud:mirror()
 	self:_placeIcons()
 end
 
+-- Psych's "Flip Health Bar" (Vs Sonic.exe Unofficial's Triple Trouble, Knuckles' part): the bar, the
+-- icons and their sides swap, and swap back the next time
+function Hud:toggleMirror()
+	if not self.mirrored then
+		self:mirror()
+		return
+	end
+	self.mirrored = false
+	self.iconP1.flipX = not self.iconP1.flipX
+	self.iconP2.flipX = not self.iconP2.flipX
+	self.scoreX = self.rightScoreX or self.scoreX
+	self:_placeIcons()
+end
+
 -- HealthIcon.updatePosition / updateHealthIcon
 function Hud:_placeIcons()
 	local value = self.healthLerp

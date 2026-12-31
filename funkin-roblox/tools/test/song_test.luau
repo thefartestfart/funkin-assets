@@ -416,7 +416,13 @@ local function run(scriptInst)
 	if string.match(path, "AssetIds%.luau$") then
 		-- nothing is uploaded here: give every file a stand-in id, and write down which file it is
 		local n, lines = 5000, {}
+		-- MISSING=<pattern>: files whose names match keep id 0, as if never uploaded (a live game whose
+		-- AssetIds lack them)
+		local missing = process.env.MISSING
 		source = string.gsub(source, '%["([^"]+)"%] = "rbxassetid://%d+"', function(key)
+			if missing and string.find(key, missing) then
+				return string.format('["%s"] = "rbxassetid://0"', key)
+			end
 			n += 1
 			table.insert(lines, n .. " " .. key)
 			return string.format('["%s"] = "rbxassetid://%d"', key, n)

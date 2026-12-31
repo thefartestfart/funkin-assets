@@ -518,7 +518,8 @@ local NOTE_KIND_ANIMS: { [string]: { [string]: KindAnim } } = {
 -- note kinds that play no animation at all (NoAnimNoteKind)
 -- (VS Sonic.exe 2.5's RingNote.hxc: ring notes too)
 -- (Vs Sonic.exe Unofficial's Hedge: its hidden "Fake Note"s)
-local NO_ANIM_KINDS = { noanim = true, ringnote = true, unofffake = true }
+-- (its Manual Blast: the red rings and glitch notes, noAnimation in their scripts)
+local NO_ANIM_KINDS = { noanim = true, ringnote = true, unofffake = true, unoffredring = true, unoffglitch = true }
 
 -- What the character does when one of its notes is hit (BaseCharacter.onNoteHit with the script's override)
 function Character:noteHit(direction: number, kind: string?, isHold: boolean?)
@@ -527,6 +528,25 @@ function Character:noteHit(direction: number, kind: string?, isHold: boolean?)
 	end
 	if kind and NO_ANIM_KINDS[kind] then
 		return
+	end
+	-- Vs Sonic.exe Unofficial's "Glitch Anim" notes (custom_notetypes/glitch anim.hx, Manual Blast): a
+	-- random glitched pose per note, its hold keeping it: Boyfriend "-mb-alt-g" (1 in 4) or "-mb-g1"/"-mb-g2",
+	-- the opponent "-g1" to "-g3"
+	if kind == "unoffglitchanim" then
+		local dir = DIRECTIONS[direction + 1]
+		if not isHold or not self.glitchSuffix then
+			if self:hasAnimation("sing" .. dir .. "-mb-g1") then
+				self.glitchSuffix = if math.random() < 0.25 then "-mb-alt-g" else "-mb-g" .. math.random(1, 2)
+			else
+				self.glitchSuffix = "-g" .. math.random(1, 3)
+			end
+		end
+		local name = "sing" .. dir .. self.glitchSuffix
+		if self:hasAnimation(name) then
+			self:playAnimation(name, true)
+			self.holdTimer = 0
+			return
+		end
 	end
 	-- a song script's own suffix for alt notes (Manual Blast: "-mb-alt" once Boyfriend changes)
 	if (kind == "Alt Animation" or kind == "altAnim") and self.altSingSuffix then

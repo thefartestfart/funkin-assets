@@ -22,7 +22,7 @@ local MixLengths = require(Funkin.Data.MixLengths) :: { [string]: number }
 local MIXED_IN: { [string]: boolean } = { twisted = true }
 -- (Hellclown: the user asked for its separate music and vocals back, 2026-12-25)
 local NEVER_MIX: { [string]: boolean } =
-	{ ["dissonance-remake"] = true, twisted = true, hellclown = true, hijinx = true }
+	{ ["dissonance-remake"] = true, twisted = true, hellclown = true, hijinx = true, ["triple-trouble-unofficial"] = true }
 -- one-file audios made without a singer (the encore boy's vocals have no variation ending, so the
 -- mixing tool missed them): these play from their separate files instead
 local BAD_MIX: { [string]: boolean } = {

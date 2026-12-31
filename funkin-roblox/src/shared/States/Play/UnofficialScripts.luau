@@ -447,6 +447,161 @@ local function vignette(u: any, color: Color3, z: number): any
 end
 Scripts.vignette = vignette
 
+-- data/you-cant-run/sonichud.lua: from beat 132 to 200 (the pixel part) a Sonic game's HUD takes the
+-- normal one's place: SCORE, TIME and MISSES in the corner (top with downscroll, bottom without), the
+-- pixel Boy's and Sonic.exe's heads in the other corner with their health in percent, all in its pixel
+-- letters drawn 3 times as big. The normal bar, icons and score line hide meanwhile.
+local YCR_HUD_Z = 1997000
+local function ycrAdd(u: any, sp: any, z: number)
+	overSprite(u, sp, z)
+	sp.visible = true
+	sp.alpha = 0
+end
+local function ycrHudPiece(u: any, frame: string, x: number, y: number): any
+	local sp = Sprite.atlas(u.play.overlayLayer, PIC .. "ycrhud", "YCRHud")
+	sp:addByPrefix(frame, frame, 0, false)
+	sp:play(frame, true)
+	sp.pixelated = true
+	sp.scaleX, sp.scaleY = 3, 3
+	sp:updateHitbox()
+	sp.x, sp.y = x, y
+	ycrAdd(u, sp, YCR_HUD_Z)
+	return sp
+end
+
+-- a row of figures ("0" to "9", ":" or "-" as frame 10 or 11, "%" as 12), each its own piece
+local function ycrHudFigures(u: any, row: any, text: string, x: number, step: number, y: number, reversed: boolean, a: number)
+	local chars = {}
+	for c in string.gmatch(text, ".") do
+		table.insert(chars, c)
+	end
+	if reversed then
+		local r = {}
+		for i = #chars, 1, -1 do
+			table.insert(r, chars[i])
+		end
+		chars = r
+	end
+	for i = 1, math.max(#chars, #row) do
+		local c = chars[i]
+		local piece = row[i]
+		if c and not piece then
+			piece = Sprite.atlas(u.play.overlayLayer, PIC .. "ycrhud", "YCRNum")
+			for f = 0, 12 do
+				local n = string.format("n%02d", f)
+				piece:addByPrefix(n, n, 0, false)
+			end
+			piece.pixelated = true
+			piece.scaleX, piece.scaleY = 3, 3
+			ycrAdd(u, piece, YCR_HUD_Z)
+			row[i] = piece
+		end
+		if piece then
+			if c then
+				local f = tonumber(c) or (if c == ":" then 10 elseif c == "-" or c == ";" then 11 elseif c == "%" then 12 else 0)
+				local n = string.format("n%02d", f)
+				if piece.ycrFrame ~= n then
+					piece.ycrFrame = n
+					piece:play(n, true)
+					piece:updateHitbox()
+				end
+				piece.x = x + (if reversed then -1 else 1) * (i - 1) * step
+				piece.y = y
+				piece.alpha = a
+			else
+				piece.alpha = 0
+			end
+		end
+	end
+end
+
+local function ycrHudBuild(u: any)
+	local s = u.s
+	local down = Preferences.downscroll
+	local iy = 6 * 3
+	local h = 11 * 3
+	local h2 = {
+		score = if down then iy else GAME_H - h - iy - (h * 2 + iy),
+		time = if down then iy + (h + iy / 2) else GAME_H - h - iy - (h + iy / 2),
+		misses = if down then iy + (h * 2 + iy) else GAME_H - h - iy,
+	}
+	local hud = { rows = { score = {}, misses = {}, time = {}, health = {}, health2 = {} }, y = h2 }
+	hud.score = ycrHudPiece(u, "lscore", 20, h2.score)
+	hud.time = ycrHudPiece(u, "ltime", 20, h2.time)
+	hud.misses = ycrHudPiece(u, "lmiss", 20, h2.misses)
+	hud.missesAlt = ycrHudPiece(u, "lmalt", 20, h2.misses)
+	-- the heads (HealthIcon at half size, its corner 37.5 in from where the script puts it)
+	local Hud = require(script.Parent.Hud)
+	local function head(id: string, top: number): any
+		local ic = Hud.newIcon(u.play.overlayLayer, id, false)
+		ic.pixelated = true
+		ic:setGraphicSize(75)
+		ic:updateHitbox()
+		ic.x, ic.y = iy, top
+		ycrAdd(u, ic, YCR_HUD_Z)
+		return ic
+	end
+	local boyTop = if down then GAME_H - 75 - iy else iy
+	local oppTop = if down then -(iy / 2) + (GAME_H - 75) - (75 + iy / 2) else iy + 75
+	hud.boyIcon = head("unoffboyp", boyTop)
+	hud.oppIcon = head("unoffxenop2p", oppTop)
+	hud.boyX = ycrHudPiece(u, "lhealth", iy + 72 + 12, boyTop + 6)
+	hud.oppX = ycrHudPiece(u, "lhealth", iy + 72 + 12, oppTop + 6)
+	s.ycrHud = hud
+end
+
+local function ycrHudUpdate(u: any)
+	local s = u.s
+	local play = u.play
+	local beat = Conductor.instance.currentBeat or 0
+	local show = beat >= 132 and beat < 200
+	local hud = s.ycrHud
+	if show and not hud then
+		ycrHudBuild(u)
+		hud = s.ycrHud
+	end
+	if not hud then
+		return
+	end
+	local a = if show then 1 else 0
+	if play.hud then
+		play.hud.barAlpha = 1 - a
+		play.hud.scoreTextAlpha = 1 - a
+	end
+	local misses = play.tallies and play.tallies.missed or 0
+	-- (onBeatHit: with a miss, MISSES blinks between its two pictures every beat)
+	local alt = misses >= 1 and math.floor(beat) % 2 == 1
+	hud.score.alpha, hud.time.alpha = a, a
+	hud.misses.alpha = if alt then 0 else a
+	hud.missesAlt.alpha = if alt then a else 0
+	local health = play.health or 1
+	hud.boyIcon.alpha, hud.oppIcon.alpha, hud.boyX.alpha, hud.oppX.alpha = a, a, a, a
+	local bi = if health < 0.4 then "losing" else "idle"
+	local oi = if health > 1.6 then "losing" else "idle"
+	if hud.boyIcon.ycrAnim ~= bi then
+		hud.boyIcon.ycrAnim = bi
+		hud.boyIcon:play(bi, true)
+	end
+	if hud.oppIcon.ycrAnim ~= oi then
+		hud.oppIcon.ycrAnim = oi
+		hud.oppIcon:play(oi, true)
+	end
+	local score = math.floor(play.songScore or 0)
+	ycrHudFigures(u, hud.rows.score, tostring(score), 308, 24, hud.y.score, true, a)
+	ycrHudFigures(u, hud.rows.misses, tostring(misses), 308, 24, hud.y.misses, true, a)
+	local t = math.max(Conductor.instance.songPosition or 0, 0) / 1000
+	local timeText = string.format("%01d:%02d", math.floor(t / 60) % 60, math.floor(t) % 60)
+	ycrHudFigures(u, hud.rows.time, timeText, 164, 24, hud.y.time, false, a)
+	local hp = math.floor(math.clamp(health * 50, 0, 100))
+	local hp2 = math.floor(math.clamp((2 - health) * 50, 0, 100) + 0.5)
+	ycrHudFigures(u, hud.rows.health, tostring(hp) .. "%", 117 + 12, 24, hud.boyX.y + 15, false, a)
+	ycrHudFigures(u, hud.rows.health2, tostring(hp2) .. "%", 117 + 12, 24, hud.oppX.y + 15, false, a)
+	if not show then
+		-- (back to the normal HUD: done until a restart)
+		s.ycrHudDone = true
+	end
+end
+
 Scripts["you-cant-run-unofficial"] = {
 	start = function(u: any)
 		-- onCreatePost: the HUD starts hidden (tweenCamHUDAlpha brings it in)
@@ -459,6 +614,9 @@ Scripts["you-cant-run-unofficial"] = {
 		u.s.vg = vignette(u, Color3.new(1, 0, 0), 1998500)
 		u.s.vgMode = "none"
 		u.s.shake = false
+		if u.play.hud then
+			u.play.hud.barAlpha, u.play.hud.scoreTextAlpha = 1, 1
+		end
 	end,
 	event = function(u: any, name: string, v1: string, v2: string)
 		if name ~= "ycrEvents" then
@@ -477,6 +635,12 @@ Scripts["you-cant-run-unofficial"] = {
 				line:setNoteStyle(style)
 			end
 			play.hud.noteStyle = require(script.Parent.NoteStyles).get(style)
+			if args[1] == "PixelMode" then
+				-- (stageEvents PixelMode: setVignetteMode('none'))
+				s.vgMode = "none"
+				u:tween("vg", s.vg, { alpha = 0 }, 0)
+				s.vg.alpha = 0
+			end
 		elseif v1 == "tweenCamHUDAlpha" then
 			u:tween("hudAlpha", u.play, { hudAlpha = tonumber(args[1]) or 1 }, tonumber(args[2]) or 0)
 		elseif v1 == "vignetteMode" then
@@ -492,6 +656,22 @@ Scripts["you-cant-run-unofficial"] = {
 	end,
 	update = function(u: any, dt: number)
 		local s = u.s
+		ycrHudUpdate(u)
+		-- canGFFloat (the pixel part): Girl floats round (580, 60) and her rock (pixelFloorRight) rides
+		-- under her at (+150, +100), in Psych's sprite spots (she starts at 677, 205 and the rock at 790, 330)
+		local floor = prop(u, "pixelFloorRight")
+		local girl = u.play.stage and u.play.stage:getCharacter("girl")
+		if floor and girl then
+			if s.gfBase ~= girl then
+				s.gfBase = girl
+				s.gfX0, s.gfY0 = girl.x, girl.y
+				s.floorX0, s.floorY0 = floor.x, floor.y
+			end
+			local t = math.max(Conductor.instance.songPosition or 0, 0) / 1000
+			local gx, gy = 580 + math.cos(t * 0.5) * 10, 60 + math.sin(t) * 10
+			girl.x, girl.y = s.gfX0 + gx - 677, s.gfY0 + gy - 205
+			floor.x, floor.y = s.floorX0 + gx + 150 - 790, s.floorY0 + gy + 100 - 330
+		end
 		if s.vgMode == "slow" then
 			s.vgPing += dt
 			local t = s.vgPing % 2
@@ -558,10 +738,61 @@ Scripts["triple-trouble-unofficial"] = {
 		u.s.fog = overSprite(u, fog, 1998450)
 		u.s.bg, u.s.flashback = "tails", false
 	end,
+	beat = function(u: any, beat: number)
+		-- onBeatHit: while it shows, the vignette fades to full and back every 2 beats; in the last
+		-- part (xeno3) it flashes 0.7 on every beat instead
+		local s = u.s
+		if beat >= 1284 or not s.vg or not s.vg.visible then
+			return
+		end
+		local crochet = Conductor.instance:beatLengthMs()
+		if s.bg ~= "xeno3" then
+			if beat % 2 == 0 then
+				u:tween("vg", s.vg, { alpha = if beat % 4 == 0 then 1 else 0 }, crochet / 1000 * 2)
+			end
+		else
+			s.vg.alpha = 0.7
+			u:tween("vg", s.vg, { alpha = 0 }, crochet / 750)
+		end
+	end,
 	event = function(u: any, name: string, v1: string, _v2: string)
 		local s = u.s
 		if name == "tripletroublebgchange" then
 			s.bg = v1
+			if v1 == "knux" or v1 == "egg" then
+				-- the stage script's triggerEvent('Knux'): ringstrum.lua swaps the two arrow lines' sides (the
+				-- ring with the player's) and flips the health bar; Knuckles' part is played from the left
+				local play = u.play
+				s.swapped = not s.swapped
+				if play.hud and play.hud.toggleMirror then
+					play.hud:toggleMirror()
+				end
+				local p, o = play.playerStrumline, play.opponentStrumline
+				if p and o and not play.middlescrolled then
+					s.homeP = s.homeP or p.x
+					s.homeO = s.homeO or o.x
+					p:setPosition(if s.swapped then s.homeO else s.homeP, p.y)
+					o:setPosition(if s.swapped then s.homeP else s.homeO, o.y)
+					-- (and the 'danote' timer: each of the player's arrows hops up 30 and back down, one after another)
+					for i = 0, 4 do
+						play.clock:wait(0.15 * (i + 1), function()
+							local d = math.min(i, 3)
+							local off = strumShift(u, 4 + d)
+							u:tween("ttHop" .. d, off, { y = -30 }, 1.1, require(Funkin.Engine.Clock).Ease.cubeInOut)
+						end)
+						play.clock:wait(0.15 * (i + 6), function()
+							local d = math.min(i, 3)
+							u:tween("ttHop" .. d, strumShift(u, 4 + d), { y = 0 }, 1.1, require(Funkin.Engine.Clock).Ease.cubeInOut)
+						end)
+					end
+				end
+			end
+			-- (changeBG: 'egg' takes the red vignette away, 'xeno3' brings it back)
+			if v1 == "egg" then
+				s.vg.visible = false
+			elseif v1 == "xeno3" then
+				s.vg.visible = true
+			end
 			if string.sub(v1, 1, 4) == "xeno" then
 				s.flashback = false -- (changeBG("xeno"...) toggles the flashback off)
 				s.orange.visible = false
@@ -590,9 +821,11 @@ Scripts["triple-trouble-unofficial"] = {
 ------------------------------------------------------------------------ Faker (stages/faker.hx), Black Sun (data/black-sun/mechanic.lua)
 
 -- a tint over the stage and the characters (a multiplied sheet over the game, drawn as their colour)
-local function tintAll(u: any, c: Color3)
+local function tintAll(u: any, c: Color3, skip: string?)
 	for _, p in u.play.stage.props or {} do
-		p.color = c
+		if not (skip and p.propName == skip) then
+			p.color = c
+		end
 	end
 	for _, slot in { "boy", "dad", "girl" } do
 		local ch = u.play.stage:getCharacter(slot)
@@ -610,17 +843,27 @@ Scripts["faker-unofficial"] = {
 	start = function(u: any)
 		u.s.dark = false
 		u.s.black = { a = 0 }
+		local glow = prop(u, "glow")
+		if glow then
+			glow.alpha = 0.12
+		end
 	end,
 	update = function(u: any, _dt: number)
 		-- a 0xAAAAFF sheet multiplied over the game at half strength (the black behind Boyfriend darkens
 		-- the stage too)
+		-- with the red glow ADDed in front (0xA81000 at 0.4), the red channel comes back to full: Roblox can't
+		-- add light, so the multiply keeps red and the glow itself is drawn as a faint red wash (not grey)
 		local k = 1 - u.s.black.a
-		tintAll(u, Color3.new(0.833 * k, 0.833 * k, 1 * k))
+		tintAll(u, Color3.new(1 * k, 0.833 * k, 0.95 * k), "glow")
 		for _, slot in { "boy", "dad", "girl" } do
 			local ch = u.play.stage:getCharacter(slot)
 			if ch then
-				ch.color = Color3.new(0.833, 0.833, 1)
+				ch.color = Color3.new(1, 0.85, 0.95)
 			end
+		end
+		local glow = prop(u, "glow")
+		if glow then
+			glow.color = Color3.fromRGB(168, 16, 0)
 		end
 		-- the moon rises and the sunshine grows over the first 109.71 seconds
 		local p = math.min(math.max(Conductor.instance.songPosition, 0) / 109710, 1)
@@ -648,7 +891,7 @@ Scripts["faker-unofficial"] = {
 			u:tween("fg", fg, { alpha = if on then 0.5 else 1 }, 0.6)
 		end
 		if glow then
-			u:tween("glow", glow, { alpha = if on then 0.06 else 0.4 }, 0.6)
+			u:tween("glow", glow, { alpha = if on then 0.02 else 0.12 }, 0.6)
 		end
 	end,
 }
@@ -713,7 +956,7 @@ Scripts["godspeed-unofficial"] = {
 		local metal = prop(u, "metal")
 		s.metalBase = metal and { metal.x, metal.y }
 		-- the red words over black (exeSpeak: 80 px, centred)
-		local t = BitmapText.label("vcr")
+		local t = BitmapText.label("voidspeak")
 		t.Name = "ExeSpeak"
 		t.TextSize = 80
 		t.TextColor3 = Color3.new(1, 0, 0)
@@ -1103,7 +1346,7 @@ Scripts["hellbent-unofficial"] = {
 					end
 				end)
 			end
-		elseif v1 == "fucklol" then
+		elseif v1 == "fucklol" or v1 == "freaklol" then
 			-- the face stays, on its other idle; the player's arrows drop back in
 			local trans = s.trans
 			if trans then
@@ -1485,7 +1728,7 @@ Scripts["fate-unofficial"] = {
 		-- the countdown before the last part
 		s.count = {}
 		-- the dodge's number ("sonic-roco", 40 px at (550, 250))
-		s.dodgeText = fateText(u, "rocodecoco", 40, 1504)
+		s.dodgeText = fateText(u, "sonicroco", 40, 1504)
 		s.dodge = { start = false, beats = 0, resolved = true }
 		-- getoutofmyhead.lua: "give up" written over and over in the world, behind Boyfriend
 		s.voices = {}
@@ -1493,7 +1736,7 @@ Scripts["fate-unofficial"] = {
 		for i = 1, #letters + 2 do
 			local base = math.random(-300, 800)
 			for k, ch in letters do
-				local t = BitmapText.label("rocodecoco")
+				local t = BitmapText.label("sonicroco")
 				t.TextSize = 50
 				t.TextColor3 = Color3.new(1, 1, 1)
 				t.Outline = 0
@@ -3010,7 +3253,7 @@ for _, id in { "hedge-unofficial", "manual-blast-unofficial" } do
 		beat = hogBeat,
 		event = hogEvent,
 		opponentHit = function(u: any, n: any)
-			if u.s.phase ~= "glitch" and n.noteData and n.noteData.kind == "Glitch Anim" and math.random() < 0.35 then
+			if u.s.phase ~= "glitch" and n.noteData and n.noteData.kind == "unoffglitchanim" and math.random() < 0.35 then
 				hogIllegal(u)
 			end
 		end,

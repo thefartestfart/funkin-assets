@@ -36,6 +36,7 @@ local Hud = require(script.Hud)
 local KeybindHint = require(script.KeybindHint)
 local Pause = require(script.Pause)
 local SphPause = require(script.SphPause)
+local UnoffPause = require(script.UnoffPause)
 local SongAudio = require(script.SongAudio)
 local Stage = require(script.Stage)
 local Scripts = require(script.Scripts)
@@ -646,6 +647,16 @@ function Play:startSong()
 		from = math.max(from, conductor.songPosition - conductor:combinedOffset())
 	end
 	self.songAudio:play(from)
+	-- one line in the output listing the files this song asked for that have no ID yet, and again a
+	-- few seconds in (later pictures load as they come up)
+	for _, delay in { 0.5, 20 } do
+		self.clock:wait(delay, function()
+			local line = Assets.missingSummary()
+			if line then
+				warn("[Funkin] " .. tostring(self.songName) .. ": " .. line)
+			end
+		end)
+	end
 end
 
 ------------------------------------------------------------------------
@@ -1058,6 +1069,10 @@ function Play:goodNoteHit(n: any, eventTime: number)
 	local noteDiff = math.floor(conductor.songPosition - n.strumTime - latencyMs)
 	local score = scoreNote(noteDiff)
 	local rating = judgeNote(noteDiff)
+	-- the Vs Sonic.exe Unofficial songs have no "meh": what would be one counts as a bad (the user's ask)
+	if rating == "meh" and self.songId and string.find(self.songId, "%-unofficial") then
+		rating = "bad"
+	end
 	-- a script may change the judgement it's shown and counted as (VS Sonic.exe 2.5's rings turn a
 	-- bad or meh into a good); the health and combo break stay the first judgement's, as in the mod
 	local judgement = if self.scripts then self.scripts:adjustJudgement(n, rating) else rating
@@ -1303,7 +1318,7 @@ function Play:processInputQueue()
 end
 
 -- notes a player is meant to leave alone: VS Sonic.exe's phantom notes, Vs Tricky's fire and halo notes
-local BOT_AVOIDS = { phantomnote = true, trickyhell = true, trickydeath = true, unoffredring = true }
+local BOT_AVOIDS = { phantomnote = true, trickyhell = true, trickydeath = true, unoffredring = true, unoffblock = true, unoffglitch = true }
 
 -- Botplay (the pause menu): every note the player should hit is hit right on time, held to its end,
 -- the ring notes too; the notes in BOT_AVOIDS are left alone
@@ -1469,8 +1484,13 @@ function Play:openPause()
 	end
 	self.scripts:setPaused(true)
 	-- a mod with its own pause menu (Sonic Party Hard)
-	local PauseMenu = if self.scripts and self.scripts.sph then SphPause else Pause
+	-- (Vs Sonic.exe Unofficial's songs: its own pause menu, not in a match)
+	local unoff = not self.vs and self.songId ~= nil and string.find(self.songId, "%-unofficial") ~= nil
+	local PauseMenu = if self.scripts and self.scripts.sph then SphPause elseif unoff then UnoffPause else Pause
+	local dad = self.stage and self.stage:getCharacter("dad")
 	self.pause = PauseMenu.new(self.overlayLayer, self.clock, {
+		songId = self.songId,
+		opponent = dad and dad.charId,
 		songName = self.songName,
 		artist = self.meta and self.meta.artist,
 		charter = self.meta and self.meta.charter,

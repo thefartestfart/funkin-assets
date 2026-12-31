@@ -42,6 +42,8 @@ MERGE_NEVER = {"dissonance-remake", "twisted",
                # were accepted, so they stay separate (rejected files are never altered or sent again)
                "chaos", "cycles", "darnell", "dpz_beathoven", "dpz_hairball", "hide-and-seek-v5",
                "improbable-outset", "milf", "too-slow", "triple-trouble", "smoke-and-mirrors",
+               # the user asked for Triple Trouble (Unofficial) as separate music and vocals (2026-12-31)
+               "triple-trouble-unofficial",
                # the user asked for Hellclown's separate music and vocals back (2026-12-25)
                "hellclown"}  # (Twisted: the user's own one-file mix stays as it is)
 AUDIO_EXTS = (".ogg", ".mp3", ".wav")

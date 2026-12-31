@@ -163,6 +163,9 @@ local RING_CONFIRM_X, RING_CONFIRM_Y = -15, -20 -- confirmXOffset, confirmYOffse
 local RING_WINDOW_MS = 160 -- how close a ring note has to be for the ring key to take it
 -- songs whose script calls EXERingMechanic.useRingMechanic() (the mod's Ring Mechanic option is on by default)
 local RING_SONGS = { ["triple-trouble"] = true, ["triple-trouble-unofficial"] = true }
+-- Vs Sonic.exe Unofficial's own (noteSkins/ring, tt/Counter): a grey ring receptor, its gold ring notes
+local UNOFF_RING_SHEET = "unoff/script/ttring"
+local UNOFF_RING_COUNTER = "unoff/script/ttcounter"
 local JUMPS = {
 	sonic = P .. "events/jumpscares/Sonic",
 	tails = P .. "events/jumpscares/Tails",
@@ -476,6 +479,14 @@ function SonicExe:setupUnofficialHud(frameName: string)
 	local ry = if down then 578 else GAME_H - 578
 	hud.ratingCentre = Vector2.new(GAME_W / 2, ry)
 	hud.comboRow = { x = GAME_W / 2, y = ry + 74, spacing = 46 }
+	if self.song == "triple-trouble-unofficial" then
+		-- ringstrum.lua moves the ratings to the top left corner (as the video shows, with downscroll;
+		-- without it they go to the bottom left)
+		-- (where they appear: the video catches them a little higher, on their way up)
+		local ty = if down then 85 else GAME_H - 160
+		hud.ratingCentre = Vector2.new(136, ty)
+		hud.comboRow = { x = 140, y = ty + 55, spacing = 46 }
+	end
 	hud.scoreFormat = function(score: number): string
 		if hud.scoreOverride then
 			return hud.scoreOverride -- (a song script's words in its place: Gotta Go's lyrics)
@@ -933,10 +944,18 @@ function SonicExe:setupRing()
 	line.laneOffsets = offs
 	line.splashesFollowLanes = true
 	-- createRingSprite: 0.7 big (1.0 on a phone), drawn under the player's receptors
-	local strum = Sprite.atlas(play.hudLayer, RING_SHEET, RING_SHEET)
-	strum:addByPrefix("static", "arrowSPACE0000", 24, true)
-	strum:addByPrefix("pressed", "space press000", 24, false)
-	strum:addByPrefix("confirm", "space confirm000", 24, false)
+	local unoff = self.song == "triple-trouble-unofficial"
+	r.unoff = unoff
+	local strum = Sprite.atlas(play.hudLayer, if unoff then UNOFF_RING_SHEET else RING_SHEET, "RingStrum")
+	if unoff then
+		strum:addByPrefix("static", "arrowRING", 24, false)
+		strum:addByPrefix("pressed", "note circle", 24, false)
+		strum:addByPrefix("confirm", "ring confirm", 18, false)
+	else
+		strum:addByPrefix("static", "arrowSPACE0000", 24, true)
+		strum:addByPrefix("pressed", "space press000", 24, false)
+		strum:addByPrefix("confirm", "space confirm000", 24, false)
+	end
 	strum:play("static", true)
 	local sc = if mobile then 1.0 else 0.7
 	strum.scaleX, strum.scaleY = sc, sc
@@ -957,12 +976,26 @@ function SonicExe:setupRing()
 		ks.styleData = table.clone(ks.styleData)
 		ks.styleData.note = table.clone(ks.styleData.note)
 		ks.styleData.note.scale = sc
+		if unoff then
+			ks.styleData.note.atlas = UNOFF_RING_SHEET
+			ks.styleData.note.prefixes = { "purple0000", "blue0000", "green0000", "red0000" }
+		end
 	end
 	-- createRingDisplay: the counter in the bottom right, the number in EurostileTBla, 60 px, gold with
 	-- an orange outline
-	local counter = image(play.hudLayer, RING_COUNTER, 10000)
+	local counter = image(play.hudLayer, if unoff then UNOFF_RING_COUNTER else RING_COUNTER, 10000)
+	if counter and unoff then
+		counter.scaleX, counter.scaleY = 0.67, 0.67
+		counter:updateHitbox()
+	end
 	-- (with the phone's arrow buttons it goes up top, left of the pause button)
 	local cx, cy = GAME_W - 180, GAME_H - 120
+	if play.songId and string.find(play.songId, "%-unofficial") then
+		-- (Vs Sonic.exe Unofficial's ringstrum.lua: 40 from the right edge, 10 from the bottom, or from
+		-- the top with downscroll; its Counter at 0.67 is 119 by 93)
+		cx = GAME_W - 119 - 40
+		cy = if Preferences.downscroll then 10 else GAME_H - 93 - 10
+	end
 	if mobile then
 		cx, cy = GAME_W - 320, 24
 	end
@@ -1021,7 +1054,13 @@ function SonicExe:playRing(name: string)
 	s:play(name, true)
 	s.offsetX = (s.frameWidth - s.width) * 0.5
 	s.offsetY = (s.frameHeight - s.height) * 0.5
-	if name == "confirm" then
+	if self.ring.unoff then
+		-- (ringstrum.lua's offsets, 22.5 plus 20 for confirm, come to its glow sitting 11 right and down)
+		if name == "confirm" then
+			s.offsetX -= 11
+			s.offsetY -= 11
+		end
+	elseif name == "confirm" then
 		s.offsetX += RING_CONFIRM_X
 		s.offsetY += RING_CONFIRM_Y
 	end
@@ -2101,7 +2140,7 @@ function SonicExe:prefetch()
 		Assets.prefetch("Atlases", GLITCH)
 	end
 	if self.ring then
-		Assets.prefetch("Images", RING_COUNTER)
+		Assets.prefetch("Images", if self.ring.unoff then UNOFF_RING_COUNTER else RING_COUNTER)
 	end
 	for _, k in JUMPS do
 		Assets.prefetch("Images", k)

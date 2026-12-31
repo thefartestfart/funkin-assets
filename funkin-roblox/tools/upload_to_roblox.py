@@ -21,11 +21,11 @@ Usage (most people just double-click upload_to_roblox.bat):
     python upload_to_roblox.py --only audio
     python upload_to_roblox.py --dry-run
 
-Only the Vs Sonic.exe Unofficial content, to any account you pick (upload_unofficial_exe.bat):
+TEST ONLY: the Vs Sonic.exe Unofficial content on another account (upload_unofficial_exe.bat):
     python upload_to_roblox.py --match unoff --ask-account --progress upload_progress_unofficial.json
-        --luau AssetIds_secret.luau --rejected-out rejected_assets_unofficial.txt
-    Its IDs go into the same AssetIds_secret.luau as the full upload's (only the "unoff" lines change),
-    and a full run leaves them in place: paste that one file into ReplicatedStorage > Funkin > AssetIds.
+        --luau AssetIds_test_account.luau --rejected-out rejected_assets_unofficial.txt
+    Its IDs go into their own AssetIds_test_account.luau, which the game never uses. The regular
+    upload_to_roblox.bat sends the Unofficial files too; its AssetIds_secret.luau is the one to paste.
 
 A second account with its own IDs, kept apart from the main ones
 (upload_to_secret_account.bat does this):
@@ -742,7 +742,7 @@ def luau_str(s: str) -> str:
 
 
 def write_luau(path: str, ids: dict[str, dict[str, str]], all_names: dict[str, list[str]], reset: bool = False,
-               keep: str | None = None):
+               keep: str | None = None, drop: str | None = None):
     """ids: section -> {name: asset id}. all_names: section -> every file name found.
     Updates the file in place if it exists (keeps its order and comments), adding any
     names it lacks; otherwise writes a fresh one."""
@@ -790,6 +790,11 @@ def write_luau(path: str, ids: dict[str, dict[str, str]], all_names: dict[str, l
             # run that has no ID of its own for one leaves that uploader's ID in place)
             if aid == "0" and keep and re.search(keep, raw_name, re.I) and m.group(3) not in ("", "0"):
                 aid = None
+            # (drop: an ID this account's run doesn't have for these names came from the test-account
+            # uploader, and it doesn't load in the game: it goes back to 0 until this account sends it)
+            if not aid and drop and re.search(drop, raw_name, re.I):
+                aid = "0"
+
             if aid:
                 line = f'{m.group(1)}["{m.group(2)}"] = "rbxassetid://{aid}",'
         out.append(line)
@@ -1283,7 +1288,10 @@ def main(argv=None) -> int:
                 all_names["Sounds"].append(name)
     # (with --match only the matching files' lines change: the file is shared with the full upload, and
     # its other IDs stay as they are even when this run starts over on another account)
-    write_luau(luau_path, ids, all_names, reset=fresh and not args.match, keep=None if args.match else "unoff")
+    # (no other uploader's IDs are kept: upload_unofficial_exe.bat was only for trying pictures on another
+    # account, and those IDs don't belong in the game)
+    write_luau(luau_path, ids, all_names, reset=fresh and not args.match, keep=None,
+               drop=None if args.match else "unoff")
 
     # New sounds: Roblox plays a sound in the published game only once its moderation has
     # approved it. In Studio the uploader hears it right away, so a song can work in Studio and

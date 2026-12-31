@@ -31,6 +31,21 @@ local ScreenFx = require(Funkin.Engine.ScreenFx)
 local Cutscene = require(Funkin.Engine.Cutscene)
 local SongScripts = require(script.Parent.UnofficialScripts)
 
+-- a song script's call, caught: an error in one of them (a picture that didn't load, a missing
+-- part) is written once to the console and the song goes on, instead of stopping the whole game
+local reported: { [string]: boolean } = {}
+local function safe(u: any, what: string, fn: any, ...: any)
+	local ok, err = pcall(fn, u, ...)
+	if not ok then
+		local key = tostring(u.play and u.play.songId) .. ":" .. what
+		if not reported[key] then
+			reported[key] = true
+			warn("[Funkin] " .. tostring(u.play and u.play.songId) .. ": its script stopped in " .. what
+				.. " (the song goes on): " .. tostring(err))
+		end
+	end
+end
+
 local Ease = Clock.Ease :: any
 
 local SONGS = {
@@ -131,6 +146,22 @@ function Unofficial:reset()
 	self.darkOver = nil
 	self.beatZoom, self.yayfun = false, false
 	self.healthDamage = nil
+	-- the hog note kinds (custom_notetypes/red ring.lua, glitch note.lua): the notes' speed, and each of
+	-- the four lanes' glitch (seconds left and where the receptor jumped to)
+	self.ringTarget, self.ringSpeed = 1, 1
+	self.glitchLanes = { { hold = 0, ox = 0, oy = 0 }, { hold = 0, ox = 0, oy = 0 }, { hold = 0, ox = 0, oy = 0 }, { hold = 0, ox = 0, oy = 0 } }
+	-- (only what the glitch notes moved goes back: the ring receptor's lane shift in Triple Trouble
+	-- and the other scripts' lane offsets stay)
+	for _, line in { self.play.playerStrumline, self.play.opponentStrumline } do
+		if line then
+			line:setSpeedScale(nil)
+			line.blockedLanes = nil
+			if self.glitchMoved then
+				line.laneOffsets = nil
+			end
+		end
+	end
+	self.glitchMoved = false
 	self.offset = { x = 0, y = 0 }
 	self.lean = { x = 0, y = 0 }
 	self.leanBy = { boy = 25, dad = 25, girl = 25 }
@@ -140,10 +171,10 @@ function Unofficial:reset()
 	self.alphaHold = {}
 	-- the song's own script (UnofficialScripts.luau): its sprites over everything and its state
 	if self.script and self.script.reset and self.over then
-		self.script.reset(self)
+		safe(self, "reset", self.script.reset)
 	end
 	if SongScripts.common.reset and self.over then
-		SongScripts.common.reset(self)
+		safe(self, "common reset", SongScripts.common.reset)
 	end
 	for _, sp in self.over or {} do
 		sp:destroy()
@@ -219,9 +250,9 @@ function Unofficial:songEvent(e: any)
 	local v = e.value or {}
 	local name, v1, v2 = tostring(v.name or ""), tostring(v.v1 or ""), tostring(v.v2 or "")
 	if self.scriptStarted then
-		SongScripts.common.event(self, name, v1, v2)
+		safe(self, "common event", SongScripts.common.event, name, v1, v2)
 		if self.script and self.script.event then
-			self.script.event(self, name, v1, v2)
+			safe(self, "event", self.script.event, name, v1, v2)
 		end
 	end
 	if name == "section" then
@@ -444,8 +475,68 @@ function Unofficial:splitStep()
 	sp.right.zoom = sp.zr * vs * bop
 end
 
+-- red ring.lua's onUpdatePost: every note's speed eases to the rings' (lerp, e * 5); glitch note.lua's: a
+-- glitched lane's receptor shakes about where it jumped, faded, and the lane's other notes can't be hit
+function Unofficial:hogNotes(dt: number)
+	local play = self.play
+	local p, o = play.playerStrumline, play.opponentStrumline
+	if not (p and o) or not self.glitchLanes then
+		return
+	end
+	local k = math.min(dt * 5, 1)
+	self.ringSpeed += (self.ringTarget - self.ringSpeed) * k
+	if math.abs(self.ringSpeed - 1) < 0.001 and self.ringTarget == 1 then
+		self.ringSpeed = 1
+	end
+	local sc = if self.ringSpeed ~= 1 then self.ringSpeed else nil
+	if p.speedScale ~= sc then
+		p:setSpeedScale(sc)
+		o:setSpeedScale(sc)
+	end
+	local any = false
+	for l, g in self.glitchLanes do
+		if g.hold > 0 then
+			any = true
+			g.hold -= dt
+			p.laneOffsets = p.laneOffsets or {}
+			self.glitchMoved = true
+			p.laneOffsets[l - 1] = {
+				x = g.ox + (math.random() * 8 - 4),
+				y = g.oy + (math.random() * 8 - 4),
+				angle = math.random() * 4 - 2,
+				alpha = 0.5 + math.random() * 0.4,
+			}
+			p.blockedLanes = p.blockedLanes or {}
+			p.blockedLanes[l - 1] = "unoffglitch"
+		elseif g.hold < 0 or (p.blockedLanes and p.blockedLanes[l - 1]) then
+			g.hold = 0
+			if p.laneOffsets and self.glitchMoved then
+				p.laneOffsets[l - 1] = nil
+			end
+			if p.blockedLanes then
+				p.blockedLanes[l - 1] = nil
+			end
+		end
+	end
+	if not any and self.glitchMoved and p.laneOffsets and next(p.laneOffsets) == nil then
+		p.laneOffsets = nil
+	end
+	-- miss note.hx: a miss note let pass fades to 0.7 and greys, and is never counted
+	for _, n in p.notes do
+		if n.noteData and n.noteData.kind == "unoffoptional" and n.hasMissed and not n.optionalFaded then
+			n.optionalFaded = true
+			n.alpha = 0.7
+			n.color = Color3.fromRGB(150, 150, 150)
+			if n.holdNoteSprite then
+				n.holdNoteSprite.alpha = 0.7
+			end
+		end
+	end
+end
+
 function Unofficial:update(dt: number, _songPos: number)
 	self:applyNoteKinds()
+	self:hogNotes(dt)
 	self:splitStep()
 	if self.yayfun then
 		local b = Conductor.instance.currentBeatTime or 0
@@ -456,13 +547,13 @@ function Unofficial:update(dt: number, _songPos: number)
 	if not self.scriptStarted and self.play.hud and self.play.playerStrumline then
 		self.scriptStarted = true
 		if self.script and self.script.start then
-			self.script.start(self)
+			safe(self, "start", self.script.start)
 		end
 	end
 	if self.scriptStarted then
-		SongScripts.common.update(self, dt)
+		safe(self, "common update", SongScripts.common.update, dt)
 		if self.script and self.script.update then
-			self.script.update(self, dt)
+			safe(self, "update", self.script.update, dt)
 		end
 	end
 	for _, sp in self.over do
@@ -566,7 +657,7 @@ function Unofficial:prefetch()
 end
 -- notes the songs make optional (missing them costs nothing): Manual Blast's glitch notes and red
 -- rings, the miss notes
-local OPTIONAL = { unoffoptional = true, unoffglitch = true, unoffredring = true, unofffake = true }
+local OPTIONAL = { unoffoptional = true, unoffglitch = true, unoffredring = true, unofffake = true, unoffblock = true }
 
 -- the note kinds' own looks (the strumlines exist only once the song is loaded: from prefetch)
 function Unofficial:applyNoteKinds()
@@ -577,8 +668,16 @@ function Unofficial:applyNoteKinds()
 	end
 	self.kindsSet = true
 	for _, line in { p, o } do
-		line:setKindStyle("unoffglitch", { style = "unoffglitch" })
-		line:setKindStyle("unoffredring", { style = "unoffredring", lowPriority = true })
+		-- (the hit windows: earlyHitMult / lateHitMult 0.3 glitch, 0.6 red ring, 1.35 a yellow ring while fast)
+		line:setKindStyle("unoffglitch", { style = "unoffglitch", hitMult = 0.3, scoreable = false })
+		line:setKindStyle("unoffredring", { style = "unoffredring", lowPriority = true, hitMult = 0.6, scoreable = false })
+		line:setKindStyle("unoffyellowring", {
+			style = "unoffyellowring",
+			hitMult = 1.35,
+			when = function()
+				return (self.ringTarget or 1) > 1
+			end,
+		})
 		line:setKindStyle("unofffake", { style = "funkin", hidden = true, lowPriority = true })
 	end
 end
@@ -595,22 +694,38 @@ function Unofficial:onTime(beat: number, step: number)
 			self.play:handleEvent({ kind = "AddCameraZoom", value = {} })
 		end
 	end
+	-- (red ring.lua: from beat 1040 of Manual Blast the notes go back to their speed)
+	if self.play.songId == "manual-blast-unofficial" and beat >= 1040 and (self.ringTarget or 1) > 1 then
+		self.ringTarget = 1
+	end
 	-- (a song script's onBeatHit / onStepHit, once each)
 	if not (self.script and self.scriptStarted) then
 		return
 	end
 	if self.script.step and step ~= self.lastStep then
 		self.lastStep = step
-		self.script.step(self, step)
+		safe(self, "step", self.script.step, step)
 	end
 	if self.script.beat and beat ~= self.lastBeat then
 		self.lastBeat = beat
-		self.script.beat(self, beat)
+		safe(self, "beat", self.script.beat, beat)
 	end
 end
 function Unofficial:playerNoteHit(n: any)
+	local kind = n.noteData and n.noteData.kind
+	if kind == "unoffredring" then
+		self.ringTarget = math.min((self.ringTarget or 1) * 1.2, 1.6)
+	elseif kind == "unoffyellowring" then
+		self.ringTarget = 1
+	elseif kind == "unoffglitch" and self.glitchLanes then
+		local g = self.glitchLanes[(n.direction or 0) + 1]
+		if g.hold <= 12 then
+			g.hold += 4
+		end
+		g.ox, g.oy = math.random() * 70 - 35, math.random() * 70 - 35
+	end
 	if self.script and self.scriptStarted and self.script.playerHit then
-		self.script.playerHit(self, n)
+		safe(self, "playerHit", self.script.playerHit, n)
 	end
 end
 -- scripts/healthstuff.lua: each opponent note (not its sustain) takes a little health, but never
@@ -632,12 +747,12 @@ function Unofficial:opponentNoteHit(n: any)
 		end
 	end
 	if self.script and self.scriptStarted and self.script.opponentHit then
-		self.script.opponentHit(self, n)
+		safe(self, "opponentHit", self.script.opponentHit, n)
 	end
 end
 function Unofficial:playerNoteMiss(n: any)
 	if self.script and self.scriptStarted and self.script.playerMiss then
-		self.script.playerMiss(self, n)
+		safe(self, "playerMiss", self.script.playerMiss, n)
 	end
 end
 function Unofficial:render(camera: any)
@@ -652,7 +767,7 @@ function Unofficial:render(camera: any)
 		end
 	end
 	if self.script and self.scriptStarted and self.script.render then
-		self.script.render(self, camera)
+		safe(self, "render", self.script.render, camera)
 	end
 end
 function Unofficial:renderHud(_camera: any)

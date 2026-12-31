@@ -110,7 +110,7 @@ function Trail:setup(note: any, direction: number, scrollSpeed: number)
 end
 
 function Trail:height(): number
-	return self.sustainLength * PIXELS_PER_MS * self.scrollSpeed
+	return self.sustainLength * PIXELS_PER_MS * self.scrollSpeed * (self.speedScale or 1)
 end
 
 function Trail:kill()
@@ -418,6 +418,14 @@ function Strumline:setScrollSpeed(scrollSpeed: number)
 	end
 end
 
+-- every note's speed times k (holds already on screen follow it)
+function Strumline:setSpeedScale(k: number?)
+	self.speedScale = k
+	for _, t in self.holdNotes do
+		t.speedScale = k
+	end
+end
+
 -- StrumlineNote.playAnimation: centerOffsets() and centerOrigin() for every animation
 local function playStrumAnim(s: any, name: string, force: boolean)
 	s:play(name, force)
@@ -536,7 +544,9 @@ end
 
 -- y of a note's time relative to the receptors (GRhythmUtil.getNoteY)
 function Strumline:noteY(strumTime: number, songPos: number): number
-	local y = PIXELS_PER_MS * (strumTime - songPos) * self.scrollSpeed
+	-- speedScale: a song script's speed for every note at once (Psych's note.multSpeed on all notes:
+	-- Manual Blast's red rings)
+	local y = PIXELS_PER_MS * (strumTime - songPos) * self.scrollSpeed * (self.speedScale or 1)
 	return if self.downscroll then -y else y
 end
 
@@ -615,6 +625,11 @@ end
 
 function Strumline:buildNote(note: any)
 	local ks = note.kind and self.kindStyles[note.kind]
+	-- when: a kind that only shows its own look some of the time (Manual Blast's yellow ring, yellow only
+	-- while the notes are sped up); otherwise it is drawn as a plain note
+	if ks and ks.when and not ks.when() then
+		ks = nil
+	end
 	local s = if ks then self:_newKindSprite(ks) else self:_newNoteSprite()
 	local dir = note.data
 	s:play(DIR_NAMES[dir + 1], true)
@@ -640,6 +655,12 @@ function Strumline:buildNote(note: any)
 	s.scoreable = true
 	s.holdNoteSprite = nil
 	s.multSpeed = nil
+	s.hitMult = nil
+	if s.optionalFaded then
+		-- (a pooled note a song greyed out when it was let pass)
+		s.optionalFaded = nil
+		s.color = Color3.new(1, 1, 1)
+	end
 	s.x = self.x + dir * NOTE_SPACING - (s.width - STRUMLINE_SIZE) / 2 - NUDGE
 	s.y = -9999
 	if ks then
@@ -649,6 +670,8 @@ function Strumline:buildNote(note: any)
 		end
 		s.lowPriority = ks.lowPriority == true
 		s.scoreable = ks.scoreable ~= false
+		-- hitMult: the hit window this many times as wide (Psych's earlyHitMult / lateHitMult)
+		s.hitMult = ks.hitMult
 		s.offsetX, s.offsetY = ks.offsetX or s.offsetX, ks.offsetY or s.offsetY
 		s.flipY = ks.flipY == true
 		-- centerX: the note comes down its own lane, centred this far right of the strumline's x
@@ -663,6 +686,7 @@ end
 function Strumline:buildHoldNote(note: any)
 	local t = table.remove(self._trailPool) or newTrail(self.parent, Z_HOLDS, self.style)
 	t:setup(note, note.data, self.scrollSpeed)
+	t.speedScale = self.speedScale
 	t.x = self.x + note.data * NOTE_SPACING + STRUMLINE_SIZE / 2 - t.width / 2
 	t.scoreable = true
 	return t
@@ -715,9 +739,17 @@ end
 -- notes inside the hit window that haven't been hit
 function Strumline:getNotesMayHit(): { any }
 	local out = {}
+	local blocked = self.blockedLanes
 	for _, n in self.notes do
 		if n.alive and not n.hasBeenHit and n.mayHit then
-			table.insert(out, n)
+			-- blockedLanes[d]: a song script stops a lane's notes being hit (Manual Blast's glitch notes
+			-- block the other notes of their lane for a while); notes of the kind it names still can be
+			local b = blocked and blocked[n.direction]
+			local kind = n.noteData and n.noteData.kind
+			-- (Gotta Go's "FakeNote": blockHit, it can never be hit)
+			if not (b and kind ~= b) and kind ~= "unoffblock" then
+				table.insert(out, n)
+			end
 		end
 	end
 	return out
@@ -1016,8 +1048,8 @@ function Strumline.processWindow(n: any, isControlled: boolean, songPos: number)
 	if n.hasMissed or n.hasBeenHit then
 		return false, false
 	end
-	local windowStart = n.strumTime - HIT_WINDOW_MS
-	local windowEnd = n.strumTime + HIT_WINDOW_MS
+	local windowStart = n.strumTime - HIT_WINDOW_MS * (n.hitMult or 1)
+	local windowEnd = n.strumTime + HIT_WINDOW_MS * (n.hitMult or 1)
 	if songPos > windowEnd then
 		n.tooEarly = false
 		n.hasMissed = true

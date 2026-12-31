@@ -17,9 +17,15 @@ local Warm = require(script.Parent:WaitForChild("Warm")) :: any
 local Assets = {}
 
 local warned: { [string]: boolean } = {}
+-- the keys asked for that have no ID yet (for Assets.missingSummary: one line a song can print)
+local missingKeys: { string } = {}
 local function warnOnce(key: string, message: string)
 	if not warned[key] then
 		warned[key] = true
+		local k = string.match(key, "^imageid:(.+)$") or string.match(key, "^sound:(.+)$")
+		if k then
+			table.insert(missingKeys, k)
+		end
 		-- a file with no ID yet (still uploading, or turned down by Roblox) is expected and
 		-- harmless, so it goes to the output as a plain line, not a warning
 		if string.find(message, "no asset ID", 1, true) then
@@ -28,6 +34,19 @@ local function warnOnce(key: string, message: string)
 			warn("[Funkin] " .. message)
 		end
 	end
+end
+
+-- one line for the output: how many of the files asked for so far have no ID yet, and their keys
+-- (so an upload or AssetIds paste that's missing shows at a glance); clears the list
+function Assets.missingSummary(): string?
+	if #missingKeys == 0 then
+		return nil
+	end
+	local n = #missingKeys
+	local shown = table.concat(missingKeys, ", ", 1, math.min(n, 60))
+	table.clear(missingKeys)
+	return string.format("%d file(s) have no asset ID yet (not uploaded, or the AssetIds paste is missing them): %s%s",
+		n, shown, if n > 60 then ", ..." else "")
 end
 
 -- a picture the game asks for on purpose knowing it may not exist (an album with no title

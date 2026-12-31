@@ -37,6 +37,9 @@ IMG_ROOTS = [os.path.join(SM, "images"), os.path.join(GAME, "assets", "shared", 
 MODKEY = "story_mode"  # the folder the songs being converted come from (its resource name prefix)
 
 
+# songs whose music and vocals stay separate files (the rest are mixed into one, the user's choice)
+SEPARATE_VOCALS = {"triple-trouble-unofficial"}
+
 def script_pic(path, name, atlas=False, folder=None):
     """a picture (or Sparrow sheet) a song's own script shows, from the current folder's images (or
     another folder's), as images/unoff/script/<name> (UnofficialScripts.luau draws it)"""
@@ -738,6 +741,16 @@ def convert_song(spec):
     spots = {"bf": [cs["BFx"], cs["BFy"]], "dad": [cs["DADx"], cs["DADy"]], "gf": [cs["GFx"], cs["GFy"]],
              "middle": [cs["MiddleX"], cs["MiddleY"]]}
     middle = bool(cs.get("MiddleCamera"))
+    # this engine's camera (GameplayCamera, built into the exe) starts at its own zoom, OGZoom on a
+    # character and MiddleZoom on the middle spot, and the middle spot's cameracenter switches between
+    # them. A plain Tween Camera Zoom sets defaultCamZoom, which the camera eases to (Psych's camZooming,
+    # about a second); a tweened one (tweenCamZoom) zooms the camera and holds there until the next plain
+    # one. (Checked on the videos: Cycles at 0:38 is still easing back from its 1.2 zoom, Too Slow at 2:40
+    # sits on its plain 1.0 zoom.) Songs whose camerasettings.json says OverrideZoom keep the chart's
+    # zooms as they come.
+    own_zoom = not cs.get("OverrideZoom", False)
+    og_zoom, mid_zoom = float(cs.get("OGZoom", 0.7)), float(cs.get("MiddleZoom", cs.get("OGZoom", 0.7)))
+    zoom_points = []  # (t, kind, zoom, duration in steps, ease): tween / release / middle
 
     events = []
     SLOT = {"bf": "boy", "boyfriend": "boy", "dad": "dad", "gf": "girl", "girlfriend": "girl",
@@ -753,7 +766,13 @@ def convert_song(spec):
             zoom = float(parts[0])
             secs = float(p2[0]) if p2 and p2[0] else 0
             tween = len(parts) > 1 and parts[1] != ""
-            if tween and secs > 0.01:
+            if own_zoom:
+                if tween:
+                    zoom_points.append((t, "tween", zoom, max(secs, 0.001) * 1000 / step_ms,
+                                        ease_name(p2[1] if len(p2) > 1 else "")))
+                else:
+                    zoom_points.append((t, "plain", zoom, 0, ""))
+            elif tween and secs > 0.01:
                 events.append({"t": t, "e": "ZoomCamera", "v": {"zoom": zoom, "duration": secs * 1000 / step_ms,
                                                                 "ease": ease_name(p2[1] if len(p2) > 1 else ""),
                                                                 "mode": "direct"}})
@@ -810,6 +829,7 @@ def convert_song(spec):
             ci += 1
         who = "gf" if sec.get("gfSection") else ("bf" if sec.get("mustHitSection") else "dad")
         spot = spots["middle"] if middle else spots[who]
+        zoom_points.append((t, "middle", middle, 0, ""))
         for pt in sorted(set(points)):
             if (spot, middle) != last_focus or pt == 0:
                 events.append({"t": pt, "e": "FocusCamera",
@@ -827,8 +847,12 @@ def convert_song(spec):
             kind = n[3] if len(n) > 3 and isinstance(n[3], str) else ""
             kmap = {"Static Note": "staticnote", "Phantom Note": "phantomnote", "Ring Note": "ringnote",
                     "Alt Animation": "Alt Animation", "No Animation": "noanim",
-                    "FakeNote": "phantomnote", **spec.get("kinds", {})}
+                    "FakeNote": "unoffblock", **spec.get("kinds", {})}
             k = kmap.get(kind)
+            if k == "ringnote":
+                # (ringstrum.lua puts every Ring Note on the player's ring receptor, the opponent's lanes too:
+                # they're ignoreNote, so the opponent never takes them, and SPACE takes any of them)
+                e["d"] = d % 4
             if k == "-":
                 continue  # a note kind the song hides and never asks for (Hedge's Fake Note)
             if k == "":
@@ -842,6 +866,33 @@ def convert_song(spec):
                 print("   note kind", kind)
             notes.append(e)
         t = sec_end
+    if own_zoom:
+        # the camera's zoom through the song (see own_zoom above)
+        mid, cur, skipped_mid = None, None, 0
+        back = 1000 / step_ms  # Psych's camZooming eases to defaultCamZoom in about a second
+        for zt, kind, val, dur, ease in sorted(zoom_points, key=lambda z: (z[0], z[1] != "middle")):
+            target = None
+            if kind == "middle":
+                if val != mid:
+                    mid = val
+                    target = (mid_zoom if mid else og_zoom, 0 if cur is None else back, "expoOut")
+            elif mid:
+                # (on the middle spot the camera keeps MiddleZoom and the song's zoom events don't move it:
+                # Gotta Go's video holds its 0.55 through the 0.9 tween at 0:19-0:21)
+                skipped_mid += 1
+            elif kind == "tween":
+                target = (val, dur, ease)
+            elif kind == "plain":
+                target = (val, back, "expoOut")
+            if target:
+                z, d, e = target
+                if d <= 0.01:
+                    events.append({"t": zt, "e": "ZoomCamera", "v": {"zoom": z, "ease": "INSTANT", "mode": "direct"}})
+                else:
+                    events.append({"t": zt, "e": "ZoomCamera", "v": {"zoom": z, "duration": d, "ease": e, "mode": "direct"}})
+                cur = z
+        if skipped_mid:
+            print(f"   {skipped_mid} zoom events on the middle spot left out")
     notes.sort(key=lambda e: (e["t"], e["d"]))
     events.sort(key=lambda e: e["t"])
 
@@ -854,7 +905,8 @@ def convert_song(spec):
         "charter": "Vs Sonic.exe Unofficial", "timeFormat": "ms", "timeChanges": time_changes,
         "playData": {"songVariations": [], "difficulties": ["hard"],
                      "characters": {"player": chars["boy"], "opponent": chars["dad"], "girlfriend": chars["girl"],
-                                    "playerVocals": [], "opponentVocals": []},
+                                    "playerVocals": [chars["boy"]] if sid in SEPARATE_VOCALS else [],
+                                    "opponentVocals": [chars["dad"]] if sid in SEPARATE_VOCALS else []},
                      "stage": spec["stage"], "noteStyle": "unoffexe", "ratings": {"hard": 0},
                      "previewStart": 0, "previewEnd": 15000}})
     sd = os.path.join(OUT, "songs", sid)
@@ -863,6 +915,14 @@ def convert_song(spec):
     shutil.copyfile(os.path.join(src, "Inst.ogg"), os.path.join(sd, "Inst.ogg"))
     voices = [os.path.join(src, f) for f in ("Voices.ogg", "Voices-Player.ogg", "Voices-Opponent.ogg")
               if os.path.isfile(os.path.join(src, f))]
+    if sid in SEPARATE_VOCALS:
+        # the player's and the opponent's vocals as their own files, so a miss mutes only the player's
+        # (the user asked for this song's music and vocals separate, 2026-12-31)
+        for f, who in (("Voices.ogg", chars["boy"]), ("Voices-Player.ogg", chars["boy"]),
+                       ("Voices-Opponent.ogg", chars["dad"])):
+            if os.path.isfile(os.path.join(src, f)):
+                shutil.copyfile(os.path.join(src, f), os.path.join(sd, f"Voices-{who}.ogg"))
+        voices = []
     if voices:
         cmd = ["ffmpeg", "-v", "error", "-y"]
         for v in voices:
@@ -923,13 +983,14 @@ def too_slow_events(t, n, v1, v2):
 
 
 convert_char("bf", player=True)
-convert_char("gf")
+# (Too Slow's Girl, sitting on the speakers, is left out: the user asked for her to be removed after Roblox's
+# child-safety strike on another Girl picture)
 # the scripts' VG (a white vignette they tint; the game's own copy is in its program, this one is the same)
 script_pic("Park/vg", "vg", folder="CURSE")
 script_pic("slow/dialogue", "slowdialogue", atlas=True)
 script_pic("slow/lyricgod", "lyricgod", atlas=True)
 convert_song({"key": "too-slow", "id": "too-slow-unofficial", "name": "Too Slow (Unofficial)", "stage": "tooSlowUnoff",
-              "rewrite": too_slow_events, "chars": {"boy": "boy-unoff", "dad": convert_char("sonic.exe"), "girl": "girl-unoff"}})
+              "rewrite": too_slow_events, "chars": {"boy": "boy-unoff", "dad": convert_char("sonic.exe"), "girl": ""}})
 
 # ---- You Can't Run: stages/you_cant_run.hx (generalBG + normalBG; PixelMode and CrystalMode swap the
 # front part and move the characters)
@@ -955,11 +1016,11 @@ stage_file("youCantRunCrystalUnoff", "You Can't Run (Unofficial, crystal)", st["
 def ycr_events(t, n, v1, v2):
     if n == "ycrEvents" and v1 == "stageMode":
         if v2.startswith("PixelMode"):
-            return [("ChangeStage", "youCantRunPixelUnoff", ""), ("Tween Camera Zoom", "1", "0, linear"),
+            return [("ChangeStage", "youCantRunPixelUnoff", ""), ("Tween Camera Zoom", "1, true", "0.001, linear"),
                     ("Set customCamera Position", "bf", "900, 120"), ("Set customCamera Position", "dad", "600, 120"),
                     ("Set customCamera Position", "middle", "850, 110"), (n, v1, v2)]
         if v2.startswith("CrystalMode"):
-            return [("ChangeStage", "youCantRunCrystalUnoff", ""), ("Tween Camera Zoom", "0.65", "0, linear"),
+            return [("ChangeStage", "youCantRunCrystalUnoff", ""), ("Tween Camera Zoom", "0.65, true", "0.001, linear"),
                     ("Set customCamera Position", "bf", "1200, 590"), ("Set customCamera Position", "dad", "650, 590"),
                     ("Set customCamera Position", "middle", "930, 530"), (n, v1, v2)]
     return None
@@ -1328,7 +1389,7 @@ script_pic("characters/ojos cycles", "cyeyes", folder="LORD X")
 
 def hellbent_events(t, n, v1, v2):
     if n == "hellbentEvents" and v1 == "startwhite":
-        return [("ChangeStage", "hellbentWhiteUnoff", ""), ("Tween Camera Zoom", "0.25", "0, linear"), (n, v1, v2)]
+        return [("ChangeStage", "hellbentWhiteUnoff", ""), ("Tween Camera Zoom", "0.25, true", "0.001, linear"), (n, v1, v2)]
     if n == "hellbentEvents" and v1 == "changeBG":
         return [("ChangeStage", "hellbentHellUnoff", ""), ("Change Character", "dad", "hellbemnt"),
                 ("Change Character", "bf", "bf-hellbent"), ("videoLoop", "hellbebt-1", ""), ("charAlpha", "bf", "1"), (n, v1, v2)]
@@ -1586,8 +1647,8 @@ for _src, _name in (("bg/normal/bgg", "hedgebgg"), ("bg/normal/fgg", "hedgefgg")
                     ("bg/evil/illegalinstruction", "mbillegal")):
     script_pic(_src, _name)
 HOG_KINDS = {"Fake Note": "unofffake", "Miss Note": "unoffoptional", "Glitch Note": "unoffglitch", "Red Ring": "unoffredring",
-             "Yellow Ring": "", "Glitch Anim": ""}
-for nk, pic in (("unoffglitch", "glitch-note"), ("unoffredring", "red-ring")):
+             "Yellow Ring": "unoffyellowring", "Glitch Anim": "unoffglitchanim"}
+for nk, pic in (("unoffglitch", "glitch-note"), ("unoffredring", "red-ring"), ("unoffyellowring", "yellow-ring")):
     d = os.path.join(OUT, "images", "notekinds", nk)
     os.makedirs(d, exist_ok=True)
     to_png(os.path.join(SM, "images", "noteSkins", pic + ".webp"), os.path.join(d, pic + ".png"))
@@ -1638,3 +1699,55 @@ save("data/levels/unofficialexe3.json", {
 save("unoff_barcolors.json", {cid: c.get("healthbar_colors") for cid, c in CHAR_DONE.items()
                               if isinstance(c, dict) and c.get("healthbar_colors")})
 print("characters", sorted(CHAR_DONE))
+
+# the mod's own pause menu (assets/exe/pause, from the game's 7z: not in contents): its pixel pictures,
+# every song's mini Sonic(s) and the pause music; UnoffPause.luau lays them out
+PAUSE_SRC = "/home/user/unoff_work/pause_x/unofficial-windows-hotfix4b/assets/exe"
+if os.path.isdir(PAUSE_SRC):
+    _pd = os.path.join(OUT, "images", "unoff", "script")
+    for _p in ("continue", "restart", "options", "exit", "selected", "separator", "pauseText", "pauseText-normal"):
+        to_png(os.path.join(PAUSE_SRC, "pause", _p + ".webp"), os.path.join(_pd, "pause_" + _p.replace("-", "_") + ".png"))
+    _ported = ("too-slow", "you-cant-run", "triple-trouble", "final-escape", "yourself", "cycles", "hellbent", "fate",
+               "gotta-go", "godspeed", "faker", "black-sun", "hedge", "manual-blast", "hollow")
+    for _f in sorted(os.listdir(os.path.join(PAUSE_SRC, "pause", "mini-sonics"))):
+        _n = _f[:-5]
+        if re.sub(r"-\d+$", "", _n) in _ported:
+            to_png(os.path.join(PAUSE_SRC, "pause", "mini-sonics", _f),
+                   os.path.join(_pd, "pausemini_" + _n.replace("-", "_") + ".png"))
+    shutil.copyfile(os.path.join(PAUSE_SRC, "music", "pause.ogg"), os.path.join(OUT, "sounds", "unoff", "unoffpausemusic.ogg"))
+
+# ---- You Can't Run's Sonic-style pixel HUD (data/you-cant-run/sonichud.lua, beats 132 to 200): its
+# pixelUI pictures packed in one sheet (a sparrow xml), so the score, time, misses and health figures
+# are frames of one upload
+_PUI = os.path.join(GAME, "contents", "STORY MODE", "images", "pixelUI")
+if os.path.isdir(_PUI):
+    _pieces = [("lscore", "score"), ("ltime", "time"), ("lmiss", "misses"), ("lmalt", "misses-alt"), ("lhealth", "health")]
+    _imgs = [(n, Image.open(os.path.join(_PUI, f + ".webp")).convert("RGBA")) for n, f in _pieces]
+    _nums = Image.open(os.path.join(_PUI, "numbers.webp")).convert("RGBA")
+    for _i in range(13):
+        _imgs.append((f"n{_i:02d}", _nums.crop((_i * 10, 0, _i * 10 + 10, 11))))
+    _w = sum(im.width + 2 for _, im in _imgs)
+    _h = max(im.height for _, im in _imgs)
+    _sheet = Image.new("RGBA", (_w, _h), (0, 0, 0, 0))
+    _xml, _x = ['<?xml version="1.0" encoding="utf-8"?>', '<TextureAtlas imagePath="ycrhud.png">'], 0
+    for _n, _im in _imgs:
+        _sheet.paste(_im, (_x, 0))
+        _xml.append(f'\t<SubTexture name="{_n}0000" x="{_x}" y="0" width="{_im.width}" height="{_im.height}"/>')
+        _x += _im.width + 2
+    _xml.append("</TextureAtlas>")
+    _pd = os.path.join(OUT, "images", "unoff", "script")
+    os.makedirs(_pd, exist_ok=True)
+    _sheet.save(os.path.join(_pd, "ycrhud.png"))
+    open(os.path.join(_pd, "ycrhud.xml"), "w").write("\n".join(_xml) + "\n")
+    print("ok ycr pixel hud sheet", _sheet.size)
+
+# ---- Triple Trouble's own ring receptor, ring notes and counter (noteSkins/ring, tt/Counter): grey ring
+# receptor, gold ring notes (Unofficial's, not Rerun's)
+for _src, _dst in (("noteSkins/ring", "ttring"), ("tt/Counter", "ttcounter")):
+    _p = os.path.join(GAME, "contents", "STORY MODE", "images", _src + ".webp")
+    if os.path.isfile(_p):
+        to_png(_p, os.path.join(OUT, "images", "unoff", "script", _dst + ".png"))
+        _x = os.path.join(GAME, "contents", "STORY MODE", "images", _src + ".xml")
+        if os.path.isfile(_x):
+            _t = open(_x, encoding="utf-8-sig").read().replace('imagePath="ring.png"', 'imagePath="ttring.png"')
+            open(os.path.join(OUT, "images", "unoff", "script", _dst + ".xml"), "w").write(_t)

@@ -1,12 +1,10 @@
 @echo off
-title Funkin Roblox uploader: Vs Sonic.exe Unofficial only
+title TEST ONLY: Vs Sonic.exe Unofficial pictures on another account
 cd /d "%~dp0"
-rem Uploads only the Vs Sonic.exe Unofficial pictures and sounds (names with "unoff" in them), to any
-rem account you pick. It keeps its own progress file and writes its IDs into upload\AssetIds_secret.luau,
-rem the same file the regular uploader writes (the other IDs in it stay as they are): paste that whole
-rem file into ReplicatedStorage > Funkin > AssetIds in FunkinMenu.rbxlx, then publish.
-rem Add --check to have Roblox check the uploads first. The regular uploader still sends everything.
-set ARGS=--match unoff --ask-account --progress upload_progress_unofficial.json --luau AssetIds_secret.luau --rejected-out rejected_assets_unofficial.txt
+rem TEST ONLY. This is for trying the Vs Sonic.exe Unofficial pictures and sounds on ANOTHER account
+rem (names with "unoff" in them). Its IDs go into upload\AssetIds_test_account.luau, which the game
+rem never uses: don't paste it anywhere. The game's uploads go through upload_to_roblox.bat --check.
+set ARGS=--match unoff --ask-account --progress upload_progress_unofficial.json --luau AssetIds_test_account.luau --rejected-out rejected_assets_unofficial.txt
 where py >nul 2>nul
 if %errorlevel%==0 (
   py -3 "%~dp0upload_to_roblox.py" %ARGS% %*
