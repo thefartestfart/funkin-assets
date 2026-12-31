@@ -172,6 +172,10 @@ function GreenExe:reset()
 	table.clear(self.tweens)
 	local play = self.play
 	self:showSet("retro")
+	local girl = self.stage:getCharacter("girl")
+	if girl then
+		girl.visible = true
+	end
 	self.targetZoom = { z = self.stageData.cameraZoom or 0.6 }
 	play.currentCameraZoom = self.targetZoom.z
 	-- Codename's camera bop: every 4 beats, 0.015 (the HUD 0.03)
@@ -382,6 +386,11 @@ function GreenExe:songEvent(e: any)
 		if p[1] == "green sun" then
 			self:showSet("sun")
 			self.targetZoom.z = self.stageData.gexeSunZoom or self.targetZoom.z
+			-- the user asked for Girl to be gone in the sun part
+			local girl = self.stage:getCharacter("girl")
+			if girl then
+				girl.visible = false
+			end
 		end
 	elseif name == "Scroll Speed Change" then
 		-- [tween, speed, steps, ease, direction, multiply]

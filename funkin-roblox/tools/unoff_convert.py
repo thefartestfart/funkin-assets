@@ -1553,9 +1553,9 @@ lua = stage_script("exe/stages/exe.lua")
 st, slots = positions("exe/stages/exe.json", None)
 defs = lua_defs(lua, "exe", "black sun/")
 b, f = split_front(defs)
-stage_file("blackSunUnoff", "Black Sun (Unofficial)", 0.45, b, f, slots)
+stage_file("blackSunUnoff", "Black Sun (Unofficial)", 0.45, b, f, slots, girl_hidden=True)
 b, f = split_front([dict(d, y=-1400) if d["name"] in ("6", "7") else d for d in defs])
-stage_file("blackSun2Unoff", "Black Sun (Unofficial, 2)", 0.45, b, f, slots)
+stage_file("blackSun2Unoff", "Black Sun (Unofficial, 2)", 0.45, b, f, slots, girl_hidden=True)
 
 
 def black_sun_events(t, n, v1, v2):

@@ -140,6 +140,7 @@ return {
 			zIndex = 100,
 			position = { 450, 100 },
 			cameraOffsets = { 0, 0 },
+			alpha = 0,
 		},
 	},
 }
