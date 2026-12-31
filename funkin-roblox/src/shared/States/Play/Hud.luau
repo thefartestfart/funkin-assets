@@ -173,6 +173,14 @@ Hud.commas = commas -- (unused by the score line now; kept for other callers)
 -- gameplay videos show it without them ("Score: 36535"), so it's written that way here
 function Hud:setScore(score: number)
 	self.score = score
+	if self.scoreFormat then
+		-- (a song's own score line, like Vs Sonic.exe Unofficial's "Score: 1,234 | Misses: 0")
+		local t = self.scoreFormat(score)
+		if self.scoreText.Text ~= t then
+			self.scoreText.Text = t
+		end
+		return
+	end
 	local n = math.floor(math.abs(score))
 	self.scoreText.Text = "Score: " .. (if score < 0 then "-" else "") .. tostring(n)
 end
@@ -382,7 +390,14 @@ function Hud:displayRating(rating: string, beatLengthMs: number)
 	s.scaleX, s.scaleY = style.judgement.scale, style.judgement.scale
 	s:updateHitbox()
 	s.zIndex = 1000
-	local k = self:placePopup(s, RATING_CX, RATING_CY)
+	local k = 1
+	if self.ratingCentre then
+		-- (a song's own spot for it: Vs Sonic.exe Unofficial's, centred near the arrows)
+		s.x = self.ratingCentre.X - s.width / 2 + self.popupOffsetX
+		s.y = self.ratingCentre.Y - s.height / 2 + self.popupOffsetY
+	else
+		k = self:placePopup(s, RATING_CX, RATING_CY)
+	end
 	local p = {
 		sprite = s,
 		vx = -math.random(0, 10) * k,
@@ -406,7 +421,9 @@ function Hud:displayCombo(combo: number, beatLengthMs: number)
 		table.insert(digits, temp % 10)
 		temp = math.floor(temp / 10)
 	end
-	while #digits < 3 do
+	-- (a song's own row of numbers, centred under its rating, shows only the digits there are)
+	local row = self.comboRow
+	while #digits < (if row then 1 else 3) do
 		table.insert(digits, 0)
 	end
 	for loop, digit in digits do
@@ -415,8 +432,15 @@ function Hud:displayCombo(combo: number, beatLengthMs: number)
 		s.scaleX, s.scaleY = style.combo.scale, style.combo.scale
 		s:updateHitbox()
 		s.zIndex = 1000
-		-- (its default corner: x 0.507 of the screen - 36 per digit - 65, y 0.44)
-		local k = self:placePopup(s, GAME_W * 0.507 - 36 * loop - 65 + s.width / 2, GAME_H * 0.44 + s.height / 2)
+		local k = 1
+		if row then
+			local spacing = row.spacing
+			s.x = row.x + spacing * (#digits / 2 - loop) + (spacing - s.width) / 2 + self.popupOffsetX
+			s.y = row.y - s.height / 2 + self.popupOffsetY
+		else
+			-- (its default corner: x 0.507 of the screen - 36 per digit - 65, y 0.44)
+			k = self:placePopup(s, GAME_W * 0.507 - 36 * loop - 65 + s.width / 2, GAME_H * 0.44 + s.height / 2)
+		end
 		local p = {
 			sprite = s,
 			vx = ((math.random() * 10) - 5) * k,

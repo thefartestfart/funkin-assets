@@ -2133,4 +2133,56 @@ return {
 			hidden = true,
 		},
 	},
+	unoffexe = {
+		id = "unoffexe",
+		fallback = "funkin",
+		note = {
+			atlas = "unoff/notes/notes",
+			scale = 0.7,
+			pixel = false,
+			animated = false,
+			prefixes = { "noteLeft", "noteDown", "noteUp", "noteRight" },
+		},
+		strum = {
+			atlas = "unoff/notes/notes",
+			scale = 0.7,
+			offsets = { 24.0, 28.95 },
+			static = { "staticLeft", "staticDown", "staticUp", "staticRight" },
+			press = { "pressLeft", "pressDown", "pressUp", "pressRight" },
+			confirm = { "confirmLeft", "confirmDown", "confirmUp", "confirmRight" },
+		},
+		hold = {
+			grid = "unoff/notes/hold",
+			scale = 0.7,
+			frameW = 91,
+			frameH = 64,
+			endOffset = 1,
+			bottomClip = 1,
+			offsets = { 0, 0 },
+			alpha = 0.6,
+		},
+		cover = {
+			enabled = false,
+			alpha = 1,
+		},
+		countdown = {
+			sounds = { "", "", "", "" },
+			hidden = false,
+			path = "unoff/countdown/",
+			scale = 1,
+			pics = {
+				ready = "unoff/countdown/ready",
+				set = "unoff/countdown/set",
+				go = "unoff/countdown/go",
+			},
+		},
+		judgement = {
+			path = "unoff/hud/",
+			scale = 0.7,
+		},
+		combo = {
+			path = "unoff/hud/num",
+			scale = 0.5,
+		},
+	},
 }

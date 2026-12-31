@@ -11,7 +11,7 @@ return {
 	danceEvery = 2,
 	singTime = 4,
 	healthIcon = {
-		id = "boy",
+		id = "unoffboy",
 	},
 	animations = {
 		{

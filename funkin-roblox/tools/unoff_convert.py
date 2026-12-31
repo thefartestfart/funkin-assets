@@ -772,7 +772,7 @@ def convert_song(spec):
         "playData": {"songVariations": [], "difficulties": ["hard"],
                      "characters": {"player": chars["boy"], "opponent": chars["dad"], "girlfriend": chars["girl"],
                                     "playerVocals": [], "opponentVocals": []},
-                     "stage": spec["stage"], "noteStyle": "funkin", "ratings": {"hard": 0},
+                     "stage": spec["stage"], "noteStyle": "unoffexe", "ratings": {"hard": 0},
                      "previewStart": 0, "previewEnd": 15000}})
     sd = os.path.join(OUT, "songs", sid)
     os.makedirs(sd, exist_ok=True)
@@ -1301,4 +1301,7 @@ save("data/levels/unofficialexe3.json", {
     "version": "1.0.0", "name": "SONIC.EXE (UNOFFICIAL)", "visible": False,
     "songs": ["faker-unofficial", "black-sun-unofficial", "hedge-unofficial", "manual-blast-unofficial", "hollow-unofficial"],
     "background": "#000000", "titleAsset": "storymenu/titles/unofficialstory", "props": []})
+# each character's health bar colour (Psych's healthbar_colors), for Unofficial.luau's bar
+save("unoff_barcolors.json", {cid: c.get("healthbar_colors") for cid, c in CHAR_DONE.items()
+                              if isinstance(c, dict) and c.get("healthbar_colors")})
 print("characters", sorted(CHAR_DONE))

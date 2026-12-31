@@ -40,7 +40,7 @@ return {
 				opponentVocals = {},
 			},
 			stage = "hellbentUnoff",
-			noteStyle = "funkin",
+			noteStyle = "unoffexe",
 			ratings = {
 				hard = 0,
 			},

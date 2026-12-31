@@ -44,7 +44,7 @@ return {
 				opponentVocals = {},
 			},
 			stage = "tooSlowUnoff",
-			noteStyle = "funkin",
+			noteStyle = "unoffexe",
 			ratings = {
 				hard = 0,
 			},

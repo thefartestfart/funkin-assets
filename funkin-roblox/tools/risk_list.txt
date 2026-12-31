@@ -29,3 +29,8 @@ images/shared_unoff_exe_black_sun_k_1.png  # Black Sun stage: Knuckles lying dea
 images/shared_unoff_exe_black_sun_t_1.png  # Black Sun stage: Tails' rotting corpse sitting (no blood shown)
 images/shared_unoff_hog_bg_evil_hogwaterfall_1.png  # Manual Blast's scorched stage: dark red waterfalls that can read as blood
 images/shared_unoff_hog_bg_evil_hogwaterfall_2.png  # (same waterfall, second page)
+images/unoff_notes_notes_1.png  # the mod's arrows: dark red drips on every arrow (blood-like)
+images/unoff_notes_notes_2.png  # (same arrows, second page)
+images/unoff_notes_notes_3.png  # (same arrows, third page)
+images/unoff_notes_hold_1.png  # the arrows' hold trails, with the same drips at the ends
+images/unoff_hud_frame_hollow_1.png  # Hollow's health bar frame: two dark red balls with drips at its ends (blood-like)

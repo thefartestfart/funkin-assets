@@ -338,10 +338,112 @@ end
 
 local HUD_LABEL_SCALE, HUD_DIGIT_SCALE = 3.5, 3
 
+-- Vs Sonic.exe Unofficial's own HUD: Psych's health bar (0.89 of the screen down, 0.11 with downscroll)
+-- inside a frame for the song (contents/<folder>/images/hud/hud_<name>), each side in its character's
+-- healthbar_colors, and "Score: 141,809 | Misses: 0" centred under it
+local UNOFFICIAL_FRAME = {
+	["too-slow-unofficial"] = "too_slow",
+	["you-cant-run-unofficial"] = "too_slow",
+	["triple-trouble-unofficial"] = "too_slow",
+	["final-escape-unofficial"] = "too_slow",
+	["yourself-unofficial"] = "lookalike",
+	["cycles-unofficial"] = "lord_x",
+	["hellbent-unofficial"] = "lord_x",
+	["fate-unofficial"] = "lord_x",
+	["gotta-go-unofficial"] = "lord_x",
+	["godspeed-unofficial"] = "lord_x",
+	["faker-unofficial"] = "faker",
+	["black-sun-unofficial"] = "faker",
+	["hedge-unofficial"] = "hedge",
+	["manual-blast-unofficial"] = "manual_blast",
+	["hollow-unofficial"] = "hollow",
+}
+
+-- FlxStringUtil.formatMoney(score, false): whole number with commas, as the mod's score line shows it
+local function withCommas(n: number): string
+	local s = tostring(math.floor(math.abs(n)))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	if out:sub(1, 1) == "," then
+		out = out:sub(2)
+	end
+	return (if n < 0 then "-" else "") .. out
+end
+
+function SonicExe:setupUnofficialHud(frameName: string)
+	if self.unoffHudDone then
+		return
+	end
+	self.unoffHudDone = true
+	local play = self.play
+	local hud = play.hud
+	local down = Preferences.downscroll or play.arrowControls == true
+	local bg = hud.healthBarBG
+	bg.y = GAME_H * (if down then 0.11 else 0.89)
+	hud.barX, hud.barY = bg.x + 4, bg.y + 4
+	local ok, data = pcall(function()
+		return require(script.Parent.UnofficialColors)
+	end)
+	if not ok or type(data) ~= "table" then
+		data = { bars = {}, slots = {} }
+	end
+	local info = data.slots[frameName]
+	local frame = image(play.hudLayer, "unoff/hud/frame_" .. frameName, 805)
+	if frame and info then
+		frame.x = (GAME_W - info.w) / 2
+		frame.y = bg.y + bg.height / 2 - info.slot
+		self.unoffFrame = frame
+		table.insert(self.hud, frame)
+	end
+	local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")
+	local g = boy and data.bars[boy.charId]
+	local r = dad and data.bars[dad.charId]
+	if g then
+		hud.green.BackgroundColor3 = g
+	end
+	if r then
+		hud.red.BackgroundColor3 = r
+	end
+	self.unoffBars = data.bars
+	-- Psych's arrows: a lane's corner at 42 + 50 across (the player's half a screen over) and 50 down,
+	-- or 150 up from the bottom with downscroll; the port's notes land 50 right of a line's x and 28.6
+	-- below its y, so the lines go where a note's middle lands in Psych (as Dissonance does)
+	local opp, ply = play.opponentStrumline, play.playerStrumline
+	if opp and ply then
+		local y = if Preferences.downscroll then 720 - 150 - 28.6 else 50 - 28.6
+		local x = 92 + 128 / 2 - 50
+		opp:setPosition(x, y)
+		if play.middlescrolled then
+			ply:setPosition(ply.x, y)
+		else
+			ply:setPosition(x + GAME_W / 2, y)
+		end
+	end
+	-- Psych's scoreTxt: VCR with a black border, centred, 36 below the bar (as big as in the videos)
+	local text = hud.scoreText
+	text.TextSize = 22
+	text.Outline = 1.25
+	text.TextXAlignment = Enum.TextXAlignment.Center
+	hud.scoreX, hud.scoreY = GAME_W / 2, bg.y + 36
+	-- the ratings: centred across, near the arrows (as the mod's gameplay videos show them), the combo's
+	-- digits in a row under them
+	local ry = if down then 578 else GAME_H - 578
+	hud.ratingCentre = Vector2.new(GAME_W / 2, ry)
+	hud.comboRow = { x = GAME_W / 2, y = ry + 74, spacing = 46 }
+	hud.scoreFormat = function(score: number): string
+		local misses = play.tallies and play.tallies.missed or 0
+		return "Score: " .. withCommas(score) .. " | Misses: " .. tostring(misses)
+	end
+end
+
 function SonicExe:setupHud()
 	local play = self.play
 	local hud = play.hud
 	if not hud then
+		return
+	end
+	local unoffFrame = UNOFFICIAL_FRAME[self.song]
+	if unoffFrame then
+		self:setupUnofficialHud(unoffFrame)
 		return
 	end
 	local launch = self.stageId == "launchbase"
@@ -511,6 +613,18 @@ end
 function SonicExe:colourBar()
 	local hud = self.play.hud
 	if not hud then
+		return
+	end
+	if self.unoffBars then
+		local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")
+		local g = boy and self.unoffBars[boy.charId]
+		local r = dad and self.unoffBars[dad.charId]
+		if g and hud.green then
+			hud.green.BackgroundColor3 = g
+		end
+		if r and hud.red then
+			hud.red.BackgroundColor3 = r
+		end
 		return
 	end
 	local ok, colours = pcall(function()
