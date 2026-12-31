@@ -1008,8 +1008,8 @@ convert_song({"key": "final-escape", "id": "final-escape-unofficial", "name": "F
               "stage": "finalEscapeUnoff",
               "chars": {"boy": convert_char("bf-intro", player=True), "dad": convert_char("xeno-intro"), "girl": ""}})
 
-# ---- Yourself: stages/yourself.lua (the girl hidden; the opponent's file is missing, so Psych makes
-# Boyfriend, who copies the player's poses as his reflection until beat 191)
+# ---- Yourself: stages/yourself.lua (the girl hidden until the second stage; the opponent, "mirror look2",
+# copies the player's poses as his reflection until beat 191)
 lua = stage_script("story_mode/stages/yourself.lua")
 yn = hx_array(lua, "yourselfNormal")
 yb = hx_array(lua, "yourselfBG2")
@@ -1017,9 +1017,16 @@ st, slots = positions("story_mode/stages/yourself.json", None)
 b1, f1 = split_front(yn)
 b2, f2 = split_front(yb)
 stage_file("yourselfUnoff", "Yourself (Unofficial)", st["defaultZoom"], b1 + b2, f1 + f2, slots, girl_hidden=True)
-convert_char("mirror look2 dark")
+# the stage script's pictures (the buddies behind the mirror, the spotlight) and its reflections in the
+# glass (Character copies of "sillybg" and "mirror lookbg" that copy the opponent's poses)
+for _n, _f in (("1", "1-og"), ("2", "3-damn"), ("3", "6-uh"), ("4", "4-small"), ("5", "5-horn"), ("6", "7-white"), ("7", "2-jacket")):
+    script_pic("eye/yourself/buddies/" + _f, "yourbuddie" + _n)
+script_pic("eye/spotlight", "yourspotlight")
+convert_char("sillybg")
+convert_char("mirror lookbg")
 convert_song({"key": "yourself", "id": "yourself-unofficial", "name": "Yourself (Unofficial)", "stage": "yourselfUnoff",
-              "chars": {"boy": "boy-unoff", "dad": "mirror-look2-dark-unoff", "girl": ""}})
+              "chars": {"boy": "boy-unoff", "dad": convert_char("mirror look2"), "girl": convert_char("dark gf")}})
+icon_of("minilook")
 
 # ---- the week: in story mode and Freeplay (weeks/week_sonic_exe.json). Its title is the mod's name
 # in the font other weeks' titles use (the mod's own menu picture isn't a week title)
@@ -1375,10 +1382,17 @@ convert_song({"key": "black-sun", "id": "black-sun-unofficial", "name": "Black S
 use_folder("HOG")
 hx = stage_script("hog/stages/hog.hx")
 st, slots = positions("hog/stages/hog.json", None)
-b, f = bg_defs(hx_array(hx, "hogBG"))
+# (the hill, Tails and Knuckles are Animate atlases the script draws whole, with all their animations)
+HOG_ATLASES = ("bg/normal/hill", "characters/tailsatlas", "characters/knuxatlas")
+b, f = bg_defs(hx_array(hx, "hogBG"), skip=HOG_ATLASES)
 stage_file("hogUnoff", "Hedge (Unofficial)", st["defaultZoom"], b, f, slots)
 b, f = bg_defs(hx_array(hx, "scorchedBG"))
 stage_file("hogScorchedUnoff", "Manual Blast (Unofficial, scorched)", st["defaultZoom"], b, f, slots)
+for _a in HOG_ATLASES:
+    copy_atlas(_a)
+for _src, _name in (("bg/normal/bgg", "hedgebgg"), ("bg/normal/fgg", "hedgefgg"), ("bg/evil/logo", "mblogo"),
+                    ("bg/evil/illegalinstruction", "mbillegal")):
+    script_pic(_src, _name)
 HOG_KINDS = {"Fake Note": "unofffake", "Miss Note": "unoffoptional", "Glitch Note": "unoffglitch", "Red Ring": "unoffredring",
              "Yellow Ring": "", "Glitch Anim": ""}
 for nk, pic in (("unoffglitch", "glitch-note"), ("unoffredring", "red-ring")):
@@ -1396,6 +1410,10 @@ for nk, pic in (("unoffglitch", "glitch-note"), ("unoffredring", "red-ring")):
 def mb_events(t, n, v1, v2):
     if n == "sexxxxxx" and v1 == "mbscorched":
         return [("ChangeStage", "hogScorchedUnoff", ""), (n, v1, v2)]
+    if n == "sexxxxxx" and v1 == "newcampositions":
+        # (hog.hx moves the camera's spots: DAD 400,-200, BF 900,350, middle 600,150)
+        return [("Set customCamera Position", "dad", "400, -200"), ("Set customCamera Position", "bf", "900, 350"),
+                ("Set customCamera Position", "middle", "600, 150"), (n, v1, v2)]
     return common_events(t, n, v1, v2)
 
 

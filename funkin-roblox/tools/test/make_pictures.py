@@ -32,6 +32,30 @@ def load_font(size):
 FONT = load_font(28)
 
 
+def clip_of(r, rects):
+    """the rect of the frame that clips this row (a camera panel), if any"""
+    name = r[27] if len(r) > 27 else ''
+    return rects.get(name) if name else None
+
+
+def paste(canvas, im, x, y, clip):
+    """alpha_composite, cut to the clipping rect"""
+    if clip:
+        cx0, cy0, cw, ch = clip
+        x0, y0 = max(x, round(cx0)), max(y, round(cy0))
+        x1, y1 = min(x + im.width, round(cx0 + cw)), min(y + im.height, round(cy0 + ch))
+        if x1 <= x0 or y1 <= y0:
+            return
+        im = im.crop((x0 - x, y0 - y, x1 - x, y1 - y))
+        x, y = x0, y0
+    if x >= W or y >= H or x + im.width <= 0 or y + im.height <= 0:
+        return
+    if x < 0 or y < 0:
+        im = im.crop((max(0, -x), max(0, -y), im.width, im.height))
+        x, y = max(x, 0), max(y, 0)
+    canvas.alpha_composite(im, (x, y))
+
+
 def compose(dump, out, up, ids):
     canvas = Image.new('RGBA',(W,H),(40,40,40,255))
     rows=[l.split('|') for l in open(dump).read().splitlines()]
@@ -39,7 +63,7 @@ def compose(dump, out, up, ids):
     keys={}
     for order,r in enumerate(rows):
         cls,name,img,px,py,sx,sy,rw,rh,ox,oy,z,tr,rot,ax,ay,parent,pz=r[:18]
-        zi=int(z) if z!='nil' else 0
+        zi=int(float(z)) if z!='nil' else 0
         base=keys.get(parent,()) if parent not in ('State','Screen','Funkin') else ()
         k=base+((zi,order),)
         keys[name]=k
@@ -104,7 +128,7 @@ def compose(dump, out, up, ids):
             if tr<1 and (name in ('TitleBG','BlackScreen') or col!='nil') and name not in ('Backdrop','Screen','State','ScreenFx') or (name=='ScreenFx' and tr<1):
                 rgb=tuple(int(float(v)) for v in col.split(',')) if col!='nil' else (0,0,0)
                 im=Image.new('RGBA',(round(w),round(h)),rgb+(round(255*(1-tr)),))
-                canvas.alpha_composite(im,(round(px*W-ax*w),round(py*H-ay*h)))
+                paste(canvas,im,round(bx+px*bw-ax*w),round(by+py*bh-ay*h),clip_of(r,rects))
             continue
         key=ids.get(img.replace('rbxassetid://',''))
         if not key: continue
@@ -128,7 +152,7 @@ def compose(dump, out, up, ids):
         cx=bx+px*bw-ax*w+w/2; cy=by+py*bh-ay*h+h/2
         if float(rot)!=0:
             im=im.rotate(-float(rot),expand=True,resample=Image.BICUBIC)
-        canvas.alpha_composite(im,(round(cx-im.width/2),round(cy-im.height/2)))
+        paste(canvas,im,round(cx-im.width/2),round(cy-im.height/2),clip_of(r,rects))
     canvas.convert('RGB').save(out)
 
 

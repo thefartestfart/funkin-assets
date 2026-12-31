@@ -639,6 +639,7 @@ function Strumline:buildNote(note: any)
 	s.lowPriority = false
 	s.scoreable = true
 	s.holdNoteSprite = nil
+	s.multSpeed = nil
 	s.x = self.x + dir * NOTE_SPACING - (s.width - STRUMLINE_SIZE) / 2 - NUDGE
 	s.y = -9999
 	if ks then
@@ -906,7 +907,8 @@ function Strumline:update(dt: number, songPos: number)
 	for idx = #self.notes, 1, -1 do
 		local n = self.notes[idx]
 		n:update(dt)
-		n.y = self.y - INITIAL_OFFSET + self:noteY(n.strumTime, songPos)
+		-- (a song script's own speed for one note: Hedge's glitch, Psych's note.multSpeed)
+		n.y = self.y - INITIAL_OFFSET + self:noteY(n.strumTime, songPos) * (n.multSpeed or 1)
 		local offscreen = if self.downscroll then n.y > GAME_H else n.y < -n.height
 		-- missed notes, and bad/meh hits left on screen, go once they scroll away
 		if (n.handledMiss or n.hasBeenHit) and offscreen then
@@ -1146,16 +1148,18 @@ function Strumline:render(camera: any)
 		end
 		local a = h.alpha
 		-- (a Psych mod's style draws its holds 60% see-through)
-		h.alpha = a * self.alpha * ((h.style and h.style.alpha) or 1)
+		h.alpha = a * self.alpha * ((h.style and h.style.alpha) or 1) * (self.notesAlpha or 1)
 		shifted(h, h.direction, function()
 			h:render(camera, self.downscroll)
 		end)
 		h.alpha = a
 	end
 	local partsAlpha = if mini then 0 else self.alpha
+	-- notesAlpha: a song script's alpha on the notes and holds alone (Yourself hides the opponent's notes
+	-- while its receptors show)
 	for _, n in self.notes do
 		local a = n.alpha
-		n.alpha = a * partsAlpha
+		n.alpha = a * partsAlpha * (self.notesAlpha or 1)
 		if noteTint or n.gexeTinted then
 			n.color = noteTint or Color3.new(1, 1, 1)
 			n.gexeTinted = noteTint ~= nil

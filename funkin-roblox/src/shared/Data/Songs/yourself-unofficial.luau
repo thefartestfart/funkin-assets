@@ -50,8 +50,8 @@ return {
 			difficulties = { "hard" },
 			characters = {
 				player = "boy-unoff",
-				opponent = "mirror-look2-dark-unoff",
-				girl = "",
+				opponent = "mirror-look2-unoff",
+				girl = "dark-girl-unoff",
 				playerVocals = {},
 				opponentVocals = {},
 			},

@@ -2155,4 +2155,28 @@ return {
 		flipX = false,
 		name = "lord-x-p3scream-unoff",
 	},
+	["dark-girl-unoff"] = {
+		id = "unoffgirl",
+		isPixel = false,
+		flipX = false,
+		name = "dark-girl-unoff",
+	},
+	["mirror-lookbg-unoff"] = {
+		id = "unoffboy",
+		isPixel = false,
+		flipX = false,
+		name = "mirror-lookbg-unoff",
+	},
+	["sillybg-unoff"] = {
+		id = "unoffminilook",
+		isPixel = false,
+		flipX = false,
+		name = "sillybg-unoff",
+	},
+	["mirror-look2-unoff"] = {
+		id = "unoffminilook",
+		isPixel = false,
+		flipX = false,
+		name = "mirror-look2-unoff",
+	},
 }

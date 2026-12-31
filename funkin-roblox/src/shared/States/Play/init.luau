@@ -2515,10 +2515,10 @@ local PANEL_GUI_PROPS = {
 local PANEL_IMAGE_PROPS =
 	{ "Image", "ImageRectOffset", "ImageRectSize", "ImageTransparency", "ImageColor3", "ResampleMode", "ScaleType" }
 
-local function panelSources(layer: Instance, skip: Instance): { Instance }
+local function panelSources(layer: Instance, skip: { [Instance]: boolean }): { Instance }
 	local list = {}
 	for _, child in layer:GetChildren() do
-		if child ~= skip then
+		if not skip[child] then
 			table.insert(list, child)
 			for _, d in child:GetDescendants() do
 				table.insert(list, d)
@@ -2528,12 +2528,38 @@ local function panelSources(layer: Instance, skip: Instance): { Instance }
 	return list
 end
 
+-- extraPanels (a song script's own cameras over the game, Yourself's camLeft and camRight): the same
+-- kind of copy, each with its own place (x), width (w), zoom (absolute: the zoom as drawn) and target
 function Play:renderCameraPanel()
-	local p = self.panel
-	if not p then
-		return
+	local skip = {}
+	if self.panel and self.panel.clip then
+		skip[self.panel.clip] = true
 	end
-	local shown = p.x > -PANEL_W + 0.5 and not (self.stage and self.stage.deathMode)
+	for _, q in self.extraPanels or {} do
+		if q.clip then
+			skip[q.clip] = true
+		end
+	end
+	if self.panel then
+		self:renderOnePanel(self.panel, skip)
+		if self.panel.clip then
+			skip[self.panel.clip] = true
+		end
+	end
+	for _, q in self.extraPanels or {} do
+		self:renderOnePanel(q, skip)
+		if q.clip then
+			skip[q.clip] = true
+		end
+	end
+end
+
+function Play:renderOnePanel(p: any, skip: { [Instance]: boolean })
+	local W = p.w or PANEL_W
+	local shown = p.x > -W + 0.5
+		and p.x < GAME_W - 0.5
+		and p.visible ~= false
+		and not (self.stage and self.stage.deathMode)
 	if not shown then
 		if p.clip then
 			p.clip.Visible = false
@@ -2542,14 +2568,14 @@ function Play:renderCameraPanel()
 	end
 	if not p.clip then
 		local clip = Instance.new("Frame")
-		clip.Name = "CameraPanel"
+		clip.Name = "CameraPanel" .. tostring(p.zOrder or "")
 		clip.BackgroundColor3 = Color3.new(0, 0, 0)
 		clip.BorderSizePixel = 0
 		clip.ClipsDescendants = true
-		clip.ZIndex = 100000
+		clip.ZIndex = (p.zBase or 100000) + (p.zOrder or 0)
 		clip.Parent = self.gameLayer
 		local inner = Instance.new("Frame")
-		inner.Name = "View"
+		inner.Name = "View" .. tostring(p.zOrder or "")
 		inner.BackgroundTransparency = 1
 		inner.ZIndex = 100000
 		inner.Parent = clip
@@ -2558,18 +2584,18 @@ function Play:renderCameraPanel()
 	local clip, inner = p.clip, p.inner
 	clip.Visible = true
 	clip.Position = UDim2.fromScale(p.x / GAME_W, 0)
-	clip.Size = UDim2.fromScale(PANEL_W / GAME_W, 1)
+	clip.Size = UDim2.fromScale(W / GAME_W, 1)
 	-- main camera: s = c + (w - scroll - c) * z; panel: s' = panelCentre + (w - target) * zp
 	local cam = self.camGame
 	local z = math.max(cam.zoom or 1, 0.001)
-	local zp = p.zoom * (self.cameraBopMultiplier or 1)
+	local zp = if p.absolute then p.zoom else p.zoom * (self.cameraBopMultiplier or 1)
 	local k = zp / z
-	local bx = (cam.scrollX + GAME_W / 2 - GAME_W / 2 / z - p.targetX) * zp + PANEL_W / 2
+	local bx = (cam.scrollX + GAME_W / 2 - GAME_W / 2 / z - p.targetX) * zp + W / 2
 	local by = (cam.scrollY + GAME_H / 2 - GAME_H / 2 / z - p.targetY) * zp + GAME_H / 2
-	inner.Position = UDim2.fromScale(bx / PANEL_W, by / GAME_H)
-	inner.Size = UDim2.fromScale(k * GAME_W / PANEL_W, k)
+	inner.Position = UDim2.fromScale(bx / W, by / GAME_H)
+	inner.Size = UDim2.fromScale(k * GAME_W / W, k)
 	-- keep the copy in step with the game layer: same pieces, so copy what changed; else copy anew
-	local src = panelSources(self.gameLayer, clip)
+	local src = panelSources(self.gameLayer, skip)
 	local same = p.src ~= nil and #src == #p.src
 	if same then
 		for i, inst in src do
@@ -2583,7 +2609,7 @@ function Play:renderCameraPanel()
 		inner:ClearAllChildren()
 		local dst = {}
 		for _, child in self.gameLayer:GetChildren() do
-			if child ~= clip then
+			if not skip[child] and child ~= clip then
 				local copy = child:Clone()
 				copy.Name = "Panel:" .. copy.Name
 				copy.Parent = inner

@@ -69,6 +69,23 @@ local function gameSheet(u: any, name: string, color: Color3, z: number): any
 end
 Scripts.gameSheet = gameSheet
 
+-- Roblox draws by whole ZIndex numbers: the stage's pictures 4 apart (behind the characters from 10,
+-- in front from 400), so a script's own pieces can go between two of them
+local function spreadZ(u: any)
+	for _, p in u.play.stage.props or {} do
+		if not p.zSpread and p.zIndex then
+			local z = p.zIndex
+			if z < 100 then
+				p.zIndex = 10 + (z - 10) * 4
+			elseif z >= 400 then
+				p.zIndex = 400 + (z - 400) * 4
+			end
+			p.zSpread = true
+		end
+	end
+end
+Scripts.spreadZ = spreadZ
+
 -- a stage picture by the script's name for it
 local function prop(u: any, name: string): any?
 	for _, p in u.play.stage.props or {} do
@@ -189,7 +206,7 @@ Scripts.common = {
 			-- a character's sing or idle suffix (You Can't Run's -alt poses)
 			local who, field = string.match(v1, "^(%a+)%.(%a+Suffix)$")
 			if who and field then
-				local slots = { dad = "dad", boyfriend = "boy", bf = "boy", gf = "girl" }
+				local slots = { dad = "dad", boyfriend = "boy", bf = "boy", boy = "boy", gf = "girl", girl = "girl" }
 				local c = slots[who] and play.stage:getCharacter(slots[who])
 				if c then
 					if field == "animSuffix" then
@@ -1318,11 +1335,12 @@ Scripts["fate-unofficial"] = {
 				end
 				c:setScale(cl.scale0 + cl.box.k)
 				-- (Psych grows it around its middle; here from where it stands, moved back to the middle)
-				local bx, by, bw, bh = boy:visualBox()
-				local cx, cy, cw, ch = c:visualBox()
-				if bx and cx then
-					c.x += (bx + bw / 2) - (cx + cw / 2)
-					c.y += (by + bh / 2) - (cy + ch / 2)
+				-- (visualBox gives the left, top, right and bottom)
+				local bl, bt, br, bb = boy:visualBox()
+				local cl, ct, cr, cb = c:visualBox()
+				if bl and cl then
+					c.x += (bl + br) / 2 - (cl + cr) / 2
+					c.y += (bt + bb) / 2 - (ct + cb) / 2
 				end
 				c.alpha = cl.box.a
 				c.zIndex = (boy.zIndex or 100) + 1
@@ -2070,7 +2088,1208 @@ function Scripts.hollowFlash(u: any, i: number)
 	u:tween("render", r, { alpha = 0 }, 1, require(Funkin.Engine.Clock).Ease.quartOut)
 end
 
+------------------------------------------------------------------------ Hedge and Manual Blast (stages/hog.hx)
+
+local function cubeOut(t: number): number
+	t -= 1
+	return t * t * t + 1
+end
+
+local HOG_DEBUG = {
+	worlddying = "[ILLEGAL INSTRUCTION] THE ENVIRONMENT IS CORRUPTED AND IS BEING PREPARED FOR ELIMINATION.",
+	delete1 = '[WARNING] ASSET "contents/HOG/images/bg/hedge/sky.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete2 = '[WARNING] ASSET "contents/HOG/images/bg/hedge/mountains.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete3 = '[WARNING] ASSET "contents/HOG/images/bg/hedge/prowler.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete4 = '[WARNING] ASSET "contents/HOG/images/bg/hedge/waterfalls.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete5 = '[WARNING] ASSET "contents/HOG/images/bg/hedge/hills.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete6 = '[WARNING] ASSET "contents/HOG/images/bg/hedge/fists.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete7 = '[WARNING] ASSET "contents/HOG/images/bg/hedge/foreground.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete8 = '[WARNING] ASSET "assets/shared/images/characters/unofficialGF/spritemap1.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete9 = '[WARNING] ASSET "contents/HOG/images/bg/hedge/floor.webp" MAY BE CORRUPTED. PREPARING FOR ITS REMOVAL.',
+	delete10 = "[WARNING] THE ENVIRONMENT IS COMPLETELY CORRUPTED; THE ELIMINATION OF THE CODE BEGINS.",
+}
+
+-- the stage pictures of the scorched stage, by hog.hx's scorchedBG order (sky, mountains, waterfall,
+-- mountain2, waterfall, exes, floor, fg)
+local SCORCHED = { "sky", "mountains", "hogwaterfall", "mountain2", "hogwaterfall4", "exes", "floor", "fg" }
+
+local function hogStart(u: any, mb: boolean)
+	local play = u.play
+	local s = u.s
+	s.mb = mb
+	s.sine = 0
+	s.phase = "normal"
+	s.tailsSuffix = ""
+	s.labels, s.popups, s.dbg = {}, {}, {}
+	local AnimateSprite = require(Funkin.Engine.AnimateSprite)
+	local function atlas(path: string, x: number, y: number, sc: number, scroll: number): any?
+		local ok, a = pcall(AnimateSprite.new, play.gameLayer, "unoff/hog/" .. path, path)
+		if not ok or not a then
+			return nil
+		end
+		a.x, a.y = x, y
+		a.scaleX, a.scaleY = sc, sc
+		a.scrollX, a.scrollY = scroll, scroll
+		table.insert(u.under, a)
+		return a
+	end
+	s.hill = atlas("bg/normal/hill", -850, -130, 1, 0.6)
+	if s.hill then
+		for _, n in { "normal", "creepy" } do
+			s.hill:addBySymbol(n, n, 36, true)
+		end
+		for _, n in { "evil", "needle", "fatal", "starved", "nmi", "devoid" } do
+			s.hill:addBySymbol(n, n, 24, false)
+		end
+		s.hill:play(if mb then "creepy" else "normal", true)
+	end
+	s.tails = atlas("characters/tailsatlas", -80, -100, 0.8, 0.8)
+	if s.tails then
+		for _, n in { "normalidle", "normalidle1", "normalidle2", "normalidle3", "normalidle4", "evilidle", "evilidleg1", "evilidleg2", "evilidleg3" } do
+			s.tails:addBySymbol(n, n, 24, false)
+		end
+		s.tails:play("normalidle", true)
+	end
+	s.knux = atlas("characters/knuxatlas", 1350, 350, 1, 1)
+	if s.knux then
+		for _, n in { "normalidle", "evilidle", "evilidleg1", "evilidleg2", "evilidleg3" } do
+			s.knux:addBySymbol(n, n, 24, false)
+		end
+		s.knux:play("normalidle", true)
+	end
+	-- the vignette (black, over everything, stronger as the song goes on)
+	local vg = Sprite.image(play.overlayLayer, PIC .. "vg", Color3.new(0, 0, 0), Vector2.new(GAME_W, GAME_H))
+	vg:setGraphicSize(GAME_W, GAME_H)
+	vg:updateHitbox()
+	vg.x, vg.y = 0, 0
+	vg.color = Color3.new(0, 0, 0)
+	s.vg = overSprite(u, vg, 1999000)
+	s.vg.visible = true
+	s.vg.alpha = 0
+	if not mb then
+		-- the glitch stage (ghhcselol)
+		for _, g in { { "hedgebgg", -1 }, { "hedgefgg", 1 } } do
+			local p = Sprite.image(play.gameLayer, PIC .. g[1], Color3.new(0, 0, 0), Vector2.new(3000, 2000))
+			p.x, p.y = -930, -920
+			p.zIndex = if g[2] < 0 then -100 else 1500
+			p.alpha = 0
+			table.insert(u.under, p)
+			s[g[1]] = p
+		end
+	else
+		-- the black sheet, the white behind everything once the world dies, the falling logos and
+		-- the scrolling "illegal instruction" lines
+		s.black = gameSheet(u, "HogBlack", Color3.new(0, 0, 0), 1999960)
+		s.white = gameSheet(u, "HogWhite", Color3.new(1, 1, 1), -1000)
+		s.logos = {}
+		for _ = 1, 75 do
+			local big = math.random() < 0.3
+			local e = Sprite.image(play.gameLayer, PIC .. "mblogo", Color3.new(1, 1, 1), Vector2.new(30, 30))
+			e:setGraphicSize(if big then 30 else 15, if big then 30 else 15)
+			e:updateHitbox()
+			e.scrollX, e.scrollY = 0.5 + math.random(), 0.5 + math.random()
+			e.x, e.y = -1100 + math.random() * 3600, -850 + math.random() * 1650
+			e.alpha = 0
+			table.insert(u.under, e)
+			table.insert(s.logos, {
+				spr = e,
+				shown = false,
+				vy = (if big then 30 else 12) + math.random() * (if big then 30 else 18),
+				phase = math.random() * math.pi * 2,
+				sway = 6 + math.random() * 16,
+				base = e.x,
+			})
+		end
+		s.tiles = {}
+		for row = 0, 1 do
+			for i = 0, 14 do
+				for j = 0, 2 do
+					local t = Sprite.image(play.overlayLayer, PIC .. "mbillegal", Color3.new(0, 0, 0), Vector2.new(442, 14))
+					t.scaleX, t.scaleY = 2.5, 2.5
+					t:updateHitbox()
+					t.color = Color3.new(0, 0, 0)
+					t.pixelated = true
+					overSprite(u, t, 1)
+					t.visible = true
+					t.alpha = 0
+					table.insert(s.tiles, { spr = t, i = i, j = j, row = row })
+				end
+			end
+		end
+		s.tileBox = { a = 0 }
+		s.tileT = 0
+		-- the opponent starts with his -alt idle; his notes sing -alt for the first minute
+		local dad = play.stage:getCharacter("dad")
+		if dad then
+			dad.idleSuffix = "-alt"
+		end
+	end
+	s.modchart = 0
+	s.glitch = false
+	local opp, ply = play.opponentStrumline, play.playerStrumline
+	opp.psychX0, ply.psychX0 = opp.x - 14, ply.x - 14
+end
+
+local function hogProp(u: any, name: string): any?
+	return prop(u, name)
+end
+
+local function hogUpdate(u: any, dt: number)
+	local play = u.play
+	local s = u.s
+	local cond = Conductor.instance
+	s.sine += dt
+	for _, a in { s.hill, s.tails, s.knux } do
+		if a then
+			a:update(dt)
+		end
+	end
+	-- where the atlases stand among the stage pictures: the hill behind the floor, Tails just in
+	-- front of it, Knuckles in front of the characters, behind the foreground
+	spreadZ(u)
+	local floor, fg = hogProp(u, "floor"), hogProp(u, "fg")
+	if s.hill and floor then
+		s.hill.zIndex = (floor.zIndex or 20) - 2
+	end
+	if s.tails and floor then
+		s.tails.zIndex = (floor.zIndex or 20) + 2
+		s.tails.x = -80 + math.cos(s.sine) * 30
+		s.tails.y = -100 + math.sin(s.sine * 2) * 15
+	end
+	if s.knux and fg then
+		s.knux.zIndex = (fg.zIndex or 400) - 2
+	end
+	-- the normal part: the sky sinks, the clouds and the warm light fade, the vignette comes in
+	if s.phase == "normal" then
+		local p = math.clamp(cond.songPosition / (197142.857142857 - cond:beatLengthMs() * 12), 0, 1)
+		local sky = hogProp(u, "sky")
+		if sky then
+			s.skyY0 = s.skyY0 or sky.y
+			sky.y = s.skyY0 + (-450 - -1100) * p
+		end
+		for _, pr in play.stage.props or {} do
+			local n = pr.propName or ""
+			if string.match(n, "^bd1__") or n == "bigcloud" then
+				pr.alpha = 1 - p
+			elseif string.find(pr.assetPath or "", "normal/overlay", 1, true) or n == "p0" then
+				pr.alpha = 0.5 * (1 - p)
+			end
+		end
+		s.vg.alpha = 0.0001 + (0.6 - 0.0001) * p
+	end
+	-- the first minute of Manual Blast: the opponent's notes sing -alt; after it Boyfriend's sing -mb
+	if s.mb and s.phase ~= "glitch" then
+		local early = cond.songPosition <= 60000
+		local dad, boy = play.stage:getCharacter("dad"), play.stage:getCharacter("boy")
+		if dad then
+			dad.singSuffix = if early then "-alt" else dad.singSuffix
+			if not early and dad.singSuffix == "-alt" then
+				dad.singSuffix = nil
+			end
+		end
+		if boy and not early then
+			boy.singSuffix = "-mb"
+			boy.altSingSuffix = "-mb-alt"
+		end
+	end
+	if s.mb then
+		if s.black then
+			-- (Manual Blast's black sheet sits over the game, under the HUD)
+			s.black.zIndex = 1999960
+		end
+		for _, l in s.logos do
+			local e = l.spr
+			if l.shown then
+				l.phase += dt * 6
+				e.y -= l.vy * dt * 6
+				e.x = l.base + math.sin(l.phase * 0.9) * l.sway
+				e.alpha = 0.5 + 0.3 * math.sin(l.phase * 2.3)
+				if e.y < -850 then
+					e.y = 800 + 5 + math.random() * 55
+					l.base = -1100 + math.random() * 3600
+				end
+			else
+				e.alpha = 0
+			end
+		end
+		s.tileT += dt
+		for _, t in s.tiles do
+			local w, h = 442 * 2.5 + 36, 14 * 2.5 + 14
+			local vx = if t.row == 0 then 250 else 200
+			local x = ((t.j * w + s.tileT * vx) % (w * 3)) - w
+			local y = ((t.i * h + s.tileT * 100 + (if t.row == 1 then 35 else 0)) % (h * 15)) - h
+			t.spr.x, t.spr.y = x, y
+			t.spr.alpha = s.tileBox.a
+		end
+	end
+	-- the debug lines (Psych's debugPrint): red, at the top left, gone after a few seconds
+	for i = #s.dbg, 1, -1 do
+		local d = s.dbg[i]
+		d.t -= dt
+		if d.t <= 0 then
+			d.label:Destroy()
+			table.remove(s.dbg, i)
+		else
+			d.label.TextTransparency = if d.t < 1 then 1 - d.t else 0
+			d.label.Position = UDim2.fromScale(0, (10 + (#s.dbg - i) * 18) / GAME_H)
+		end
+	end
+	for i = #s.popups, 1, -1 do
+		local p = s.popups[i]
+		p.t -= dt
+		if p.t <= 0 then
+			p.spr.alpha = 0
+			table.remove(s.popups, i)
+		end
+	end
+end
+
+local function hogDebug(u: any, text: string)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.Code
+	t.Text = text
+	t.TextColor3 = Color3.new(1, 0, 0)
+	t.TextScaled = true
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Size = UDim2.fromScale(1, 16 / GAME_H)
+	t.ZIndex = 1999990
+	t.Parent = u.play.overlayLayer
+	table.insert(u.s.labels, t)
+	table.insert(u.s.dbg, { label = t, t = 6 })
+end
+
+-- a red "illegal instruction" line somewhere on the HUD for two seconds
+local function hogIllegal(u: any)
+	local play = u.play
+	local ill = Sprite.image(play.overlayLayer, PIC .. "mbillegal", Color3.new(1, 1, 1), Vector2.new(442, 14))
+	ill.pixelated = true
+	ill.x, ill.y = math.random(0, GAME_W - 442), math.random(0, GAME_H - 14)
+	overSprite(u, ill, 1500)
+	ill.visible = true
+	table.insert(u.s.popups, { spr = ill, t = 2 })
+end
+
+local function hogLanes(u: any, which: string, xs: { number }?, ys: { number }?, secs: number, angles: { number }?)
+	local play = u.play
+	for d = 0, 3 do
+		local i = if which == "opp" then d else 4 + d
+		local o = strumShift(u, i)
+		o.angle = o.angle or 0
+		local to = {}
+		if xs then
+			to.x = xs[d + 1]
+		end
+		if ys then
+			to.y = ys[d + 1]
+		end
+		if angles then
+			to.angle = angles[d + 1]
+		end
+		u:tween("hogLane" .. i, o, to, secs, cubeOut)
+	end
+	local _ = play
+end
+
+-- hog.hx's five strum layouts for Hedge's glitches
+local function hogModchart(u: any, k: number)
+	local play = u.play
+	local opp, ply = play.opponentStrumline, play.playerStrumline
+	local down = Preferences.downscroll
+	local function oppX(lane: number): number
+		return opp.psychX0 + 112 * lane
+	end
+	local function plyX(lane: number): number
+		return ply.psychX0 + 112 * lane
+	end
+	if k == 0 then
+		-- the opponent's arrows flip to the other side, in reverse order, their notes coming the other way
+		local xs, ys = {}, {}
+		for d = 0, 3 do
+			xs[d + 1] = oppX(3 - d) - oppX(d)
+			ys[d + 1] = if down then 50 - 570 else 570 - 50
+		end
+		hogLanes(u, "opp", xs, ys, 0.1)
+		opp.downscroll = not down
+	elseif k == 1 then
+		local xo, xp = {}, {}
+		for d = 0, 3 do
+			xo[d + 1] = plyX(3 - d) - oppX(d)
+			xp[d + 1] = oppX(3 - d) - plyX(d)
+		end
+		hogLanes(u, "opp", xo, nil, 0.1)
+		if not play.middlescrolled then
+			hogLanes(u, "ply", xp, nil, 0.1)
+		end
+	elseif k == 2 then
+		local xs = {}
+		for d = 0, 3 do
+			xs[d + 1] = oppX(3 - d) - oppX(d)
+		end
+		hogLanes(u, "opp", xs, nil, 0.1)
+	elseif k == 3 then
+		local xs, ys, as = {}, {}, {}
+		for d = 0, 3 do
+			xs[d + 1] = math.random() * 400 - 200
+			ys[d + 1] = math.random() * 400 - 200
+			as[d + 1] = math.random() * 100 - 50
+		end
+		hogLanes(u, "opp", xs, ys, 3, as)
+	else
+		hogLanes(u, "opp", { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0.1, { 0, 0, 0, 0 })
+		hogLanes(u, "ply", { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0.1, { 0, 0, 0, 0 })
+		opp.downscroll = down
+	end
+end
+
+local function hogEvent(u: any, name: string, v1: string, v2: string)
+	local play = u.play
+	local s = u.s
+	local beat = Conductor.instance:beatLengthMs() / 1000
+	local Ease = require(Funkin.Engine.Clock).Ease
+	if name == "ghhcselol" and not s.mb then
+		-- the glitch: the stage goes (Tails and Knuckles stay), its glitched copy shows, the arrows move
+		s.glitch = not s.glitch
+		for _, p in play.stage.props or {} do
+			p.visible = not s.glitch
+		end
+		if s.hill then
+			s.hill.visible = not s.glitch
+		end
+		s.hedgebgg.alpha = if s.glitch then 1 else 0
+		s.hedgefgg.alpha = if s.glitch then 1 else 0
+		if s.glitch then
+			hogModchart(u, s.modchart)
+			s.modchart += 1
+		else
+			hogModchart(u, 4)
+		end
+		for _, line in { play.playerStrumline, play.opponentStrumline } do
+			local ks = line.kindStyles and line.kindStyles.unofffake
+			if ks then
+				ks.hidden = not s.glitch
+			end
+			for _, n in line.notes do
+				n.multSpeed = if s.glitch then 0.8 + math.random() * 0.6 else nil
+				if n.kind == "unofffake" or (n.noteData and n.noteData.kind == "unofffake") then
+					n.alpha = if s.glitch then 1 else 0
+				end
+			end
+		end
+		return
+	end
+	if name == "section" then
+		if s.phase == "evil" and s.lastSection ~= v1 then
+			-- (zoom in on Boyfriend's sections, out on Scorched's)
+			play.stageZoom = if v1 == "boy" then 0.7 else 0.47
+		end
+		s.lastSection = v1
+		s.sections = (s.sections or 0) + 1
+		local sec = s.sections
+		if s.xdd and sec % 2 == 0 and s.hill then
+			local list = { "needle", "fatal", "starved", "nmi", "devoid" }
+			s.hill:play(list[math.random(1, 5)], true)
+		end
+		if s.phase == "glitch" then
+			local girl, boy, dad = play.stage:getCharacter("girl"), play.stage:getCharacter("boy"), play.stage:getCharacter("dad")
+			if girl then
+				girl:playAnimation("idle-alt" .. math.random(1, 9), true, true)
+			end
+			if boy then
+				boy.idleSuffix = if sec % 3 == 0 then "-mb-g1" elseif sec % 3 == 1 then "-mb-g2" else "-mb-alt-g"
+				boy.singSuffix = if sec % 2 == 0 then "-mb-g1" else "-mb-g2"
+				boy.altSingSuffix = "-mb-alt-g"
+			end
+			if dad then
+				dad.idleSuffix = if sec % 3 == 0 then "-g1" elseif sec % 3 == 1 then "-g2" else "-g3"
+				dad.singSuffix = dad.idleSuffix
+			end
+		end
+		return
+	end
+	if name ~= "sexxxxxx" then
+		return
+	end
+	local args = {}
+	for a in string.gmatch(v2 or "", "[^,]+") do
+		table.insert(args, (string.gsub(a, "^%s*(.-)%s*$", "%1")))
+	end
+	if v1 == "cinematicbars" then
+		local secs = beat * (tonumber(args[2]) or 4)
+		Scripts.common.event(u, "Cinematics (With HUD)", tostring(secs), if args[1] == "1" then "50" else "0")
+	elseif v1 == "mbstart" then
+		s.tailsSuffix = "1"
+		s.phase = "transform"
+		u:tween("hudAlpha", play, { hudAlpha = 0 }, beat * 4)
+	elseif v1 == "tails1" or v1 == "tails2" or v1 == "tails3" then
+		s.tailsSuffix = tostring(tonumber(string.sub(v1, 6)) + 1)
+	elseif v1 == "fadeinmb" then
+		u:tween("hogVg", s.vg, { alpha = 0.8 }, beat * 4)
+		u:tween("hogBlack", s.black, { alpha = 1 }, beat * 4)
+	elseif v1 == "darkflash" or v1 == "darkflashalt" then
+		s.black.alpha = 0
+		u:tween("hogBlack", s.black, { alpha = 1 }, beat * (if v1 == "darkflash" then 1 else 4))
+	elseif v1 == "updateidles" then
+		s.tailsSuffix = ""
+		s.phase = "evil"
+		local boy, girl = play.stage:getCharacter("boy"), play.stage:getCharacter("girl")
+		if boy then
+			boy.idleSuffix = "-mb"
+		end
+		if girl then
+			girl.idleSuffix = "-g"
+		end
+		if s.hill then
+			s.hill:play("evil", true)
+			s.hill.x, s.hill.y = s.hill.x + 50, s.hill.y - 50
+		end
+	elseif v1 == "mbscorched" then
+		u:tween("hudAlpha", play, { hudAlpha = 1 }, beat * 4)
+		u:tween("hogBlack", s.black, { alpha = 0 }, beat * 4)
+		local exes = prop(u, "exes")
+		if exes then
+			exes.alpha = 0
+		end
+		local over = prop(u, "p0")
+		if over then
+			over.alpha = 0
+		end
+	elseif v1 == "newcampositions" then
+		play.stageZoom = 0.47
+		play.currentCameraZoom = 0.47
+	elseif v1 == "g2xd" then
+		s.xdd = true
+	elseif v1 == "g3xd" then
+		for _, l in s.logos or {} do
+			if math.random() < 0.15 then
+				l.shown = true
+			end
+		end
+	elseif v1 == "preglitch" then
+		-- the HUD fades to white
+		s.hudWhite = s.hudWhite or Sprite.solid(play.overlayLayer, Color3.new(1, 1, 1), GAME_W, GAME_H, "HogWhiteFade")
+		overSprite(u, s.hudWhite, 1999500)
+		s.hudWhite.visible = true
+		s.hudWhite.alpha = 0
+		u:tween("hudWhite", s.hudWhite, { alpha = 0x75 / 255 }, beat * 4)
+	elseif v1 == "worlddying" then
+		if s.hudWhite then
+			u:tween("hudWhite", s.hudWhite, {}, 0)
+			s.hudWhite.alpha = 0
+		end
+		if Preferences.flashingLights ~= false then
+			u.fx:flash(Color3.new(1, 1, 1), 2, nil, true)
+		end
+		hogDebug(u, HOG_DEBUG.worlddying)
+		s.phase = "glitch"
+		s.white.alpha = 1
+		for _, l in s.logos or {} do
+			l.shown = true
+		end
+		local exes = prop(u, "exes")
+		if exes then
+			exes.alpha = 1
+		end
+	elseif HOG_DEBUG[v1] then
+		hogDebug(u, HOG_DEBUG[v1])
+		local secs = beat * 8
+		local function fade(name: string)
+			local p = prop(u, name)
+			if p then
+				u:tween("hogDel" .. name, p, { alpha = 0 }, secs)
+			end
+		end
+		local function squash(obj: any, tag: string)
+			if obj then
+				u:tween("hogSq" .. tag, obj, { alpha = 0, scaleX = (obj.scaleX or 1) * 2, scaleY = 0.0001 }, secs)
+			end
+		end
+		if v1 == "delete1" then
+			fade(SCORCHED[1])
+			u:tween("hogTiles", s.tileBox, { a = 1 }, 30)
+		elseif v1 == "delete2" then
+			fade(SCORCHED[2])
+			fade(SCORCHED[5])
+		elseif v1 == "delete3" then
+			squash(s.tails, "tails")
+		elseif v1 == "delete4" then
+			fade(SCORCHED[3])
+			fade(SCORCHED[4])
+		elseif v1 == "delete5" then
+			if s.hill then
+				u:tween("hogHill", s.hill, { alpha = 0 }, secs)
+			end
+			squash(prop(u, "exes"), "exes")
+		elseif v1 == "delete6" then
+			squash(s.knux, "knux")
+		elseif v1 == "delete7" then
+			fade(SCORCHED[8])
+		elseif v1 == "delete8" then
+			local box = { a = 1 }
+			s.girlFade = box
+			u:tween("hogGirl", box, { a = 0 }, secs)
+		elseif v1 == "delete9" then
+			fade(SCORCHED[7])
+		elseif v1 == "delete10" then
+			for _, l in s.logos or {} do
+				l.shown = false
+			end
+			u:tween("hudAlpha", play, { hudAlpha = 0 }, beat * 12)
+			local box = { a = 1 }
+			s.charsFade = box
+			u:tween("hogChars", box, { a = 0 }, beat * 12)
+		end
+	elseif v1 == "scoretxt" then
+		play.hud.scoreTextAlpha = 0
+	elseif v1 == "hbbg" then
+		if u.exe and u.exe.barFrame then
+			u.exe.barFrame.alpha = 0
+		end
+	elseif v1 == "leftbar" then
+		play.hud.hideRed = true
+	elseif v1 == "rightbar" then
+		play.hud.hideGreen = true
+	elseif v1 == "combo" then
+		play.hud.hideCombo = true
+	elseif v1 == "scorchedicon" then
+		play.hud.iconP2.alpha = 0
+	elseif v1 == "bficon" then
+		play.hud.iconP1.alpha = 0
+	end
+	local _ = Ease
+end
+
+local function hogBeat(u: any, beat: number)
+	local s = u.s
+	if beat % 2 ~= 0 then
+		return
+	end
+	for _, pair in { { s.tails, true }, { s.knux, false } } do
+		local a, isTails = pair[1], pair[2]
+		if a and (a.alpha or 1) > 0 then
+			local anim = "normalidle" .. (if isTails then s.tailsSuffix else "")
+			if s.phase == "evil" then
+				anim = "evilidle"
+			elseif s.phase == "glitch" then
+				anim = "evilidleg" .. math.random(1, 3)
+			end
+			if a:hasAnimation(anim) then
+				a:play(anim, true)
+			end
+		end
+	end
+	if s.phase == "glitch" then
+		local exes = prop(u, "exes")
+		if exes and exes.play then
+			pcall(exes.play, exes, "exes" .. math.random(1, 2), true)
+		end
+		if math.random() < 0.35 then
+			hogIllegal(u)
+		end
+	end
+end
+
+local function hogHolds(u: any)
+	-- the faded girl and characters (delete8, delete10)
+	local s = u.s
+	if s.girlFade then
+		u.alphaHold.girl = s.girlFade.a
+	end
+	if s.charsFade then
+		u.alphaHold.dad, u.alphaHold.boy = s.charsFade.a, s.charsFade.a
+	end
+end
+
+local function hogReset(u: any)
+	local s = u.s or {}
+	for _, t in s.labels or {} do
+		t:Destroy()
+	end
+	local play = u.play
+	if play.hud then
+		play.hud.hideRed, play.hud.hideGreen, play.hud.hideCombo = nil, nil, nil
+	end
+	local opp = play.opponentStrumline
+	if opp then
+		opp.downscroll = Preferences.downscroll
+	end
+end
+
+for _, id in { "hedge-unofficial", "manual-blast-unofficial" } do
+	local mb = id == "manual-blast-unofficial"
+	Scripts[id] = {
+		start = function(u: any)
+			hogStart(u, mb)
+		end,
+		update = function(u: any, dt: number)
+			hogUpdate(u, dt)
+			hogHolds(u)
+		end,
+		beat = hogBeat,
+		event = hogEvent,
+		opponentHit = function(u: any, n: any)
+			if u.s.phase ~= "glitch" and n.noteData and n.noteData.kind == "Glitch Anim" and math.random() < 0.35 then
+				hogIllegal(u)
+			end
+		end,
+		reset = hogReset,
+	}
+end
+
 ------------------------------------------------------------------------ Gotta Go (stages/gottago.hx)
+
+------------------------------------------------------------------------ Yourself (data/yourself/script.lua,
+-- modchart.lua, splitscreen.lua; stages/yourself.lua)
+
+local function cubeIn(t: number): number
+	return t * t * t
+end
+local function cubeOutY(t: number): number
+	local q = t - 1
+	return q * q * q + 1
+end
+local function smoothStepInOut(t: number): number
+	return t * t * (3 - 2 * t)
+end
+
+local YOUR_NORMAL = { "back0", "back1", "norm1", "broken4", "norm2", "norm3", "norm4", "norm5", "broken5", "norm6",
+	"broken1", "broken2", "broken3", "norm7", "potinas", "cortinas", "luces" }
+local YOUR_BG2 = { "oberlai1", "build1", "build2", "piso", "oberlai" }
+-- buddies: { picture, x, y, scale, picture size, flipX }
+local YOUR_BUDDIES = {
+	{ 1, 1650, 850, 0.2, 788, 942 },
+	{ 2, 2040, 880, 0.25, 765, 835 },
+	{ 3, 1470, 940, 0.26, 976, 708 },
+	{ 4, 1780, 960, 0.28, 732, 565 },
+	{ 5, 1210, 990, 0.3, 924, 832 },
+	{ 6, 2090, 1000, 0.35, 710, 628, true },
+	{ 7, 1640, 1050, 0.35, 1000, 634 },
+}
+-- the glass's reflections: Character copies of the opponent's poses (sillybg1-4)
+local YOUR_SILLY = { { "sillybg-unoff", 1640, 610 }, { "sillybg-unoff", 1470, 610 }, { "sillybg-unoff", 1810, 610 },
+	{ "mirror-lookbg-unoff", 1040, 720, "-alt" } }
+
+local function yourLineY(): number
+	return if Preferences.downscroll then GAME_H - 150 else 50
+end
+
+-- every arrow's place as Psych has it (0-3 the opponent's, 4-7 the player's), turned into the port's
+-- per-lane shifts each frame
+local function yourLane(u: any, i: number): any
+	return u.s.lanes[i]
+end
+
+local function yourDefaultX(u: any, i: number): number
+	local line = if i < 4 then u.play.opponentStrumline else u.play.playerStrumline
+	return line.psychX0 + 112 * (i % 4)
+end
+
+local function yourTweenLane(u: any, i: number, props: { [string]: number }, secs: number, ease: any, tag: string)
+	u:tween("yourLane" .. tag .. i, yourLane(u, i), props, secs, ease)
+end
+
+local function yourPanelStep(u: any)
+	local s = u.s
+	local sp = s.split
+	if not sp or not sp.enabled then
+		return
+	end
+	local play = u.play
+	local cam = play.camGame
+	local dad, boy = play.stage:getCharacter("dad"), play.stage:getCharacter("boy")
+	if not dad or not boy then
+		return
+	end
+	local z = cam.zoom or 1
+	sp.left.zoom = z + sp.zoomOff * (play.viewScale or 1)
+	sp.right.zoom = z
+	-- (splitscreen.lua's getCharacterCameraPos: the middle of the character, +150 / -100 for the
+	-- opponent, -100 / -100 for Boyfriend, and each one's camera_position: bf.json's 60 / -30, mirror
+	-- look2's 160 / -100)
+	local function camPos(c: any, player: boolean): (number, number)
+		if not c.yourMid or c.yourMidId ~= c.charId then
+			local l, t, r, b = c:visualBox()
+			if l then
+				c.yourMid = { (l + r) / 2, (t + b) / 2 }
+				c.yourMidId = c.charId
+			end
+		end
+		local m = c.yourMid or { c.x, c.y }
+		if player then
+			return m[1] - 100 - 60, m[2] - 100 - 30
+		end
+		return m[1] + 150 + 160, m[2] - 100 - 100
+	end
+	local dx, dy = camPos(dad, false)
+	local bx, by = camPos(boy, true)
+	if sp.followX then
+		-- (camFollowYour / camFollowBF move against the game camera's own scroll, as the mod has them; the
+		-- left one 250 further left, where the video at 0:20 has the reflection)
+		sp.left.targetX = -cam.scrollX + 1350 + dx + sp.offX - 250
+		sp.left.targetY = cam.scrollY - 790 + dy + sp.offY
+		sp.right.targetX = -cam.scrollX + 1350 + bx + 160
+		sp.right.targetY = cam.scrollY - 790 + by + 100
+	else
+		sp.left.targetX, sp.left.targetY = dx + sp.offX, dy + sp.offY
+		sp.right.targetX, sp.right.targetY = bx + 160, by + 100
+	end
+end
+
+Scripts["yourself-unofficial"] = {
+	start = function(u: any)
+		local play = u.play
+		local s = u.s
+		s.copies = {}
+		-- script.lua onCreatePost: every arrow off screen (y 800 with downscroll, -500 without), both rows in
+		-- the middle with a gap, the bar, icons and score hidden; onSongStart: the opponent's arrows
+		-- see-through, the game black
+		play.hud.barAlpha, play.hud.scoreTextAlpha = 0, 0
+		u.gameBlack.alpha = 1
+		local opp, ply = play.opponentStrumline, play.playerStrumline
+		opp.psychX0, ply.psychX0 = opp.x - 14, ply.x - 14
+		local corners = gapCorners()
+		local off = if Preferences.downscroll then 800 else -500
+		s.lanes = {}
+		for i = 0, 7 do
+			s.lanes[i] = { x = corners[i % 4 + 1], y = off, a = if i < 4 then 0 else 1 }
+		end
+		s.oppScale = 1
+		-- (the opponent's notes stay hidden until step 800)
+		opp.notesAlpha = 0
+		-- the stage: the opponent stands inside the mirror (behind 3-reflection)
+		s.dadId = nil
+		-- the buddies behind the mirror, hidden until showBuddies (the first, "og", at full alpha then)
+		s.buddies = {}
+		for _, b in YOUR_BUDDIES do
+			local p = Sprite.image(play.gameLayer, PIC .. "yourbuddie" .. b[1], Color3.new(1, 1, 1), Vector2.new(b[5], b[6]))
+			p.scaleX, p.scaleY = b[4], b[4]
+			p.x, p.y = b[2], b[3]
+			p.flipX = b[7] == true
+			p.zIndex = 63
+			p.alpha = 0
+			p.shown = false
+			p.full = if b[1] == 1 then 1 else 0
+			table.insert(u.under, p)
+			s.buddies[b[1]] = p
+		end
+		-- the spotlight (x at the opponent's x + 450 as the stage was made)
+		local spot = Sprite.image(play.gameLayer, PIC .. "yourspotlight", Color3.new(1, 1, 1), Vector2.new(842, 624))
+		spot.scaleX, spot.scaleY = 1, 3
+		spot.x, spot.y = 520 + 450, 220
+		spot.zIndex = 410
+		spot.alpha = 0
+		table.insert(u.under, spot)
+		s.spot = spot
+		-- the reflections in the glass (createInstance objects.Character), see-through until tweenInstancesAlpha
+		local Character = require(script.Parent.Character)
+		for _, c in YOUR_SILLY do
+			local ok, ch = pcall(Character.new, play.gameLayer, c[1], "dad")
+			if ok and ch then
+				ch:placeOnStage({ position = { c[2], c[3] }, zIndex = 45 })
+				ch.alpha = 0
+				table.insert(s.copies, { char = ch, suffix = c[4] or "" })
+			end
+		end
+		-- splitscreen.lua: camLeft (the reflection) and camRight (Boyfriend), each half the screen,
+		-- hidden until revealYourself
+		local left = { x = 0, w = GAME_W / 2, zoom = 1, absolute = true, targetX = 0, targetY = 0, zBase = 1999990, zOrder = 1, visible = false }
+		local right = { x = GAME_W / 2, w = GAME_W / 2, zoom = 1, absolute = true, targetX = 0, targetY = 0, zBase = 1999990, zOrder = 2, visible = false }
+		play.extraPanels = { left, right }
+		s.split = { left = left, right = right, zoomOff = 0, followX = true, offX = -160, offY = 110, enabled = true }
+		s.waveOn, s.sweepOn = false, false
+	end,
+
+	update = function(u: any, dt: number)
+		local play = u.play
+		local s = u.s
+		if not s.lanes then
+			return
+		end
+		local Conductor2 = Conductor.instance
+		-- the lanes: Psych's places as the port's shifts (a shrunken row's lanes kept where Psych has them)
+		spreadZ(u)
+		local lineY = yourLineY()
+		for i = 0, 7 do
+			local line = if i < 4 then play.opponentStrumline else play.playerStrumline
+			local o = strumShift(u, i)
+			local l = s.lanes[i]
+			local d = i % 4
+			local comp = if i < 4 then d * 112 * (1 - s.oppScale) else 0
+			o.x = l.x - (line.psychX0 + 112 * d) + comp
+			o.y = l.y - lineY
+			o.alpha = l.a
+		end
+		play.opponentStrumline.modScaleX = if s.oppScale ~= 1 then s.oppScale else nil
+		play.opponentStrumline.modScaleY = if s.oppScale ~= 1 then s.oppScale else nil
+		-- the opponent's notes show from step 800
+		if Conductor2.currentStep >= 800 then
+			play.opponentStrumline.notesAlpha = nil
+		end
+		-- the opponent inside the mirror, until the character change puts him beside Boyfriend
+		local dad = play.stage:getCharacter("dad")
+		if dad then
+			if s.dadId == nil then
+				s.dadId = dad.charId
+			end
+			if dad.charId ~= s.dadId then
+				dad.zIndex = 299
+			else
+				dad.zIndex = 29
+			end
+		end
+		-- the reflections copy the opponent's pose (without -mini; the mirror one its -alt)
+		local step = Conductor2:stepLengthMs()
+		for _, cp in s.copies do
+			local c = cp.char
+			if c.alpha > 0 and dad and dad.curName then
+				local name = string.gsub(dad.curName, "%-mini", "") .. cp.suffix
+				if c.curName ~= name and c:hasAnimation(name) then
+					c.canPlayOtherAnims = true
+					c:playAnimation(name, true, true)
+				end
+				c:update(dt, step)
+			end
+		end
+		-- the girl (gf.visible false) stays hidden until the second stage
+		if not s.girlShown then
+			local girl = play.stage:getCharacter("girl")
+			if girl then
+				girl.alpha = 0
+			end
+		end
+		-- the buddies: all shown once the first is called
+		for _, b in s.buddies do
+			b.alpha = if b.shown then b.full else 0
+		end
+		-- camLeft and camRight follow their own points
+		yourPanelStep(u)
+	end,
+
+	render = function(u: any, camera: any)
+		for _, cp in u.s.copies or {} do
+			if cp.char.alpha > 0 then
+				cp.char:render(camera)
+			elseif cp.char.setVisible then
+				cp.char:setVisible(false)
+			end
+		end
+	end,
+
+	event = function(u: any, name: string, v1: string, v2: string)
+		local play = u.play
+		local s = u.s
+		local Ease = require(Funkin.Engine.Clock).Ease
+		local crochet = Conductor.instance:beatLengthMs()
+		local sp = s.split
+		if name == "Yourself SplitScreen" and sp then
+			local left, right = sp.left, sp.right
+			if v1 == "desactivatefirst" then
+				u:tween("yourZoomOff", sp, { zoomOff = 0.3 }, crochet * 16 / 1000, cubeIn)
+			elseif v1 == "yourselfmirror" then
+				u:tween("yourLeftW", left, { w = GAME_W }, crochet * 8 / 1000, cubeOutY)
+				u:tween("yourZoomOff", sp, { zoomOff = 0 }, crochet * 10 / 1000, smoothStepInOut)
+				u:tween("yourRightX", right, { x = GAME_W + 50 }, crochet * 8 / 1000, cubeOutY)
+				local z0 = play.currentCameraZoom
+				play.currentCameraZoom = z0 + 0.3
+				u:tween("yourCamZoom", play, { currentCameraZoom = z0 }, crochet * 4 / 1000, cubeOutY)
+				sp.offX, sp.offY = -100, 150
+				sp.followX = false
+			elseif v1 == "lolxd" then
+				left.visible, right.visible = false, false
+			elseif v1 == "yourselfagain" then
+				sp.offX = -50
+				left.x, left.w = -GAME_W / 2, GAME_W / 2
+				left.visible = true
+				u:tween("yourLeftX", left, { x = 0 }, crochet * 4 / 1000, cubeOutY)
+			elseif v1 == "fuckingyeah" or v1 == "freakingyeah" then
+				-- (startTween's ease comes as a word where Psych wants options: no ease)
+				u:tween("yourLeftW", left, { w = GAME_W }, crochet * 6 / 1000)
+				u:tween("yourZoomOff", sp, { zoomOff = 0.3 }, crochet * 6 / 1000, cubeIn)
+			elseif v1 == "byecamera" then
+				left.visible = false
+				sp.enabled = false
+			end
+			return
+		end
+		if name == "Set Property" then
+			if v1 == "camVideo.alpha" and tonumber(v2) == 0 then
+				u:clearVideos()
+			elseif v1 == "camZoomingMult" then
+				if tonumber(v2) == 0 then
+					s.zoomRate = s.zoomRate or play.cameraZoomRate
+					play.cameraZoomRate = 0
+				elseif s.zoomRate then
+					play.cameraZoomRate = s.zoomRate
+					s.zoomRate = nil
+				end
+			elseif v1 == "spotlight1.scale.x" then
+				s.spot.scaleX = tonumber(v2) or 1
+			elseif v1 == "spotlight1.scale.y" then
+				s.spot.scaleY = tonumber(v2) or 1
+			elseif v1 == "spotlight1.alpha" then
+				s.spot.alpha = tonumber(v2) or 0
+			end
+			return
+		end
+		if name == "Cinematics (With HUD)" then
+			-- modchart.lua's shiftForBars: the (shrunken) opponent's arrows go to the bar's edge
+			local secs = tonumber(v1) or 1
+			local dist = tonumber(v2) or 0
+			if dist > 0 and not s.barShift then
+				s.barShift = {}
+				local inset = dist + 10
+				local h, vis = 112, 112 * 0.6
+				for i = 0, 3 do
+					local l = s.lanes[i]
+					s.barShift[i] = l.y
+					local to = if l.y + h / 2 > GAME_H / 2 then GAME_H - inset - (h + vis) / 2 else inset - (h - vis) / 2
+					yourTweenLane(u, i, { y = to }, secs, Ease.quadOut, "Y")
+				end
+			elseif dist <= 0 and s.barShift then
+				for i = 0, 3 do
+					yourTweenLane(u, i, { y = s.barShift[i] }, secs, Ease.quadIn, "Y")
+				end
+				s.barShift = nil
+			end
+			return
+		end
+		if name ~= "yourselfEvents" then
+			return
+		end
+		local lineY = yourLineY()
+		local hud = play.hud
+		if v1 == "startMiddleScroll" then
+			for i = 0, 3 do
+				s.lanes[i].a = 0
+				yourTweenLane(u, i, { y = lineY }, 5 + i * 0.5, smootherStepOut, "Y")
+			end
+			for i = 4, 7 do
+				yourTweenLane(u, i, { y = lineY }, 3 + i * 0.5, smootherStepOut, "Y")
+			end
+		elseif v1 == "revealYourself" then
+			u:tween("gameBlack", u.gameBlack, { alpha = 0 }, 0.7)
+			if sp then
+				sp.left.visible, sp.right.visible = true, true
+			end
+			u:clearVideos()
+		elseif v1 == "fadeHUD" then
+			if v2 == "appear" then
+				u:tween("hudAlpha", play, { hudAlpha = 1 }, 1)
+				u:tween("yourBar", hud, { barAlpha = 1, scoreTextAlpha = 1 }, 3)
+			else
+				u:tween("yourBar", hud, { barAlpha = 0, scoreTextAlpha = 0 }, 1)
+			end
+		elseif v1 == "fadeNotes" then
+			for i = 4, 7 do
+				yourTweenLane(u, i, { a = 1 }, 3 + (i - 4) * 0.5, smootherStepOut, "A")
+			end
+		elseif v1 == "separateNotes" then
+			for i = 0, 3 do
+				yourTweenLane(u, i, { a = 1 }, 3 + i * 0.5, smootherStepOut, "A")
+				yourTweenLane(u, i, { x = yourDefaultX(u, i) }, 6 + i * 0.2, Ease.backOut, "X")
+			end
+			for i = 4, 7 do
+				yourTweenLane(u, i, { x = yourDefaultX(u, i) }, 6 + (i - 4) * 0.2, Ease.backOut, "X")
+			end
+		elseif v1 == "changeIcon" then
+			pcall(function()
+				hud:setOpponentIcon("unoffminilook")
+			end)
+		elseif v1 == "setCamHUDAlpha" then
+			play.hudAlpha = tonumber(v2) or 1
+		elseif v1 == "tweenCamHUDAlphaDown" then
+			u:tween("hudAlpha", play, { hudAlpha = tonumber(v2) or 0 }, 0.65)
+		elseif v1 == "fadeGameBro" then
+			u:tween("gameBlackOther", u.gameBlack, { alpha = 1 }, 2)
+		elseif v1 == "brokenStage" then
+			for _, n in { "norm2", "norm3", "norm4", "norm5", "norm6", "luces" } do
+				local p = prop(u, n)
+				if p then
+					p.alpha = 0
+					p.removed = true
+				end
+			end
+			for _, n in { "broken1", "broken2", "broken3", "broken4", "broken5" } do
+				local p = prop(u, n)
+				if p then
+					p.alpha = 1
+				end
+			end
+		elseif v1 == "showBuddies" then
+			for _, b in s.buddies do
+				b.shown = true
+			end
+			local k = tonumber(string.match(v2 or "", "(%d+)$"))
+			if k and s.buddies[k] then
+				s.buddies[k].full = 1
+			end
+		elseif v1 == "tweenInstancesAlpha" then
+			if Conductor.instance.currentBeat < 272 then
+				play.camGame:shake(0.01, 0.1)
+				play.camHUD:shake(0.005, 0.1)
+			else
+				for k, cp in s.copies do
+					u:tween("yourCopy" .. k, cp.char, { alpha = tonumber(v2) or 0 }, 2)
+				end
+			end
+		elseif v1 == "lightsInteraction" then
+			local spot = s.spot
+			spot.zIndex = 1999975
+			if v2 == "dad" then
+				u:tween("yourSpotSX", spot, { scaleX = 1 }, 0.6, Ease.circOut)
+			elseif v2 == "dadAgain" then
+				spot.x -= 1000
+				u:tween("yourSpotSX", spot, { scaleX = 1 }, 0.6, Ease.circOut)
+			elseif v2 == "fade" then
+				u:tween("yourSpotSX", spot, { scaleX = 0 }, 0.6, Ease.circIn)
+			elseif v2 == "bf" or v2 == "boy" then
+				spot.x += 1000
+				u:tween("yourSpotSX", spot, { scaleX = 1 }, 0.6, Ease.circOut)
+			elseif v2 == "tweenToBF" or v2 == "tweenToBOY" then
+				u:tween("yourSpotX", spot, { x = spot.x + 1000 }, 0.6, Ease.circOut)
+			end
+		elseif v1 == "showOffNewStage" then
+			for _, n in YOUR_NORMAL do
+				local p = prop(u, n)
+				if p then
+					p.alpha = 0
+				end
+			end
+			for _, n in YOUR_BG2 do
+				local p = prop(u, n)
+				if p then
+					p.alpha = if n == "oberlai1" then 0.5 else 1
+				end
+			end
+			local girl = play.stage:getCharacter("girl")
+			if girl then
+				girl.alpha = 1
+			end
+			s.girlShown = true
+			u.gameBlack.alpha = 0
+			s.spot.alpha = 0
+		elseif v1 == "fadeBG" then
+			for _, n in YOUR_BG2 do
+				local p = prop(u, n)
+				if p then
+					u:tween("prop " .. n, p, { alpha = 0 }, 10)
+				end
+			end
+			local girl = play.stage:getCharacter("girl")
+			if girl then
+				u:tween("yourGirl", girl, { alpha = 0 }, 10)
+			end
+			for _, n in YOUR_NORMAL do
+				local p = prop(u, n)
+				if p and not p.removed then
+					u:tween("prop " .. n, p, { alpha = if n == "potinas" then 0 else 1 }, 10)
+				end
+			end
+		elseif v1 == "cortinasBro" then
+			local p = prop(u, "potinas")
+			if p then
+				u:tween("prop potinas", p, {}, 0)
+				p.alpha = 1
+				if p.play then
+					p:play("close", true)
+				end
+			end
+		elseif v1 == "modchart1" then
+			local secs = crochet / 250
+			for i = 0, 3 do
+				if i < 2 then
+					yourTweenLane(u, i + 4, { x = yourDefaultX(u, i + 2) }, secs, cubeIn, "X")
+				else
+					yourTweenLane(u, i + 4, { x = yourDefaultX(u, 4 + i - 2) }, secs, cubeIn, "X")
+					yourTweenLane(u, i, { x = yourDefaultX(u, 4 + i) }, secs, cubeIn, "X")
+				end
+			end
+		elseif v1 == "modchart1dot5" then
+			local secs = crochet / 250
+			for i = 0, 3 do
+				if i < 2 then
+					yourTweenLane(u, i, { x = yourDefaultX(u, 4 + i + 2) }, secs, cubeIn, "X")
+					yourTweenLane(u, i + 4, { x = yourDefaultX(u, 4 + i) }, secs, cubeIn, "X")
+				else
+					yourTweenLane(u, i, { x = yourDefaultX(u, i) }, secs, cubeIn, "X")
+					yourTweenLane(u, i + 4, { x = yourDefaultX(u, i - 2) }, secs, cubeIn, "X")
+				end
+			end
+		elseif v1 == "modchart2" then
+			for i = 0, 7 do
+				yourTweenLane(u, i, { x = yourDefaultX(u, i), y = lineY }, 0.8, Ease.cubeInOut, "XY")
+				u:tween("yourLaneX" .. i, {}, {}, 0)
+				u:tween("yourLaneY" .. i, {}, {}, 0)
+			end
+		elseif v1 == "modchartstart" then
+			-- the opponent's row shrinks to 0.6 and goes half see-through; the player's sinks to the
+			-- screen's edge (the wave has no room there: its height comes to 0) and sweeps side to side
+			u:tween("yourOppScale", s, { oppScale = 0.6 }, 0.8, Ease.cubeInOut)
+			for i = 0, 3 do
+				yourTweenLane(u, i, { a = 0.5 }, 0.8, Ease.cubeInOut, "A")
+			end
+			local low = if Preferences.downscroll then GAME_H - 112 else 0
+			for i = 4, 7 do
+				yourTweenLane(u, i, { y = low }, 0.8, Ease.cubeInOut, "Y")
+			end
+			s.sweepOn = true
+			Scripts.yourSweep(u, true)
+		elseif v1 == "endmodchart" then
+			s.sweepOn = false
+			u:tween("yourOppScale", s, {}, 0)
+			s.oppScale = 1
+			for i = 0, 3 do
+				yourTweenLane(u, i, { a = 1 }, 0.8, Ease.cubeInOut, "A")
+			end
+			for i = 4, 7 do
+				yourTweenLane(u, i, { x = yourDefaultX(u, i), y = lineY }, 0.8, Ease.cubeInOut, "XY")
+				u:tween("yourLaneX" .. i, {}, {}, 0)
+				u:tween("yourLaneY" .. i, {}, {}, 0)
+			end
+		end
+	end,
+
+	reset = function(u: any)
+		local play = u.play
+		for _, cp in u.s.copies or {} do
+			cp.char:destroy()
+		end
+		for _, q in play.extraPanels or {} do
+			if q.clip then
+				q.clip:Destroy()
+			end
+		end
+		play.extraPanels = nil
+		local opp = play.opponentStrumline
+		if opp then
+			opp.notesAlpha = nil
+			opp.modScaleX, opp.modScaleY = nil, nil
+		end
+		if u.s.zoomRate then
+			play.cameraZoomRate = u.s.zoomRate
+		end
+	end,
+}
+
+-- modchart.lua's startPlayerSweep: the player's row slides to the screen's right edge or its left in 2
+-- seconds (sineInOut), then back the other way, while the sweep is on
+function Scripts.yourSweep(u: any, toRight: boolean)
+	local s = u.s
+	if not s.sweepOn then
+		return
+	end
+	local Ease = require(Funkin.Engine.Clock).Ease
+	local width = 112 * 3 + 110
+	local left = if toRight then GAME_W - width else 0
+	for d = 0, 3 do
+		yourTweenLane(u, 4 + d, { x = left + 112 * d }, 2, Ease.sineInOut, "X")
+	end
+	u.play.clock:wait(2, function()
+		if s.sweepOn and u.s == s then
+			Scripts.yourSweep(u, not toRight)
+		end
+	end)
+end
 
 Scripts["gotta-go-unofficial"] = {
 	start = function(u: any)

@@ -317,8 +317,9 @@ function Hud:render(camera: any, alpha: number?)
 		Sprite.place(self.red, camera, self.barX, self.barY, redW, self.barH)
 		Sprite.place(self.green, camera, self.barX + redW, self.barY, self.barW - redW, self.barH)
 	end
-	self.red.Visible = redW > 0 and a > 0
-	self.green.Visible = self.barW - redW > 0 and a > 0
+	-- (a song script can hide one side of the bar: Manual Blast's ending takes the HUD apart)
+	self.red.Visible = redW > 0 and a > 0 and not self.hideRed
+	self.green.Visible = self.barW - redW > 0 and a > 0 and not self.hideGreen
 	self.red.BackgroundTransparency = 1 - a
 	self.green.BackgroundTransparency = 1 - a
 	p1:render(camera)
@@ -382,6 +383,9 @@ function Hud:placePopup(s: any, cx: number, cy: number)
 end
 
 function Hud:displayRating(rating: string, beatLengthMs: number)
+	if self.hideCombo then
+		return -- (a song script hid the ratings and combo)
+	end
 	local style = self.noteStyle
 	if style.popupsHidden then
 		return -- the style's pop-ups have scale 0 or alpha 0 (Sonic.exe Rerun)
@@ -412,6 +416,9 @@ function Hud:displayRating(rating: string, beatLengthMs: number)
 end
 
 function Hud:displayCombo(combo: number, beatLengthMs: number)
+	if self.hideCombo then
+		return -- (a song script hid the ratings and combo)
+	end
 	if self.noteStyle.popupsHidden then
 		return
 	end

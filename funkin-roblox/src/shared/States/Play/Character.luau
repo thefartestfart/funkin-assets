@@ -389,6 +389,7 @@ end
 function Character:resetCharacter()
 	self.idleSuffix = ""
 	self.singSuffix = nil
+	self.altSingSuffix = nil
 	self.holdTimer = 0
 	self.canPlayOtherAnims = true
 	if self.originalX then
@@ -526,6 +527,15 @@ function Character:noteHit(direction: number, kind: string?, isHold: boolean?)
 	end
 	if kind and NO_ANIM_KINDS[kind] then
 		return
+	end
+	-- a song script's own suffix for alt notes (Manual Blast: "-mb-alt" once Boyfriend changes)
+	if (kind == "Alt Animation" or kind == "altAnim") and self.altSingSuffix then
+		local name = "sing" .. DIRECTIONS[direction + 1] .. self.altSingSuffix
+		if self:hasAnimation(name) then
+			self:playAnimation(name, true)
+			self.holdTimer = 0
+			return
+		end
 	end
 	-- Sonic.exe Rerun's AltAnimationNote.hxc and altAnim.hxc: sing with "-alt" when there is one
 	if

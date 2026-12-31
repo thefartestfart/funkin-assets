@@ -214,6 +214,36 @@ local function newInstance(className, name)
 	function methods:_children()
 		return children
 	end
+	function methods:_props()
+		return props
+	end
+	function methods:GetDescendants()
+		local out = {}
+		for _, c in children do
+			table.insert(out, c)
+			for _, d in c:GetDescendants() do
+				table.insert(out, d)
+			end
+		end
+		return out
+	end
+	function methods:ClearAllChildren()
+		for _, c in table.clone(children) do
+			c:Destroy()
+		end
+	end
+	function methods:Clone()
+		local copy = newInstance(className, props.Name)
+		for k, v in props do
+			if k ~= "Parent" and k ~= "Destroyed" then
+				copy[k] = v
+			end
+		end
+		for _, c in children do
+			c:Clone().Parent = copy
+		end
+		return copy
+	end
 
 	setmetatable(inst, {
 		__index = function(_, k)
@@ -599,6 +629,34 @@ local function describe(label)
 	)
 end
 
+-- pieces inside a frame that clips (a camera panel's copy of the game): their names made unique, so
+-- the picture maker can tell two copies of one piece apart
+local dumpIds = {}
+local dumpNext = 0
+local function clipAncestor(x)
+	local a = x and x.Parent
+	while a do
+		if a.ClipsDescendants == true and string.sub(tostring(a.Name), 1, 11) == "CameraPanel" then
+			return a
+		end
+		a = a.Parent
+	end
+	return nil
+end
+local function dumpName(x)
+	if x == nil then
+		return "nil"
+	end
+	if clipAncestor(x) then
+		if not dumpIds[x] then
+			dumpNext += 1
+			dumpIds[x] = dumpNext
+		end
+		return tostring(x.Name) .. "#" .. dumpIds[x]
+	end
+	return tostring(x.Name)
+end
+
 local function dumpFrame(path)
 	if not DUMP_DIR then
 		return
@@ -609,7 +667,7 @@ local function dumpFrame(path)
 		if (i.ClassName == "ImageLabel" or i.ClassName == "Frame" or i.ClassName == "TextLabel") and not i.Destroyed and i.Parent and i.Visible ~= false then
 			-- a sheet's page label fills its sprite's label: draw it where that label is
 			local box = i
-			if i.ClassName == "ImageLabel" and string.sub(tostring(i.Name), 1, 4) == "Page" and i.Parent and i.Parent.ClassName == "ImageLabel" then
+			if i.ClassName == "ImageLabel" and (string.sub(tostring(i.Name), 1, 4) == "Page" or string.sub(tostring(i.Name), 1, 10) == "Panel:Page") and i.Parent and i.Parent.ClassName == "ImageLabel" then
 				box = i.Parent
 			end
 			if box ~= i and box.Visible == false then
@@ -638,7 +696,24 @@ local function dumpFrame(path)
 					local c = i.ImageColor3
 					return c and string.format("%d,%d,%d", c.R * 255, c.G * 255, c.B * 255) or "nil"
 				end)(),
+				-- the nearest frame above it that clips its children (a camera panel), by name
+				(function()
+					local a = box.Parent
+					while a do
+						if a.ClipsDescendants == true and string.sub(tostring(a.Name), 1, 11) == "CameraPanel" then
+							return tostring(a.Name)
+						end
+						a = a.Parent
+					end
+					return ""
+				end)(),
 			}, "|"))
+			if clipAncestor(i) then
+				local cols = string.split(rows[#rows], "|")
+				cols[2] = dumpName(i)
+				cols[17] = dumpName(box.Parent)
+				rows[#rows] = table.concat(cols, "|")
+			end
 		end
 	end
 	fs.writeFile(path, table.concat(rows, "\n"))
