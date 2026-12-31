@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/hog/characters/girlhog",
 	scale = 0.83,
 	flipX = false,
-	offsets = { 292.1428180167889, 510.5394028021745 },
-	cameraOffsets = { -142.1428180167889, -610.5394028021744 },
+	offsets = { 292.1428180167889, 506.3395851725712 },
+	cameraOffsets = { -142.1428180167889, -606.3395851725712 },
 	danceEvery = 1,
 	singTime = 4,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "danceRight",
 			prefix = "dance 2",
-			offsets = { -46.09934824748211, 6.618751654567491 },
+			offsets = { -22.89156626506024, 3.6144578313253013 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "ending",
 			prefix = "a",
-			offsets = { 92.16190264907048, 115.09131870499576 },
+			offsets = { 45.78313253012048, 55.42168674698795 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "danceLeft-alt",
 			prefix = "1",
-			offsets = { -150.49987734139683, -157.7053670655173 },
+			offsets = { -112.04819277108435, -146.9879518072289 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "danceRight-alt",
 			prefix = "2",
-			offsets = { -150.49987734139683, -150.95652925422394 },
+			offsets = { -112.04819277108435, -143.3734939759036 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "danceLeft-g",
 			prefix = "idleglicht",
-			offsets = { -128.62189197120517, -112.91258838150387 },
+			offsets = { -101.20481927710844, -109.63855421686748 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 },
@@ -66,7 +66,7 @@ return {
 		{
 			name = "danceRight-g",
 			prefix = "idleglicht",
-			offsets = { -128.62189197120517, -112.91258838150387 },
+			offsets = { -101.20481927710844, -109.63855421686748 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 },
@@ -75,7 +75,7 @@ return {
 		{
 			name = "danceLeft-g-loop",
 			prefix = "idleglicht",
-			offsets = { -128.62189197120517, -112.91258838150387 },
+			offsets = { -101.20481927710844, -109.63855421686748 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11 },
@@ -84,7 +84,7 @@ return {
 		{
 			name = "danceRight-g-loop",
 			prefix = "idleglicht",
-			offsets = { -128.62189197120517, -112.91258838150387 },
+			offsets = { -101.20481927710844, -109.63855421686748 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 20, 21 },
@@ -92,7 +92,7 @@ return {
 		},
 		{
 			name = "idle-alt1",
-			prefix = "exre/g1",
+			prefix = "g1",
 			offsets = { -101.20481927710844, -84.33734939759036 },
 			frameRate = 24,
 			looped = false,
@@ -100,7 +100,7 @@ return {
 		},
 		{
 			name = "idle-alt2",
-			prefix = "exre/g2",
+			prefix = "g2",
 			offsets = { -101.20481927710844, -84.33734939759036 },
 			frameRate = 24,
 			looped = false,
@@ -108,7 +108,7 @@ return {
 		},
 		{
 			name = "idle-alt3",
-			prefix = "exre/g3",
+			prefix = "g3",
 			offsets = { -101.20481927710844, -84.33734939759036 },
 			frameRate = 24,
 			looped = false,
@@ -116,7 +116,7 @@ return {
 		},
 		{
 			name = "idle-alt4",
-			prefix = "exre/g4",
+			prefix = "g4",
 			offsets = { -101.20481927710844, -75.90361445783132 },
 			frameRate = 24,
 			looped = false,
@@ -124,7 +124,7 @@ return {
 		},
 		{
 			name = "idle-alt5",
-			prefix = "exre/g5",
+			prefix = "g5",
 			offsets = { -101.20481927710844, -73.49397590361446 },
 			frameRate = 24,
 			looped = false,
@@ -132,7 +132,7 @@ return {
 		},
 		{
 			name = "idle-alt6",
-			prefix = "exre/g6",
+			prefix = "g6",
 			offsets = { -101.20481927710844, -83.13253012048193 },
 			frameRate = 24,
 			looped = false,
@@ -140,7 +140,7 @@ return {
 		},
 		{
 			name = "idle-alt7",
-			prefix = "exre/g7",
+			prefix = "g7",
 			offsets = { -101.20481927710844, -81.9277108433735 },
 			frameRate = 24,
 			looped = false,
@@ -148,7 +148,7 @@ return {
 		},
 		{
 			name = "idle-alt8",
-			prefix = "exre/g8",
+			prefix = "g8",
 			offsets = { -101.20481927710844, -43.373493975903614 },
 			frameRate = 24,
 			looped = false,
@@ -156,7 +156,7 @@ return {
 		},
 		{
 			name = "idle-alt9",
-			prefix = "exre/g9",
+			prefix = "g9",
 			offsets = { -101.20481927710844, -26.506024096385545 },
 			frameRate = 24,
 			looped = false,
@@ -164,7 +164,7 @@ return {
 		},
 		{
 			name = "idle-alt1-loop",
-			prefix = "exre/g1",
+			prefix = "g1",
 			offsets = { -101.20481927710844, -84.33734939759036 },
 			frameRate = 24,
 			looped = true,
@@ -173,7 +173,7 @@ return {
 		},
 		{
 			name = "idle-alt2-loop",
-			prefix = "exre/g2",
+			prefix = "g2",
 			offsets = { -101.20481927710844, -84.33734939759036 },
 			frameRate = 24,
 			looped = true,
@@ -182,7 +182,7 @@ return {
 		},
 		{
 			name = "idle-alt3-loop",
-			prefix = "exre/g3",
+			prefix = "g3",
 			offsets = { -101.20481927710844, -84.33734939759036 },
 			frameRate = 24,
 			looped = true,
@@ -191,7 +191,7 @@ return {
 		},
 		{
 			name = "idle-alt4-loop",
-			prefix = "exre/g4",
+			prefix = "g4",
 			offsets = { -101.20481927710844, -75.90361445783132 },
 			frameRate = 24,
 			looped = true,
@@ -200,7 +200,7 @@ return {
 		},
 		{
 			name = "idle-alt5-loop",
-			prefix = "exre/g5",
+			prefix = "g5",
 			offsets = { -101.20481927710844, -73.49397590361446 },
 			frameRate = 24,
 			looped = true,
@@ -209,7 +209,7 @@ return {
 		},
 		{
 			name = "idle-alt6-loop",
-			prefix = "exre/g6",
+			prefix = "g6",
 			offsets = { -101.20481927710844, -83.13253012048193 },
 			frameRate = 24,
 			looped = true,
@@ -218,7 +218,7 @@ return {
 		},
 		{
 			name = "idle-alt7-loop",
-			prefix = "exre/g7",
+			prefix = "g7",
 			offsets = { -101.20481927710844, -81.9277108433735 },
 			frameRate = 24,
 			looped = true,
@@ -227,7 +227,7 @@ return {
 		},
 		{
 			name = "idle-alt8-loop",
-			prefix = "exre/g8",
+			prefix = "g8",
 			offsets = { -101.20481927710844, -43.373493975903614 },
 			frameRate = 24,
 			looped = true,
@@ -236,7 +236,7 @@ return {
 		},
 		{
 			name = "idle-alt9-loop",
-			prefix = "exre/g9",
+			prefix = "g9",
 			offsets = { -101.20481927710844, -26.506024096385545 },
 			frameRate = 24,
 			looped = true,

@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/devoid/characters/devoid",
 	scale = 0.9,
 	flipX = false,
-	offsets = { 894.8025037622522, 1433.2504680932627 },
-	cameraOffsets = { -744.8025037622522, -1533.2504680932627 },
+	offsets = { 894.8025037622522, 1380.8950623033456 },
+	cameraOffsets = { -744.8025037622522, -1480.8950623033456 },
 	danceEvery = 2,
 	singTime = 10,
 	healthIcon = {
@@ -17,7 +17,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 141.85884139678015, 91.9602188401752 },
+			offsets = { 151.11111111111111, -1.1111111111111112 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { 54.492169189453136, 210.32747864888773 },
+			offsets = { 20.0, 17.77777777777778 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 31.39261610243058, 157.6337510718714 },
+			offsets = { 15.555555555555555, 161.11111111111111 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 216.42725321451823, 42.74297182079818 },
+			offsets = { 46.666666666666664, -5.555555555555555 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singLEFT-alt",
 			prefix = "altleft",
-			offsets = { 173.28724704318574, 35.55995619032116 },
+			offsets = { 148.88888888888889, 35.55555555555556 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "singDOWN-alt",
 			prefix = "altdown",
-			offsets = { 56.209162295281516, 9.212909613715283 },
+			offsets = { 44.44444444444444, -42.22222222222222 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -65,7 +65,7 @@ return {
 		{
 			name = "singUP-alt",
 			prefix = "altup",
-			offsets = { 19.228919674311257, 138.9064233205695 },
+			offsets = { 24.444444444444443, 144.44444444444443 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -73,7 +73,7 @@ return {
 		{
 			name = "singRIGHT-alt",
 			prefix = "altright",
-			offsets = { -35.67830234103732, 287.3883044645774 },
+			offsets = { -8.88888888888889, 22.22222222222222 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -81,7 +81,7 @@ return {
 		{
 			name = "singLEFT-hard",
 			prefix = "hleft",
-			offsets = { -31.307487667004416, -139.33784823947482 },
+			offsets = { 22.22222222222222, -88.88888888888889 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -89,7 +89,7 @@ return {
 		{
 			name = "singDOWN-hard",
 			prefix = "hdown",
-			offsets = { 79.34572482638887, -233.23333333333332 },
+			offsets = { 88.88888888888889, -233.33333333333331 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -97,7 +97,7 @@ return {
 		{
 			name = "singUP-hard",
 			prefix = "hup",
-			offsets = { -3.062612417899061, -153.41606210111783 },
+			offsets = { 20.0, -128.88888888888889 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -105,7 +105,7 @@ return {
 		{
 			name = "singRIGHT-hard",
 			prefix = "hright",
-			offsets = { -54.82989187097799, -161.43052028733717 },
+			offsets = { -66.66666666666667, -144.44444444444443 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

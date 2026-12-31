@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/TalesDead",
 	scale = 0.9,
 	flipX = false,
-	offsets = { 300.97911922962066, 944.1369498952685 },
-	cameraOffsets = { -150.97911922962066, -1044.1369498952686 },
+	offsets = { 300.97911922962066, 911.7923013799358 },
+	cameraOffsets = { -150.97911922962066, -1011.7923013799358 },
 	danceEvery = 2,
 	singTime = 8,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "Tails Up",
-			offsets = { -57.78528747558593, 270.8745080286637 },
+			offsets = { -10.0, 180.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "Tails Left",
-			offsets = { 165.02804934966065, 70.79865144331836 },
+			offsets = { 126.66666666666666, 48.888888888888886 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "Tails Down",
-			offsets = { 46.727163018120656, 72.53868729220704 },
+			offsets = { -7.777777777777778, 0.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "Tails Right",
-			offsets = { 19.464712524414065, 53.404022396666306 },
+			offsets = { -10.0, 13.333333333333332 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

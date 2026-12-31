@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "intro xeno export/left_intro",
-			offsets = { 0.0, -145.3735300604254 },
+			offsets = { 0.0, -147.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "intro xeno export/up_intro",
-			offsets = { 0.0, -1.3500000000000014 },
+			offsets = { 0.0, -1.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "dialogue",
 			prefix = "intro xeno export/Sex copia",
-			offsets = { 38.29949440564957, -19.033001691102967 },
+			offsets = { 19.0, -88.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

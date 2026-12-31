@@ -29,7 +29,7 @@ return {
 		{
 			name = "tt2_0",
 			assetPath = "unoff/tt/bgx/trees3",
-			position = { -700, -600 },
+			position = { -650.5, -600.0 },
 			scroll = { 0.55, 0.55 },
 			zIndex = 12,
 			scale = { 1.5, 1.5 },
@@ -92,7 +92,7 @@ return {
 		{
 			name = "tt10_0",
 			assetPath = "unoff/tt/bgx/floor",
-			position = { -600, -800 },
+			position = { -600.0, -243.5 },
 			scroll = { 1, 1 },
 			zIndex = 17,
 			scale = { 1.5, 1.5 },
@@ -114,7 +114,7 @@ return {
 		{
 			name = "tt13_0",
 			assetPath = "unoff/tt/bgx/foreground",
-			position = { -1700, 1300 },
+			position = { -1485.5, 1300.0 },
 			scroll = { 1.3, 1.3 },
 			zIndex = 401,
 			scale = { 1.5, 1.5 },

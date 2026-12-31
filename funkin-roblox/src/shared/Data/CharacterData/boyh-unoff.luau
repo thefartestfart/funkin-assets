@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/hog/characters/boyhog",
 	scale = 0.85,
 	flipX = true,
-	offsets = { 2215.9212031598026, 1518.5004084720929 },
-	cameraOffsets = { -2825.9212031598026, -1618.5004084720929 },
+	offsets = { 2215.9212031598026, 1427.6626220703124 },
+	cameraOffsets = { -2825.9212031598026, -1527.6626220703124 },
 	danceEvery = 2,
 	singTime = 5.99999999999999,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 277.6804673774277, -89.11094714069174 },
+			offsets = { 277.6470588235294, -77.64705882352942 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { 261.5954733193797, -111.17492019005101 },
+			offsets = { 261.1764705882353, -116.47058823529412 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 238.47879950202562, -33.20389614402349 },
+			offsets = { 232.94117647058823, -22.35294117647059 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 236.50320005660657, -51.24859594283825 },
+			offsets = { 236.47058823529412, -40.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "singLEFTmiss",
 			prefix = "missleft",
-			offsets = { 277.6804673774277, -22.27482016243458 },
+			offsets = { 277.6470588235294, -43.529411764705884 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -65,7 +65,7 @@ return {
 		{
 			name = "singDOWNmiss",
 			prefix = "missdown",
-			offsets = { 261.5954733193797, -29.189526044787527 },
+			offsets = { 261.1764705882353, -75.29411764705883 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -73,7 +73,7 @@ return {
 		{
 			name = "singUPmiss",
 			prefix = "missup",
-			offsets = { 292.340564207908, 17.884003366977183 },
+			offsets = { 262.3529411764706, 3.5294117647058822 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -81,7 +81,7 @@ return {
 		{
 			name = "singRIGHTmiss",
 			prefix = "missright",
-			offsets = { 236.50320005660657, -26.404231927140465 },
+			offsets = { 236.47058823529412, -27.058823529411764 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -89,7 +89,7 @@ return {
 		{
 			name = "singLEFTmiss-loop",
 			prefix = "missleft",
-			offsets = { 277.6804673774277, -22.27482016243458 },
+			offsets = { 277.6470588235294, -43.529411764705884 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -98,7 +98,7 @@ return {
 		{
 			name = "singDOWNmiss-loop",
 			prefix = "missdown",
-			offsets = { 261.5954733193797, -29.189526044787527 },
+			offsets = { 261.1764705882353, -75.29411764705883 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -107,7 +107,7 @@ return {
 		{
 			name = "singUPmiss-loop",
 			prefix = "missup",
-			offsets = { 292.340564207908, 17.884003366977183 },
+			offsets = { 262.3529411764706, 3.5294117647058822 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -116,7 +116,7 @@ return {
 		{
 			name = "singRIGHTmiss-loop",
 			prefix = "missright",
-			offsets = { 236.50320005660657, -26.404231927140465 },
+			offsets = { 236.47058823529412, -27.058823529411764 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -125,7 +125,7 @@ return {
 		{
 			name = "idle-alt",
 			prefix = "altidle",
-			offsets = { 232.94117647058823, -61.17456490087121 },
+			offsets = { 232.94117647058823, -61.1764705882353 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -133,7 +133,7 @@ return {
 		{
 			name = "singLEFT-alt",
 			prefix = "altleft",
-			offsets = { 336.5582112667315, -93.31144502600308 },
+			offsets = { 336.47058823529414, -81.17647058823529 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -141,7 +141,7 @@ return {
 		{
 			name = "singDOWN-alt",
 			prefix = "altdown",
-			offsets = { 290.6850912756725, -82.1675603810745 },
+			offsets = { 290.5882352941177, -89.41176470588236 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -149,7 +149,7 @@ return {
 		{
 			name = "singUP-alt",
 			prefix = "altup",
-			offsets = { 268.26451870298615, -32.70241029699913 },
+			offsets = { 264.70588235294116, -21.176470588235293 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -157,7 +157,7 @@ return {
 		{
 			name = "singRIGHT-alt",
 			prefix = "altright",
-			offsets = { 236.50320005660657, -51.24859594283825 },
+			offsets = { 236.47058823529412, -40.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -165,7 +165,7 @@ return {
 		{
 			name = "singLEFTmiss-alt",
 			prefix = "altmissleft",
-			offsets = { 336.5582112667315, 51.269297484624246 },
+			offsets = { 336.47058823529414, -8.23529411764706 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -173,7 +173,7 @@ return {
 		{
 			name = "singDOWNmiss-alt",
 			prefix = "altmissdown",
-			offsets = { 290.6850912756725, -35.92776133890518 },
+			offsets = { 290.5882352941177, -65.88235294117648 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -181,7 +181,7 @@ return {
 		{
 			name = "singUPmiss-alt",
 			prefix = "altmissup",
-			offsets = { 278.2043923012474, -33.87888088523444 },
+			offsets = { 269.4117647058824, -22.35294117647059 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -189,7 +189,7 @@ return {
 		{
 			name = "singRIGHTmiss-alt",
 			prefix = "altmissright",
-			offsets = { 236.50320005660657, -37.53658486831694 },
+			offsets = { 236.47058823529412, -32.94117647058824 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -197,7 +197,7 @@ return {
 		{
 			name = "singLEFTmiss-alt-loop",
 			prefix = "altmissleft",
-			offsets = { 336.5582112667315, 51.269297484624246 },
+			offsets = { 336.47058823529414, -8.23529411764706 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -206,7 +206,7 @@ return {
 		{
 			name = "singDOWNmiss-alt-loop",
 			prefix = "altmissdown",
-			offsets = { 290.6850912756725, -35.92776133890518 },
+			offsets = { 290.5882352941177, -65.88235294117648 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -215,7 +215,7 @@ return {
 		{
 			name = "singUPmiss-alt-loop",
 			prefix = "altmissup",
-			offsets = { 278.2043923012474, -33.87888088523444 },
+			offsets = { 269.4117647058824, -22.35294117647059 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -224,7 +224,7 @@ return {
 		{
 			name = "singRIGHTmiss-alt-loop",
 			prefix = "altmissright",
-			offsets = { 236.50320005660657, -37.53658486831694 },
+			offsets = { 236.47058823529412, -32.94117647058824 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -233,7 +233,7 @@ return {
 		{
 			name = "dodge",
 			prefix = "dodge",
-			offsets = { 343.62585832555504, -57.53781993265526 },
+			offsets = { 310.5882352941177, -45.88235294117647 },
 			frameRate = 24,
 			looped = false,
 			frameIndices = { 0, 1, 2, 3, 4, 5, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 },
@@ -242,7 +242,7 @@ return {
 		{
 			name = "idle-mb",
 			prefix = "mbidle",
-			offsets = { 238.44460177676314, -94.99773593711149 },
+			offsets = { 232.94117647058823, -83.52941176470588 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -250,7 +250,7 @@ return {
 		{
 			name = "singLEFT-mb",
 			prefix = "mbleft",
-			offsets = { 277.72471481395115, -77.42340800638566 },
+			offsets = { 277.6470588235294, -65.88235294117648 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -258,7 +258,7 @@ return {
 		{
 			name = "singDOWN-mb",
 			prefix = "mbdown",
-			offsets = { 261.5954733193797, -111.17288549236935 },
+			offsets = { 261.1764705882353, -116.47058823529412 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -266,7 +266,7 @@ return {
 		{
 			name = "singUP-mb",
 			prefix = "mbup",
-			offsets = { 238.62879950202563, -30.495407634789302 },
+			offsets = { 232.94117647058823, -20.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -274,7 +274,7 @@ return {
 		{
 			name = "singRIGHT-mb",
 			prefix = "mbright",
-			offsets = { 236.41111274018664, -66.71486340339274 },
+			offsets = { 236.47058823529412, -56.470588235294116 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -282,7 +282,7 @@ return {
 		{
 			name = "singLEFTmiss-mb",
 			prefix = "mbmissleft",
-			offsets = { 277.72471481395115, -22.27482016243458 },
+			offsets = { 277.6470588235294, -43.529411764705884 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -290,7 +290,7 @@ return {
 		{
 			name = "singDOWNmiss-mb",
 			prefix = "mbmissdown",
-			offsets = { 261.5954733193797, -29.189526044787527 },
+			offsets = { 261.1764705882353, -75.29411764705883 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -298,7 +298,7 @@ return {
 		{
 			name = "singUPmiss-mb",
 			prefix = "mbmissup",
-			offsets = { 292.340564207908, 17.884003366977183 },
+			offsets = { 262.3529411764706, 3.5294117647058822 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -306,7 +306,7 @@ return {
 		{
 			name = "singRIGHTmiss-mb",
 			prefix = "mbmissright",
-			offsets = { 236.41111274018664, -26.404231927140465 },
+			offsets = { 236.47058823529412, -27.058823529411764 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -314,7 +314,7 @@ return {
 		{
 			name = "singLEFTmiss-mb-loop",
 			prefix = "mbmissleft",
-			offsets = { 277.72471481395115, -22.27482016243458 },
+			offsets = { 277.6470588235294, -43.529411764705884 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -323,7 +323,7 @@ return {
 		{
 			name = "singDOWNmiss-mb-loop",
 			prefix = "mbmissdown",
-			offsets = { 261.5954733193797, -29.189526044787527 },
+			offsets = { 261.1764705882353, -75.29411764705883 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -332,7 +332,7 @@ return {
 		{
 			name = "singUPmiss-mb-loop",
 			prefix = "mbmissup",
-			offsets = { 292.340564207908, 17.884003366977183 },
+			offsets = { 262.3529411764706, 3.5294117647058822 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -341,7 +341,7 @@ return {
 		{
 			name = "singRIGHTmiss-mb-loop",
 			prefix = "mbmissright",
-			offsets = { 236.41111274018664, -26.404231927140465 },
+			offsets = { 236.47058823529412, -27.058823529411764 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -350,7 +350,7 @@ return {
 		{
 			name = "idle-mb-alt",
 			prefix = "mbaltidle",
-			offsets = { 232.99460177676315, -71.30329345355474 },
+			offsets = { 232.94117647058823, -80.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -358,7 +358,7 @@ return {
 		{
 			name = "singLEFT-mb-alt",
 			prefix = "mbaltleft",
-			offsets = { 267.53773226641556, -81.55415949277119 },
+			offsets = { 267.05882352941177, -69.41176470588235 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -366,7 +366,7 @@ return {
 		{
 			name = "singDOWN-mb-alt",
 			prefix = "mbaltdown",
-			offsets = { 276.5698205124806, -96.71148417937657 },
+			offsets = { 275.29411764705884, -88.23529411764706 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -374,7 +374,7 @@ return {
 		{
 			name = "singUP-mb-alt",
 			prefix = "mbaltup",
-			offsets = { 238.35232891379036, -5.459680025122616 },
+			offsets = { 231.76470588235296, 5.882352941176471 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -382,7 +382,7 @@ return {
 		{
 			name = "singRIGHT-mb-alt",
 			prefix = "mbaltright",
-			offsets = { 236.41111274018664, 8.285353328948524 },
+			offsets = { 236.47058823529412, 17.647058823529413 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -390,7 +390,7 @@ return {
 		{
 			name = "singLEFTmiss-mb-alt",
 			prefix = "mbaltmissleft",
-			offsets = { 265.66133110567046, 9.625179837565419 },
+			offsets = { 265.88235294117646, -23.529411764705884 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -398,7 +398,7 @@ return {
 		{
 			name = "singDOWNmiss-mb-alt",
 			prefix = "mbaltmissdown",
-			offsets = { 275.6198205124806, -33.074820162434584 },
+			offsets = { 275.29411764705884, -63.529411764705884 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -406,7 +406,7 @@ return {
 		{
 			name = "singUPmiss-mb-alt",
 			prefix = "mbaltmissup",
-			offsets = { 257.747239554016, 0.7163563081536548 },
+			offsets = { 241.1764705882353, 9.411764705882353 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -414,7 +414,7 @@ return {
 		{
 			name = "singRIGHTmiss-mb-alt",
 			prefix = "mbaltmissright",
-			offsets = { 236.41111274018664, -5.810114280081649 },
+			offsets = { 236.47058823529412, -31.764705882352942 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -422,7 +422,7 @@ return {
 		{
 			name = "singLEFTmiss-mb-alt-loop",
 			prefix = "mbaltmissleft",
-			offsets = { 265.66133110567046, 9.625179837565419 },
+			offsets = { 265.88235294117646, -23.529411764705884 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -431,7 +431,7 @@ return {
 		{
 			name = "singDOWNmiss-mb-alt-loop",
 			prefix = "mbaltmissdown",
-			offsets = { 275.6198205124806, -33.074820162434584 },
+			offsets = { 275.29411764705884, -63.529411764705884 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -440,7 +440,7 @@ return {
 		{
 			name = "singUPmiss-mb-alt-loop",
 			prefix = "mbaltmissup",
-			offsets = { 257.747239554016, 0.7163563081536548 },
+			offsets = { 241.1764705882353, 9.411764705882353 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -449,7 +449,7 @@ return {
 		{
 			name = "singRIGHTmiss-mb-alt-loop",
 			prefix = "mbaltmissright",
-			offsets = { 236.41111274018664, -5.810114280081649 },
+			offsets = { 236.47058823529412, -31.764705882352942 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -458,7 +458,7 @@ return {
 		{
 			name = "idle-mb-g1",
 			prefix = "mbidleg1",
-			offsets = { 241.70511159888085, 57.852750180583 },
+			offsets = { 238.82352941176472, -3.5294117647058822 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -466,7 +466,7 @@ return {
 		{
 			name = "idle-mb-g1-loop",
 			prefix = "mbidleg1",
-			offsets = { 241.70511159888085, 57.852750180583 },
+			offsets = { 238.82352941176472, -3.5294117647058822 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -475,7 +475,7 @@ return {
 		{
 			name = "singLEFT-mb-g1",
 			prefix = "mbleftg1",
-			offsets = { 277.6804673774277, 39.62742916258836 },
+			offsets = { 277.6470588235294, -14.117647058823529 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -483,7 +483,7 @@ return {
 		{
 			name = "singLEFT-mb-g1-loop",
 			prefix = "mbleftg1",
-			offsets = { 277.6804673774277, 39.62742916258836 },
+			offsets = { 277.6470588235294, -14.117647058823529 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -492,7 +492,7 @@ return {
 		{
 			name = "singDOWN-mb-g1",
 			prefix = "mbdowng1",
-			offsets = { 261.5954733193797, -130.00737685332385 },
+			offsets = { 261.1764705882353, -131.76470588235296 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -500,7 +500,7 @@ return {
 		{
 			name = "singDOWN-mb-g1-loop",
 			prefix = "mbdowng1",
-			offsets = { 261.5954733193797, -130.00737685332385 },
+			offsets = { 261.1764705882353, -131.76470588235296 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -509,7 +509,7 @@ return {
 		{
 			name = "singUP-mb-g1",
 			prefix = "mbupg1",
-			offsets = { 238.62879950202563, 200.35793399513668 },
+			offsets = { 232.94117647058823, 97.64705882352942 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -517,7 +517,7 @@ return {
 		{
 			name = "singUP-mb-g1-loop",
 			prefix = "mbupg1",
-			offsets = { 238.62879950202563, 200.35793399513668 },
+			offsets = { 232.94117647058823, 97.64705882352942 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -526,7 +526,7 @@ return {
 		{
 			name = "singRIGHT-mb-g1",
 			prefix = "mbrightg1",
-			offsets = { 236.50320005660657, 61.68897629609023 },
+			offsets = { 236.47058823529412, 8.23529411764706 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -534,7 +534,7 @@ return {
 		{
 			name = "singRIGHT-mb-g1-loop",
 			prefix = "mbrightg1",
-			offsets = { 236.50320005660657, 61.68897629609023 },
+			offsets = { 236.47058823529412, 8.23529411764706 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -543,7 +543,7 @@ return {
 		{
 			name = "idle-mb-g2",
 			prefix = "mbidleg2",
-			offsets = { 232.24881618384762, 80.00042544900079 },
+			offsets = { 232.94117647058823, 2.3529411764705883 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -551,7 +551,7 @@ return {
 		{
 			name = "idle-mb-g2-loop",
 			prefix = "mbidleg2",
-			offsets = { 232.24881618384762, 80.00042544900079 },
+			offsets = { 232.94117647058823, 2.3529411764705883 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -560,7 +560,7 @@ return {
 		{
 			name = "singLEFT-mb-g2",
 			prefix = "mbleftg2",
-			offsets = { 277.72471481395115, 253.8627530797529 },
+			offsets = { 277.6470588235294, 96.47058823529412 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -568,7 +568,7 @@ return {
 		{
 			name = "singLEFT-mb-g2-loop",
 			prefix = "mbleftg2",
-			offsets = { 277.72471481395115, 253.8627530797529 },
+			offsets = { 277.6470588235294, 96.47058823529412 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -577,7 +577,7 @@ return {
 		{
 			name = "singDOWN-mb-g2",
 			prefix = "mbdowng2",
-			offsets = { 292.84762166712216, 132.22240237892572 },
+			offsets = { 276.47058823529414, -2.3529411764705883 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -585,7 +585,7 @@ return {
 		{
 			name = "singDOWN-mb-g2-loop",
 			prefix = "mbdowng2",
-			offsets = { 292.84762166712216, 132.22240237892572 },
+			offsets = { 276.47058823529414, -2.3529411764705883 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -594,7 +594,7 @@ return {
 		{
 			name = "singUP-mb-g2",
 			prefix = "mbupg2",
-			offsets = { 238.62879950202563, 209.84989835778606 },
+			offsets = { 232.94117647058823, 98.82352941176471 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -602,7 +602,7 @@ return {
 		{
 			name = "singUP-mb-g2-loop",
 			prefix = "mbupg2",
-			offsets = { 238.62879950202563, 209.84989835778606 },
+			offsets = { 232.94117647058823, 98.82352941176471 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -611,7 +611,7 @@ return {
 		{
 			name = "singRIGHT-mb-g2",
 			prefix = "mbrightg2",
-			offsets = { 235.2346421519514, 274.9545916022713 },
+			offsets = { 235.29411764705884, 120.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -619,7 +619,7 @@ return {
 		{
 			name = "singRIGHT-mb-g2-loop",
 			prefix = "mbrightg2",
-			offsets = { 235.2346421519514, 274.9545916022713 },
+			offsets = { 235.29411764705884, 120.0 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -628,7 +628,7 @@ return {
 		{
 			name = "idle-mb-alt-g",
 			prefix = "mbaltidleg",
-			offsets = { 311.9787995020256, -84.00061290140518 },
+			offsets = { 272.94117647058823, -85.88235294117648 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -636,7 +636,7 @@ return {
 		{
 			name = "idle-mb-alt-g-loop",
 			prefix = "mbaltidleg",
-			offsets = { 311.9787995020256, -84.00061290140518 },
+			offsets = { 272.94117647058823, -85.88235294117648 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -645,7 +645,7 @@ return {
 		{
 			name = "singLEFT-mb-alt-g",
 			prefix = "mbaltleftg",
-			offsets = { 267.53773226641556, 51.64006846635679 },
+			offsets = { 267.05882352941177, -10.588235294117647 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -653,7 +653,7 @@ return {
 		{
 			name = "singLEFT-mb-alt-g-loop",
 			prefix = "mbaltleftg",
-			offsets = { 267.53773226641556, 51.64006846635679 },
+			offsets = { 267.05882352941177, -10.588235294117647 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -662,7 +662,7 @@ return {
 		{
 			name = "singDOWN-mb-alt-g",
 			prefix = "mbaltdowng",
-			offsets = { 275.6198205124806, 12.493172221996577 },
+			offsets = { 275.29411764705884, 24.705882352941178 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -670,7 +670,7 @@ return {
 		{
 			name = "singDOWN-mb-alt-g-loop",
 			prefix = "mbaltdowng",
-			offsets = { 275.6198205124806, 12.493172221996577 },
+			offsets = { 275.29411764705884, 24.705882352941178 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -679,7 +679,7 @@ return {
 		{
 			name = "singUP-mb-alt-g",
 			prefix = "mbaltupg",
-			offsets = { 369.9323278726024, 112.32498255039859 },
+			offsets = { 301.1764705882353, 72.94117647058823 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -687,7 +687,7 @@ return {
 		{
 			name = "singUP-mb-alt-g-loop",
 			prefix = "mbaltupg",
-			offsets = { 369.9323278726024, 112.32498255039859 },
+			offsets = { 301.1764705882353, 72.94117647058823 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },
@@ -696,7 +696,7 @@ return {
 		{
 			name = "singRIGHT-mb-alt-g",
 			prefix = "mbaltrightg",
-			offsets = { 339.72126309635007, -45.15876033182506 },
+			offsets = { 288.2352941176471, -45.88235294117647 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -704,7 +704,7 @@ return {
 		{
 			name = "singRIGHT-mb-alt-g-loop",
 			prefix = "mbaltrightg",
-			offsets = { 339.72126309635007, -45.15876033182506 },
+			offsets = { 288.2352941176471, -45.88235294117647 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 8, 9, 10, 11, 12, 13 },

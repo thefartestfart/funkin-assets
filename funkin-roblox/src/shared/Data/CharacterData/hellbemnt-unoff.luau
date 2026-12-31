@@ -34,7 +34,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 378.4510171047348, 23.965836216899675 },
+			offsets = { 189.0, 15.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -42,7 +42,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { -10.963506562257095, -4.413544707652175 },
+			offsets = { -2.0, -2.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -50,7 +50,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 264.1374527115441, 349.7161595396816 },
+			offsets = { 132.0, 175.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -58,7 +58,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 23.66028499238361, -6.552822291385382 },
+			offsets = { 12.0, -3.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

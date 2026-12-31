@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/devoid/characters/boyvoid",
 	scale = 0.73,
 	flipX = true,
-	offsets = { 200.38385534556744, 350.59565567605125 },
-	cameraOffsets = { -360.38385534556744, -480.59565567605125 },
+	offsets = { 200.38385534556744, 343.1724613189697 },
+	cameraOffsets = { -360.38385534556744, -473.1724613189697 },
 	danceEvery = 2,
 	singTime = 5.99999999999999,
 	healthIcon = {
@@ -34,7 +34,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "nuevo boy/normal poses/singLeft",
-			offsets = { -20.723817549211464, -97.88489598510404 },
+			offsets = { -20.547945205479454, -30.136986301369863 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -42,7 +42,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "nuevo boy/normal poses/singDown",
-			offsets = { 57.54249896741893, -146.9644007733781 },
+			offsets = { 6.8493150684931505, -57.534246575342465 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -50,7 +50,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "nuevo boy/normal poses/singUp",
-			offsets = { -88.43734013805648, 1.8222110362800024 },
+			offsets = { -68.4931506849315, 39.726027397260275 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -58,7 +58,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "nuevo boy/normal poses/singRight",
-			offsets = { -86.01499604599223, -61.34641591714157 },
+			offsets = { -78.08219178082192, 17.808219178082194 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -66,7 +66,7 @@ return {
 		{
 			name = "singLEFT-loop",
 			prefix = "nuevo boy/normal poses/singLeft",
-			offsets = { -20.723817549211464, -97.88489598510404 },
+			offsets = { -20.547945205479454, -30.136986301369863 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -75,7 +75,7 @@ return {
 		{
 			name = "singDOWN-loop",
 			prefix = "nuevo boy/normal poses/singDown",
-			offsets = { 57.54249896741893, -146.9644007733781 },
+			offsets = { 6.8493150684931505, -57.534246575342465 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -84,7 +84,7 @@ return {
 		{
 			name = "singUP-loop",
 			prefix = "nuevo boy/normal poses/singUp",
-			offsets = { -88.43734013805648, 1.8222110362800024 },
+			offsets = { -68.4931506849315, 39.726027397260275 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -93,7 +93,7 @@ return {
 		{
 			name = "singRIGHT-loop",
 			prefix = "nuevo boy/normal poses/singRight",
-			offsets = { -86.01499604599223, -61.34641591714157 },
+			offsets = { -78.08219178082192, 17.808219178082194 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -102,7 +102,7 @@ return {
 		{
 			name = "singLEFTmiss",
 			prefix = "nuevo boy/normal poses/missLeft",
-			offsets = { -29.10172369970032, -29.898687463927363 },
+			offsets = { -24.65753424657534, 4.109589041095891 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -110,7 +110,7 @@ return {
 		{
 			name = "singDOWNmiss",
 			prefix = "nuevo boy/normal poses/missDown",
-			offsets = { -24.167477188326956, -97.88498883379037 },
+			offsets = { -34.24657534246575, -32.87671232876713 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -118,7 +118,7 @@ return {
 		{
 			name = "singUPmiss",
 			prefix = "nuevo boy/normal poses/missUp",
-			offsets = { -110.64624424764553, 23.976655001826064 },
+			offsets = { -79.45205479452055, 50.68493150684932 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -126,7 +126,7 @@ return {
 		{
 			name = "singRIGHTmiss",
 			prefix = "nuevo boy/normal poses/missRight",
-			offsets = { -86.01499604599223, -55.810331299543805 },
+			offsets = { -78.08219178082192, 20.547945205479454 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -134,7 +134,7 @@ return {
 		{
 			name = "singLEFTmiss-loop",
 			prefix = "nuevo boy/normal poses/missLeft",
-			offsets = { -29.10172369970032, -29.898687463927363 },
+			offsets = { -24.65753424657534, 4.109589041095891 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -143,7 +143,7 @@ return {
 		{
 			name = "singDOWNmiss-loop",
 			prefix = "nuevo boy/normal poses/missDown",
-			offsets = { -24.167477188326956, -97.88498883379037 },
+			offsets = { -34.24657534246575, -32.87671232876713 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -152,7 +152,7 @@ return {
 		{
 			name = "singUPmiss-loop",
 			prefix = "nuevo boy/normal poses/missUp",
-			offsets = { -110.64624424764553, 23.976655001826064 },
+			offsets = { -79.45205479452055, 50.68493150684932 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
@@ -161,7 +161,7 @@ return {
 		{
 			name = "singRIGHTmiss-loop",
 			prefix = "nuevo boy/normal poses/missRight",
-			offsets = { -86.01499604599223, -55.810331299543805 },
+			offsets = { -78.08219178082192, 20.547945205479454 },
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },

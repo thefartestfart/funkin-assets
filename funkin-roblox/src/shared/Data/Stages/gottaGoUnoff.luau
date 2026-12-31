@@ -37,7 +37,7 @@ return {
 		{
 			name = "ring",
 			assetPath = "unoff/lordx/gottago/ring",
-			position = { -362.725, 44.724999999999966 },
+			position = { -1100, -310 },
 			scroll = { 1, 1 },
 			zIndex = 13,
 			scale = { 0.65, 0.65 },

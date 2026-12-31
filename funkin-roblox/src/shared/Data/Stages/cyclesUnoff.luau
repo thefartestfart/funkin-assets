@@ -17,17 +17,17 @@ return {
 		{
 			name = "mountains",
 			assetPath = "unoff/lordx/cycles/motains_alpha",
-			position = { -1250, -200 },
+			position = { -1250.0, -59.0 },
 			scroll = { 1, 1 },
 			zIndex = 11,
-			scale = { 3, 3 },
+			scale = { 3.0, 3.0 },
 			animType = "sparrow",
 			animations = {},
 		},
 		{
 			name = "clouds",
 			assetPath = "unoff/lordx/cycles/clouds",
-			position = { -1499, -500 },
+			position = { -1262.45, -215.64999999999998 },
 			scroll = { 1, 1 },
 			zIndex = 12,
 			scale = { 0.95, 0.55 },
@@ -38,7 +38,7 @@ return {
 		{
 			name = "hills",
 			assetPath = "unoff/lordx/cycles/motains",
-			position = { -1075, 44 },
+			position = { -1075.0, 171.5 },
 			scroll = { 1, 1 },
 			zIndex = 13,
 			scale = { 0.76, 0.75 },
@@ -76,7 +76,7 @@ return {
 		{
 			name = "grass",
 			assetPath = "unoff/lordx/cycles/grass",
-			position = { -1027, 85 },
+			position = { -1027.0, 106.0 },
 			scroll = { 1, 1 },
 			zIndex = 16,
 			scale = { 0.75, 0.7 },
@@ -194,7 +194,7 @@ return {
 		{
 			name = "plant",
 			assetPath = "unoff/lordx/cycles/fondo_animado/plant",
-			position = { 1100, 800 },
+			position = { 1188.0, 801.6 },
 			scroll = { 1, 1 },
 			zIndex = 23,
 			scale = { 0.8, 0.8 },

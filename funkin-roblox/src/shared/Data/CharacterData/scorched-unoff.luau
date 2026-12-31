@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/hog/characters/scorched",
 	scale = 0.77,
 	flipX = false,
-	offsets = { 1001.8007885626811, 1265.1050593505906 },
-	cameraOffsets = { -997.8007885626811, -1365.1050593505906 },
+	offsets = { 1001.8007885626811, 1220.1423849908633 },
+	cameraOffsets = { -997.8007885626811, -1320.1423849908633 },
 	danceEvery = 2,
 	singTime = 14,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "Left",
-			offsets = { 1586.4085039807603, 1614.2200617187063 },
+			offsets = { 1587.012987012987, 1463.6363636363635 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "Down",
-			offsets = { 1006.4280106340129, 1761.0720097706544 },
+			offsets = { 993.5064935064935, 1311.6883116883116 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "Up",
-			offsets = { 1186.6510266273801, 1856.128503277148 },
+			offsets = { 1144.155844155844, 1905.1948051948052 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "Right",
-			offsets = { 1332.8802598631225, 1494.769412368057 },
+			offsets = { 1076.6233766233765, 1314.2857142857142 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "idle-g1",
 			prefix = "glitch1 Idle",
-			offsets = { 806.4935064935065, 1586.5596721083166 },
+			offsets = { 806.4935064935065, 1474.025974025974 },
 			frameRate = 24,
 			looped = true,
 			animType = "symbol",
@@ -65,7 +65,7 @@ return {
 		{
 			name = "singLEFT-g1",
 			prefix = "glitch1 Left",
-			offsets = { 1631.3486331295658, 1739.2119831212783 },
+			offsets = { 1653.2467532467533, 1601.2987012987012 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -73,7 +73,7 @@ return {
 		{
 			name = "singDOWN-g1",
 			prefix = "glitch1 Down",
-			offsets = { 1006.4280106340129, 1770.0496493716566 },
+			offsets = { 993.5064935064935, 1316.8831168831168 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -81,7 +81,7 @@ return {
 		{
 			name = "singUP-g1",
 			prefix = "glitch1 Up",
-			offsets = { 1186.6510266273801, 1914.0999318485765 },
+			offsets = { 1144.155844155844, 1933.7662337662337 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -89,7 +89,7 @@ return {
 		{
 			name = "singRIGHT-g1",
 			prefix = "glitch1 Right",
-			offsets = { 1332.8802598631225, 1502.9662720202286 },
+			offsets = { 1076.6233766233765, 1319.4805194805194 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -97,7 +97,7 @@ return {
 		{
 			name = "idle-g2",
 			prefix = "glitch2 Idle",
-			offsets = { 806.4935064935065, 1586.5596721083166 },
+			offsets = { 806.4935064935065, 1474.025974025974 },
 			frameRate = 24,
 			looped = true,
 			animType = "symbol",
@@ -105,7 +105,7 @@ return {
 		{
 			name = "singLEFT-g2",
 			prefix = "glitch2 Left",
-			offsets = { 1586.4085039807603, 1658.195917716956 },
+			offsets = { 1587.012987012987, 1541.5584415584415 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -113,7 +113,7 @@ return {
 		{
 			name = "singDOWN-g2",
 			prefix = "glitch2 Down",
-			offsets = { 1006.4280106340129, 1761.0720097706544 },
+			offsets = { 993.5064935064935, 1311.6883116883116 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -121,7 +121,7 @@ return {
 		{
 			name = "singUP-g2",
 			prefix = "glitch2 Up",
-			offsets = { 1186.6510266273801, 1914.0999318485765 },
+			offsets = { 1144.155844155844, 1933.7662337662337 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -129,7 +129,7 @@ return {
 		{
 			name = "singRIGHT-g2",
 			prefix = "glitch2 Right",
-			offsets = { 1332.8802598631225, 1651.4732719236922 },
+			offsets = { 1076.6233766233765, 1406.4935064935064 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -137,7 +137,7 @@ return {
 		{
 			name = "idle-g3",
 			prefix = "glitch3 Idle",
-			offsets = { 806.4935064935065, 1586.5596721083166 },
+			offsets = { 806.4935064935065, 1474.025974025974 },
 			frameRate = 24,
 			looped = true,
 			animType = "symbol",
@@ -145,7 +145,7 @@ return {
 		{
 			name = "singLEFT-g3",
 			prefix = "glitch3 Left",
-			offsets = { 1927.7033794675167, 1976.9098103307333 },
+			offsets = { 1984.4155844155844, 1884.4155844155844 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -153,7 +153,7 @@ return {
 		{
 			name = "singDOWN-g3",
 			prefix = "glitch3 Down",
-			offsets = { 1006.4280106340129, 1761.0720097706544 },
+			offsets = { 993.5064935064935, 1311.6883116883116 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -161,7 +161,7 @@ return {
 		{
 			name = "singUP-g3",
 			prefix = "glitch3 Up",
-			offsets = { 1186.6510266273801, 1914.0999318485765 },
+			offsets = { 1144.155844155844, 1933.7662337662337 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -169,7 +169,7 @@ return {
 		{
 			name = "singRIGHT-g3",
 			prefix = "glitch3 Right",
-			offsets = { 1332.8802598631225, 1542.821360420005 },
+			offsets = { 1076.6233766233765, 1362.3376623376623 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -177,7 +177,7 @@ return {
 		{
 			name = "sad",
 			prefix = "triste",
-			offsets = { 1287.752395312817, 1773.4660854683439 },
+			offsets = { 1046.7532467532467, 1580.5194805194806 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -185,7 +185,7 @@ return {
 		{
 			name = "replace",
 			prefix = "no replace",
-			offsets = { 1280.7884462629047, 2062.8972599355284 },
+			offsets = { 1042.857142857143, 1723.3766233766232 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

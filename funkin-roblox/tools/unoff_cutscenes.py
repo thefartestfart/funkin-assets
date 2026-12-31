@@ -11,6 +11,8 @@ GAME, UP, DATA = sys.argv[1:4]
 V = os.path.join(GAME, "contents")
 VIDEOS = {  # name the game uses -> (file, prefix)
     "unoff what": ("STORY MODE/videos/what.mp4", "cs_unoffwhat"),
+    "unoff fake intro": ("STORY MODE/videos/fake intro.mp4", "cs_unofffakeintro"),
+    "unoff you know": ("STORY MODE/videos/you know.mp4", "cs_unoffyouknow"),
     "unoff EYE_TO_EYE intro": ("STORY MODE/videos/EYE_TO_EYE intro.mp4", "cs_unoffeyetoeye"),
     "unoff EYE FOR EYE": ("STORY MODE/videos/EYE FOR EYE.mp4", "cs_unoffeyeforeye"),
     "unoff good speed": ("EXE/videos/good speed.mp4", "cs_unoffgoodspeed"),

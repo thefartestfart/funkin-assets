@@ -11,27 +11,6 @@
 
 local Funkin = script.Parent.Parent
 local AssetIds = require(Funkin:WaitForChild("AssetIds")) :: any
--- the Vs Sonic.exe Unofficial content can live on another account (tools/upload_unofficial_exe.bat):
--- its IDs replace AssetIds' for the same files. AssetIds is the same table everywhere it is required,
--- so this covers the cutscenes and Freeplay too.
-do
-	local extra = Funkin:FindFirstChild("AssetIdsUnofficial")
-	local ok, ids = pcall(function()
-		return extra and require(extra) :: any
-	end)
-	if ok and type(ids) == "table" then
-		for _, section in { "Images", "Sounds" } do
-			local into = AssetIds[section]
-			if type(into) == "table" and type(ids[section]) == "table" then
-				for name, id in ids[section] do
-					if type(id) == "string" and id ~= "rbxassetid://0" and id ~= "" then
-						into[name] = id
-					end
-				end
-			end
-		end
-	end
-end
 local Names = require(script.Parent:WaitForChild("Names")) :: any
 local Warm = require(script.Parent:WaitForChild("Warm")) :: any
 

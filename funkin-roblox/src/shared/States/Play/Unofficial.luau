@@ -80,7 +80,11 @@ end
 function Unofficial:startVideo(name: string, time: number, where: string, loop: boolean)
 	local play = self.play
 	local layer, z = play.hudLayer, 1
-	if where == "camOther" then
+	if where == "camHUD" then
+		-- added to camHUD after the arrows, bar and score, so Psych draws it over them (Yourself's intro
+		-- covers the whole screen)
+		z = 900000
+	elseif where == "camOther" then
 		layer, z = play.overlayLayer, 1500000
 	elseif where == "behind" then
 		layer, z = play.gameLayer, 1
@@ -119,6 +123,14 @@ function Unofficial:reset()
 		end
 	end
 	self.tweens = {}
+	if self.split then
+		self.split.left.visible, self.split.right.visible = false, false
+		self.split = nil
+	end
+	self.blackScreen = nil
+	self.darkOver = nil
+	self.beatZoom, self.yayfun = false, false
+	self.healthDamage = nil
 	self.offset = { x = 0, y = 0 }
 	self.lean = { x = 0, y = 0 }
 	self.leanBy = { boy = 25, dad = 25, girl = 25 }
@@ -222,6 +234,15 @@ function Unofficial:songEvent(e: any)
 		end
 	elseif name == "videoLoop" then
 		self:startVideo(v1, e.time or Conductor.instance.songPosition, "behind", true)
+	elseif name == "beatZoom" then
+		-- (exe/custom_events/beatZoom.lua: while on, Add Camera Zoom on every beat but the bar's first)
+		self.beatZoom = not self.beatZoom
+	elseif name == "bright zoom" then
+		-- (the songs' shaders.lua: a short bloom flash; Roblox has no bloom on the GUI, so a faint white one)
+		if Preferences.flashingLights ~= false then
+			self.fx:flash(Color3.new(1, 1, 1), Conductor.instance:beatLengthMs() / 350, nil, true)
+			self.fx.flashAlpha = 0.2
+		end
 	elseif name == "Tweening Camera" then
 		local xy, how = nums(v1), words(v2)
 		local secs = tonumber(how[1]) or 0
@@ -258,6 +279,19 @@ function Unofficial:songEvent(e: any)
 		if b[1] and b[2] and play.camHUD and play.camHUD.shake then
 			play.camHUD:shake(b[2], b[1])
 		end
+	elseif name == "static" then
+		-- custom_events/static.lua (the Lord X songs): daSTAT at 0.45 over everything, kept up while
+		-- the events keep coming and gone 0.15 seconds after the last, its sound very quiet
+		if Preferences.flashingLights ~= false and self.exe and self.exe.triggerStatic then
+			if not self.lxStatic then
+				self.exe:triggerStatic(true, 0.45, false, true)
+				if self.exe.buzz then
+					self.exe.buzz.Volume = 0.05
+				end
+				self.lxStatic = true
+			end
+			self.lxStaticEnd = Conductor.instance.songPosition + 150
+		end
 	elseif name == "TooSlowStatic" or name == "TripleTStatic" then
 		if self.exe and self.exe.triggerStatic then
 			self.exe:triggerStatic()
@@ -267,11 +301,158 @@ function Unofficial:songEvent(e: any)
 		if kind and self.exe and self.exe.jumpscare then
 			self.exe:jumpscare(kind)
 		end
+	elseif name == "blackscreen" then
+		-- (exe/custom_events/blackscreen.lua: a black sheet on camOther, over everything, for good)
+		if not self.blackScreen then
+			local Sprite = require(Funkin.Engine.Sprite)
+			local b = Sprite.solid(play.overlayLayer, Color3.new(0, 0, 0), 1280, 720, "UnoffBlackScreen")
+			b.scrollX, b.scrollY = 0, 0
+			b.zIndex = 1999999
+			table.insert(self.over, b)
+			self.blackScreen = b
+		end
+		self.blackScreen.visible = true
+		self.blackScreen.alpha = 1
+	elseif name == "colorFlash" then
+		-- (Hollow's shaders.lua: the colour shader's brightness on camGame and camHUD tweened from the
+		-- first number to the second, -100 being black; Roblox has no shader, so a black sheet over the
+		-- whole screen as dark as that)
+		local a, how = nums(v1), words(v2)
+		local sheet = self:darkSheet()
+		-- (the user's video at 1:00 still shows the HUD faintly at -100: about 0.85 dark)
+		sheet.alpha = math.clamp(-(a[1] or 0) * 0.0085, 0, 0.85)
+		self:tween("colorFlash", sheet, { alpha = math.clamp(-(a[2] or 0) * 0.0085, 0, 0.85) }, tonumber(how[1]) or 0,
+			Ease[how[2] or "linear"])
+	elseif name == "Change Health Damage" then
+		self.healthDamage = tonumber(v1) or self.healthDamage
+	elseif name == "Change HealthBG" then
+		local f = string.match(v1, "^hud_(.+)$")
+		if f and self.exe and self.exe.swapUnofficialFrame then
+			self.exe:swapUnofficialFrame((string.gsub(string.lower(f), "[^a-z0-9]", "_")))
+		end
+	elseif name == "camfade" then
+		-- (exe/custom_events/camfade.lua: camHUD fades out over 1.6 s)
+		self:tween("hudAlpha", play, { hudAlpha = 0 }, 1.6)
+	elseif name == "camSnapToTarget" then
+		if play.camGame and play.camGame.snapToTarget then
+			play.camGame:snapToTarget()
+		end
+	elseif name == "yayfun" then
+		-- (custom_events/yayfun.lua: camHUD sways with the beat while on)
+		self.yayfun = not self.yayfun
+		if not self.yayfun then
+			play.hudShakeX, play.hudShakeY, play.hudAngle = nil, nil, nil
+		end
+	elseif name == "Split Screen" then
+		self:splitScreen(v1, v2)
 	end
+end
+
+-- a black sheet over the whole screen, the HUD too (a shader's darkening)
+function Unofficial:darkSheet(): any
+	if not self.darkOver then
+		local Sprite = require(Funkin.Engine.Sprite)
+		local b = Sprite.solid(self.play.overlayLayer, Color3.new(0, 0, 0), 1280, 720, "UnoffDark")
+		b.scrollX, b.scrollY = 0, 0
+		b.zIndex = 1999000
+		b.alpha = 0
+		b.visible = true
+		table.insert(self.over, b)
+		self.darkOver = b
+	end
+	return self.darkOver
+end
+
+-- custom_events/Split Screen.hx: camLeft (the opponent) and camRight (Boyfriend), half the screen
+-- each, slid in from the sides; the second call slides them back out
+function Unofficial:splitScreen(v1: string, v2: string)
+	local play = self.play
+	local W = 1280
+	local a, b = {}, {}
+	for p in string.gmatch(v1 .. ",", "([^,]*),") do
+		table.insert(a, (string.gsub(p, "^%s*(.-)%s*$", "%1")))
+	end
+	for p in string.gmatch(v2 .. ",", "([^,]*),") do
+		table.insert(b, tonumber(p) or 0)
+	end
+	local sp = self.split
+	if not sp then
+		local left = { x = -W / 2, w = W / 2, zoom = 1, absolute = true, targetX = 0, targetY = 0, zBase = 1999980, zOrder = 1, visible = false }
+		local right = { x = W, w = W / 2, zoom = 1, absolute = true, targetX = 0, targetY = 0, zBase = 1999980, zOrder = 2, visible = false }
+		play.extraPanels = play.extraPanels or {}
+		table.insert(play.extraPanels, left)
+		table.insert(play.extraPanels, right)
+		sp = { left = left, right = right, dual = false, offs = { 0, 0, 0, 0 }, zl = 1, zr = 1 }
+		self.split = sp
+	end
+	local secs = tonumber(a[1]) or 0.001
+	if secs <= 0 then
+		secs = 0.001
+	end
+	local ease = Ease[a[2] ~= "" and a[2] or "linear"]
+	sp.dual = not sp.dual
+	sp.left.visible, sp.right.visible = true, true
+	if sp.dual then
+		local dz = play.stage and play.stage.cameraZoom or 1
+		sp.zl = tonumber(a[3]) or dz
+		sp.zr = tonumber(a[4]) or dz
+		sp.offs = { b[1] or 0, b[2] or 0, b[3] or 0, b[4] or 0 }
+		self:tween("splitL", sp.left, { x = 0 }, secs, ease)
+		self:tween("splitR", sp.right, { x = W / 2 }, secs, ease)
+	else
+		self:tween("splitL", sp.left, { x = -W / 2 }, secs, ease)
+		self:tween("splitR", sp.right, { x = W }, secs, ease)
+	end
+	self:splitStep()
+end
+
+function Unofficial:splitStep()
+	local sp = self.split
+	if not sp then
+		return
+	end
+	local play = self.play
+	if not sp.dual and sp.left.x <= -640 + 0.5 then
+		sp.left.visible, sp.right.visible = false, false
+		return
+	end
+	local function mid(c: any): (number?, number?)
+		if not c then
+			return nil, nil
+		end
+		if not c.splitMid or c.splitMidId ~= c.charId then
+			local l, t, r, bt = c:visualBox()
+			if l then
+				c.splitMid = { (l + r) / 2, (t + bt) / 2 }
+				c.splitMidId = c.charId
+			end
+		end
+		local m = c.splitMid or { c.x, c.y }
+		return m[1], m[2]
+	end
+	local dx, dy = mid(play.stage:getCharacter("dad"))
+	local bx, by = mid(play.stage:getCharacter("boy"))
+	local vs = play.viewScale or 1
+	local bop = play.cameraBopMultiplier or 1
+	if dx then
+		sp.left.targetX, sp.left.targetY = dx + 150 + sp.offs[1], dy - 100 + sp.offs[2]
+	end
+	if bx then
+		sp.right.targetX, sp.right.targetY = bx - 100 + sp.offs[3], by - 100 + sp.offs[4]
+	end
+	sp.left.zoom = sp.zl * vs * bop
+	sp.right.zoom = sp.zr * vs * bop
 end
 
 function Unofficial:update(dt: number, _songPos: number)
 	self:applyNoteKinds()
+	self:splitStep()
+	if self.yayfun then
+		local b = Conductor.instance.currentBeatTime or 0
+		self.play.hudShakeY = -math.abs(math.sin(b * math.pi)) * 5
+		self.play.hudShakeX = math.cos(b * math.pi + math.pi / 4) * 10
+		self.play.hudAngle = math.cos(b * math.pi + math.pi / 4) / 2
+	end
 	if not self.scriptStarted and self.play.hud and self.play.playerStrumline then
 		self.scriptStarted = true
 		if self.script and self.script.start then
@@ -290,6 +471,12 @@ function Unofficial:update(dt: number, _songPos: number)
 		end
 	end
 	self.fx:update(dt)
+	if self.lxStatic and Conductor.instance.songPosition >= (self.lxStaticEnd or 0) then
+		self.lxStatic = false
+		if self.exe and self.exe.stopStatic then
+			self.exe:stopStatic()
+		end
+	end
 	self:updateVideos()
 	-- Yourself (stages/yourself.lua): until beat 191 the opponent is Boyfriend's reflection, playing
 	-- whatever Boyfriend plays
@@ -402,6 +589,12 @@ end
 
 function Unofficial:onTime(beat: number, step: number)
 	beat, step = math.floor(beat), math.floor(step)
+	if beat ~= self.bzBeat then
+		self.bzBeat = beat
+		if self.beatZoom and beat % 4 > 0 then
+			self.play:handleEvent({ kind = "AddCameraZoom", value = {} })
+		end
+	end
 	-- (a song script's onBeatHit / onStepHit, once each)
 	if not (self.script and self.scriptStarted) then
 		return
@@ -415,13 +608,38 @@ function Unofficial:onTime(beat: number, step: number)
 		self.script.beat(self, beat)
 	end
 end
-function Unofficial:playerNoteHit(_n: any) end
+function Unofficial:playerNoteHit(n: any)
+	if self.script and self.scriptStarted and self.script.playerHit then
+		self.script.playerHit(self, n)
+	end
+end
+-- scripts/healthstuff.lua: each opponent note (not its sustain) takes a little health, but never
+-- the last of it; "Change Health Damage" changes how much (all songs but a few)
+local NO_DRAIN = {
+	["black-sun-unofficial"] = true,
+	["godspeed-unofficial"] = true,
+	["soulless-unofficial"] = true,
+	["prey-unofficial"] = true,
+	["forestall-desire-unofficial"] = true,
+	["deception-unofficial"] = true,
+}
 function Unofficial:opponentNoteHit(n: any)
+	local play = self.play
+	if not NO_DRAIN[play.songId or ""] then
+		local dmg = self.healthDamage or 0.007
+		if play.health >= dmg * 2 then
+			play.health -= dmg
+		end
+	end
 	if self.script and self.scriptStarted and self.script.opponentHit then
 		self.script.opponentHit(self, n)
 	end
 end
-function Unofficial:playerNoteMiss(_n: any) end
+function Unofficial:playerNoteMiss(n: any)
+	if self.script and self.scriptStarted and self.script.playerMiss then
+		self.script.playerMiss(self, n)
+	end
+end
 function Unofficial:render(camera: any)
 	for _, sp in self.under do
 		if sp.gui then

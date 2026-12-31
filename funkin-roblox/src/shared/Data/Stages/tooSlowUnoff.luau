@@ -7,7 +7,7 @@ return {
 		{
 			name = "fondo",
 			assetPath = "unoff/slow/fondo",
-			position = { -950, -400 },
+			position = { -950.0, -400.0 },
 			scroll = { 1, 1 },
 			zIndex = 10,
 			scale = { 1.4, 1.4 },
@@ -45,7 +45,7 @@ return {
 		{
 			name = "bg2",
 			assetPath = "unoff/slow/bg2",
-			position = { -950, -700 },
+			position = { -948.6, 237.9999999999999 },
 			scroll = { 1, 1 },
 			zIndex = 13,
 			scale = { 1.4, 1.4 },
@@ -55,7 +55,7 @@ return {
 		{
 			name = "bg1",
 			assetPath = "unoff/slow/bg1",
-			position = { -950, -700 },
+			position = { -947.2, -676.2 },
 			scroll = { 1, 1 },
 			zIndex = 14,
 			scale = { 1.4, 1.4 },
@@ -65,7 +65,7 @@ return {
 		{
 			name = "b1_front",
 			assetPath = "unoff/slow/b1_front",
-			position = { -950, -700 },
+			position = { -947.2, 784.0 },
 			scroll = { 1, 1 },
 			zIndex = 400,
 			scale = { 1.4, 1.4 },
@@ -93,7 +93,7 @@ return {
 		{
 			name = "eggman",
 			assetPath = "unoff/slow/eggman",
-			position = { 1800, 1500 },
+			position = { 1970.8, 1582.6 },
 			scroll = { 1, 1 },
 			zIndex = 402,
 			scale = { 1.4, 1.4 },

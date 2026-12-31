@@ -351,11 +351,11 @@ local UNOFFICIAL_FRAME = {
 	["hellbent-unofficial"] = "lord_x",
 	["fate-unofficial"] = "lord_x",
 	["gotta-go-unofficial"] = "lord_x",
-	["godspeed-unofficial"] = "lord_x",
+	["godspeed-unofficial"] = "faker",
 	["faker-unofficial"] = "faker",
 	["black-sun-unofficial"] = "faker",
 	["hedge-unofficial"] = "hedge",
-	["manual-blast-unofficial"] = "manual_blast",
+	["manual-blast-unofficial"] = "hedge", -- (its Change HealthBG event swaps in hud_manual_blast)
 	["hollow-unofficial"] = "hollow",
 }
 
@@ -367,6 +367,48 @@ local function withCommas(n: number): string
 		out = out:sub(2)
 	end
 	return (if n < 0 then "-" else "") .. out
+end
+
+-- data/<song>/healthProps.json: how far each icon sits from its end of the bar (player x, y, opponent x, y)
+local UNOFFICIAL_ICONS = {
+	["black-sun-unofficial"] = { 0, 0, 0, -10 },
+	["faker-unofficial"] = { 0, 0, 0, -10 },
+	["godspeed-unofficial"] = { 40, 0, -3, -1 },
+	["hollow-unofficial"] = { 0, 0, 0, -10 },
+	["final-escape-unofficial"] = { 0, 0, 0, -10 },
+}
+
+-- custom_events Change HealthBG: another frame picture round the same bar
+function SonicExe:swapUnofficialFrame(frameName: string)
+	local old = self.unoffFrame
+	if not old then
+		return
+	end
+	local ok, data = pcall(function()
+		return require(script.Parent.UnofficialColors)
+	end)
+	local info = ok and type(data) == "table" and data.slots[frameName]
+	local frame = image(self.play.hudLayer, "unoff/hud/frame_" .. frameName, 805)
+	if not frame or not info then
+		if frame then
+			frame:destroy()
+		end
+		return
+	end
+	local bg = self.play.hud.healthBarBG
+	frame.x = (GAME_W - info.w) / 2
+	frame.y = bg.y + bg.height / 2 - info.slot
+	frame.alpha = old.alpha
+	for i, h in self.hud do
+		if h == old then
+			self.hud[i] = frame
+		end
+	end
+	if self.barFrame == old then
+		self.barFrame = frame
+	end
+	self.unoffFrame = frame
+	old:destroy()
 end
 
 function SonicExe:setupUnofficialHud(frameName: string)
@@ -386,6 +428,10 @@ function SonicExe:setupUnofficialHud(frameName: string)
 	if not ok or type(data) ~= "table" then
 		data = { bars = {}, slots = {} }
 	end
+	-- scripts/customhealthbar.lua: the icons stay at the bar's two ends (they don't follow the split)
+	local io = UNOFFICIAL_ICONS[self.song] or { 0, 0, 0, 0 }
+	hud.fixedIcons = { bg = bg, p1x = io[1], p1y = io[2], p2x = io[3], p2y = io[4] }
+	self.unoffFrameName = frameName
 	local info = data.slots[frameName]
 	local frame = image(play.hudLayer, "unoff/hud/frame_" .. frameName, 805)
 	if frame and info then

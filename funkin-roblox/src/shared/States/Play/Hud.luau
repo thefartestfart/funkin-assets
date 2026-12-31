@@ -246,6 +246,23 @@ function Hud:_placeIcons()
 	-- (a song script can move the icons apart from the bar)
 	p1.y = self.barY + (self.iconOffsetY or 0) - p1.height / 2
 	p2.y = self.barY + (self.iconOffsetY or 0) - p2.height / 2
+	-- (or keep them still at the bar's two ends, as the Sonic.exe Unofficial bar does: fixedIcons is
+	-- { bg, p1x, p1y, p2x, p2y }, the icons' shifts from the ends)
+	local fi = self.fixedIcons
+	if fi then
+		local bg = fi.bg
+		local l, r = bg.x, bg.x + (bg.width or 601)
+		local cy = bg.y + (bg.height or 19) / 2
+		local left, right = if self.mirrored then p1 else p2, if self.mirrored then p2 else p1
+		left.x = l - left.width / 2 + (if left == p2 then fi.p2x else fi.p1x)
+		right.x = r - right.width / 2 + (if right == p2 then fi.p2x else fi.p1x)
+		p1.y = cy - p1.height / 2 + fi.p1y
+		p2.y = cy - p2.height / 2 + fi.p2y
+	end
+	-- (or place them its own way: Final Escape's flags and chain)
+	if self.iconHook then
+		self.iconHook(p1, p2)
+	end
 end
 
 local function iconState(icon: any, health: number)

@@ -2,7 +2,7 @@
 return {
 	version = "1.0.1",
 	name = "Hellbent (Unofficial, hell)",
-	cameraZoom = 0.5,
+	cameraZoom = 0.7,
 	props = {
 		{
 			name = "p0",
@@ -23,6 +23,7 @@ return {
 			scale = { 0.55, 0.55 },
 			animType = "sparrow",
 			animations = {},
+			flipX = true,
 		},
 	},
 	characters = {

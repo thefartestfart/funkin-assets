@@ -27,7 +27,7 @@ return {
 		{
 			name = "tt2_0",
 			assetPath = "unoff/tt/bgn/fire/trees3",
-			position = { -900, -200 },
+			position = { -900.0, 19.599999999999994 },
 			scroll = { 0.55, 0.55 },
 			zIndex = 12,
 			scale = { 1.2, 1.2 },
@@ -111,7 +111,7 @@ return {
 		{
 			name = "tt8_0",
 			assetPath = "unoff/tt/bgn/fire/floor",
-			position = { -600, -200 },
+			position = { -535.2, -198.8 },
 			scroll = { 1, 1 },
 			zIndex = 18,
 			scale = { 1.2, 1.2 },
@@ -121,7 +121,7 @@ return {
 		{
 			name = "tt9_0",
 			assetPath = "unoff/tt/bgn/fire/foreground",
-			position = { -600, -200 },
+			position = { -600.0, -198.8 },
 			scroll = { 1.2, 1.2 },
 			zIndex = 400,
 			scale = { 1.2, 1.2 },

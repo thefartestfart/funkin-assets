@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/lordx/characters/boyUnofficial",
 	scale = 0.85,
 	flipX = true,
-	offsets = { 138.4729281523128, 419.32440436839465 },
-	cameraOffsets = { -298.47292815231276, -349.32440436839465 },
+	offsets = { 199.53648619278815, 451.3497131515194 },
+	cameraOffsets = { -359.5364861927882, -381.3497131515194 },
 	danceEvery = 2,
 	singTime = 5.99999999999999,
 	healthIcon = {
@@ -20,6 +20,7 @@ return {
 			offsets = { -23.529411764705884, 0.0 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFT",
@@ -27,6 +28,7 @@ return {
 			offsets = { 0.0, -22.35294117647059 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singDOWN",
@@ -34,6 +36,7 @@ return {
 			offsets = { 1.1764705882352942, -52.94117647058824 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singUP",
@@ -41,6 +44,7 @@ return {
 			offsets = { -41.1764705882353, 48.23529411764706 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHT",
@@ -48,6 +52,7 @@ return {
 			offsets = { -43.529411764705884, 25.88235294117647 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFTmiss",
@@ -55,6 +60,7 @@ return {
 			offsets = { 0.0, 11.764705882352942 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singDOWNmiss",
@@ -62,6 +68,7 @@ return {
 			offsets = { -1.1764705882352942, -16.47058823529412 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singUPmiss",
@@ -69,6 +76,7 @@ return {
 			offsets = { -25.88235294117647, 61.1764705882353 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHTmiss",
@@ -76,6 +84,7 @@ return {
 			offsets = { -43.529411764705884, 29.411764705882355 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFTmiss-loop",
@@ -84,6 +93,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singDOWNmiss-loop",
@@ -92,6 +102,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singUPmiss-loop",
@@ -100,6 +111,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHTmiss-loop",
@@ -108,6 +120,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "hey",
@@ -115,6 +128,7 @@ return {
 			offsets = { -29.411764705882355, 0.0 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "idle-alt",
@@ -122,6 +136,7 @@ return {
 			offsets = { -23.529411764705884, 0.0 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFT-alt",
@@ -129,6 +144,7 @@ return {
 			offsets = { 77.64705882352942, -24.705882352941178 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singDOWN-alt",
@@ -136,6 +152,7 @@ return {
 			offsets = { 31.764705882352942, -24.705882352941178 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singUP-alt",
@@ -143,6 +160,7 @@ return {
 			offsets = { 10.588235294117647, 48.23529411764706 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHT-alt",
@@ -150,6 +168,7 @@ return {
 			offsets = { -37.64705882352941, 23.529411764705884 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFTmiss-alt",
@@ -157,6 +176,7 @@ return {
 			offsets = { 78.82352941176471, 45.88235294117647 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singDOWNmiss-alt",
@@ -164,6 +184,7 @@ return {
 			offsets = { 31.764705882352942, -8.23529411764706 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singUPmiss-alt",
@@ -171,6 +192,7 @@ return {
 			offsets = { 15.294117647058824, 32.94117647058824 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHTmiss-alt",
@@ -178,6 +200,7 @@ return {
 			offsets = { -23.529411764705884, 23.529411764705884 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFTmiss-alt-loop",
@@ -186,6 +209,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singDOWNmiss-alt-loop",
@@ -194,6 +218,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singUPmiss-alt-loop",
@@ -202,6 +227,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHTmiss-alt-loop",
@@ -210,6 +236,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "yeah",
@@ -217,6 +244,7 @@ return {
 			offsets = { 16.47058823529412, -17.647058823529413 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "dodge",
@@ -224,6 +252,7 @@ return {
 			offsets = { 48.23529411764706, -94.11764705882354 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "shock",
@@ -231,6 +260,7 @@ return {
 			offsets = { 25.88235294117647, 8.23529411764706 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "idle-knux",
@@ -238,6 +268,7 @@ return {
 			offsets = { 0.0, 0.0 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFT-knux",
@@ -245,6 +276,7 @@ return {
 			offsets = { 67.05882352941177, 21.176470588235293 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singDOWN-knux",
@@ -252,6 +284,7 @@ return {
 			offsets = { -7.0588235294117645, -42.35294117647059 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singUP-knux",
@@ -259,6 +292,7 @@ return {
 			offsets = { 49.411764705882355, 40.0 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHT-knux",
@@ -266,6 +300,7 @@ return {
 			offsets = { -18.823529411764707, -18.823529411764707 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFTmiss-knux",
@@ -273,6 +308,7 @@ return {
 			offsets = { 67.05882352941177, 24.705882352941178 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singDOWNmiss-knux",
@@ -280,6 +316,7 @@ return {
 			offsets = { -7.0588235294117645, -20.0 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singUPmiss-knux",
@@ -287,6 +324,7 @@ return {
 			offsets = { 41.1764705882353, 30.58823529411765 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHTmiss-knux",
@@ -294,6 +332,7 @@ return {
 			offsets = { -18.823529411764707, 1.1764705882352942 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 		{
 			name = "singLEFTmiss-knux-loop",
@@ -302,6 +341,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singDOWNmiss-knux-loop",
@@ -310,6 +350,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singUPmiss-knux-loop",
@@ -318,6 +359,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "singRIGHTmiss-knux-loop",
@@ -326,6 +368,7 @@ return {
 			frameRate = 24,
 			looped = true,
 			frameIndices = { 10, 11, 12, 13 },
+			animType = "symbol",
 		},
 		{
 			name = "ttintro",
@@ -333,6 +376,7 @@ return {
 			offsets = { -1.1764705882352942, 30.58823529411765 },
 			frameRate = 24,
 			looped = false,
+			animType = "symbol",
 		},
 	},
 	holdStyle = "psych",

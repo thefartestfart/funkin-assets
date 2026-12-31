@@ -22,4 +22,8 @@ return {
 		{ key = "songs_triple-trouble_Mix", start = 0, switch = 0 },
 		{ key = "songs_triple-trouble_Mix_part2", start = 398, switch = 399 },
 	},
+	["songs_triple-trouble-unofficial_Mix"] = {
+		{ key = "songs_triple-trouble-unofficial_Mix", start = 0, switch = 0 },
+		{ key = "songs_triple-trouble-unofficial_Mix_part2", start = 398, switch = 399 },
+	},
 }

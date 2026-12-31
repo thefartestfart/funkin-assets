@@ -552,19 +552,28 @@ Scripts["triple-trouble-unofficial"] = {
 		local o = Sprite.solid(u.play.overlayLayer, Color3.fromRGB(255, 113, 0), GAME_W, GAME_H, "TTOrange")
 		o.alpha = 0.3 * 0.6
 		u.s.orange = overSprite(u, o, 1998400)
+		-- fogOverlay (overlay/fog on camOther, 0.4 seen) while a flashback is on (its wavy shader isn't in)
+		local fog = Sprite.image(u.play.overlayLayer, PIC .. "ttfog", Color3.new(0, 0, 0), Vector2.new(GAME_W, GAME_H))
+		fog.alpha = 0.4
+		u.s.fog = overSprite(u, fog, 1998450)
 		u.s.bg, u.s.flashback = "tails", false
 	end,
 	event = function(u: any, name: string, v1: string, _v2: string)
 		local s = u.s
 		if name == "tripletroublebgchange" then
 			s.bg = v1
-			if v1 == "xeno" then
-				s.flashback = false -- (changeBG("xeno") toggles the flashback off)
+			if string.sub(v1, 1, 4) == "xeno" then
+				s.flashback = false -- (changeBG("xeno"...) toggles the flashback off)
 				s.orange.visible = false
+				s.fog.visible = false
 			end
 		elseif name == "flashbackstt" then
 			s.flashback = not s.flashback
 			s.orange.visible = s.flashback and s.bg == "tails"
+			s.fog.visible = s.flashback
+			if s.flashback and s.bg == "egg" and Preferences.flashingLights ~= false then
+				u.fx:flash(Color3.new(1, 1, 1), 1, nil, true)
+			end
 		elseif name == "ttfirestart" then
 			if Preferences.flashingLights ~= false then
 				u.fx:flash(Color3.fromRGB(206, 43, 255), 1, nil, true)
@@ -882,9 +891,39 @@ local function laneTween(u: any, line: any, corners: { number }?, secsOf: (numbe
 	end
 end
 
+-- a character moved to where the script's setPosition puts it (Psych x, y), from the stage spot
+-- the character stands on (that spot is the script's first setPosition)
+local function hbMove(c: any, baseX: number, baseY: number, x: number, y: number)
+	c.hbX0 = c.hbX0 or c.originalX or c.x
+	c.hbY0 = c.hbY0 or c.originalY or c.y
+	c.x = c.hbX0 + (x - baseX)
+	c.y = c.hbY0 + (y - baseY)
+end
+
+-- the stage's plataformna pictures (bgHell): the first is Boyfriend's (scale 0.45), the second Lord X's
+-- (0.55, flipped). The port keeps a picture's corner, so the script's spot moves in by the shrink.
+local function hbPlatforms(u: any): { any }
+	local out = {}
+	for _, p in u.play.stage.props or {} do
+		if p.propPath and string.find(p.propPath, "plataformna", 1, true) then
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
+local function hbIconsAlpha(u: any, a: number)
+	local hud = u.play.hud
+	if hud and hud.iconP1 then
+		hud.iconP1.alpha = a
+		hud.iconP2.alpha = a
+	end
+end
+
 Scripts["hellbent-unofficial"] = {
 	start = function(u: any)
 		local play = u.play
+		local s = u.s
 		local opp, ply = play.opponentStrumline, play.playerStrumline
 		ply.psychX0 = ply.x - 14
 		opp.psychX0 = opp.x - 14
@@ -894,19 +933,203 @@ Scripts["hellbent-unofficial"] = {
 			laneShift(ply, gapCorners())
 		end
 		opp.hidden = true
+		-- shaders.lua onCreatePost: BlackGraphicOther starts black (it fades on onSongStart)
+		u.gameBlack.alpha = 1
+		s.started = false
+		s.fade = { strums = 1, icons = 1 }
+		-- shaders.lua: camGame darkened and greyed (colorAdjust brightness -46, bloom brightness -0.2)
+		-- until lessdark (-23, -0.1) and taken off at startwhite. Roblox has no shaders on pictures,
+		-- so a black sheet over the stage darkens it by about as much.
+		s.tint = gameSheet(u, "HBTint", Color3.new(0, 0, 0), 1999960)
+		s.tint.alpha = 0.55
+		-- the glowing eyes (characters/ojos on camOther): over Lord X's idle, as bright as the
+		-- blackout, on the same frame as his idle
+		local eyes = Sprite.atlas(play.overlayLayer, PIC .. "hbeyes", "HBEyes")
+		eyes:addByPrefix("idle", "idle", 0, false)
+		eyes:play("idle", true)
+		overSprite(u, eyes, 1999990)
+		eyes.alpha = 0
+		s.eyes = eyes
+		-- trans (characters/hellbenttrans on camOther, screenCenter): the white face of the jumpscares
+		local trans = Sprite.atlas(play.overlayLayer, PIC .. "hbtrans", "HBTrans")
+		trans:addByPrefix("idle", "p1", 12, true)
+		trans:addByIndices("idle-alt", "p2", { 0, 1, 2, 1 }, "", 12, true)
+		trans:play("idle", true)
+		trans:updateHitbox()
+		trans:screenCenter()
+		s.transX, s.transY = trans.x, trans.y
+		trans.offsetX, trans.offsetY = 50, -70
+		overSprite(u, trans, 1999991)
+		trans.alpha = 0
+		s.trans = trans
+		s.float = nil
+	end,
+	update = function(u: any, dt: number)
+		local play = u.play
+		local s = u.s
+		if not s.started and Conductor.instance.songPosition >= 0 then
+			-- onSongStart: BlackGraphicOther fades away over 2 seconds
+			s.started = true
+			u:tween("gameBlack", u.gameBlack, { alpha = 0 }, 2)
+		end
+		play.opponentStrumAlpha = s.fade.strums
+		play.playerStrumAlpha = s.fade.strums
+		hbIconsAlpha(u, s.fade.icons)
+		local dad = play.stage:getCharacter("dad")
+		local eyes = s.eyes
+		if eyes and not s.float then
+			local idle = dad and dad:getCurrentAnimation() == "idle"
+			eyes.visible = idle == true
+			eyes.alpha = if s.blackout then u.gameBlack.alpha else 0
+			if idle and dad then
+				local part = dad.animations and dad.animations.idle and dad.animations.idle.part
+				local i = if part and part.animIndex then part.animIndex - 1 else 0
+				eyes:play("idle", true, nil, i)
+				local cam = play.camGame
+				local z = require(Funkin.Engine.Camera).zoomOf(cam)
+				eyes.scaleX, eyes.scaleY = z * 0.5, z * 0.5
+				eyes:centerOrigin()
+				-- dad stands at Psych (-31, 78) until changeBG
+				eyes.x = (-31 - 5 - cam.scrollX) * z + GAME_W / 2 * (1 - z)
+				eyes.y = (78 + 145 - cam.scrollY) * z + GAME_H / 2 * (1 - z)
+			end
+		end
+		if s.float then
+			-- onUpdatePost after changeBG: Lord X, Boyfriend and their platforms float
+			s.float += dt * 1.5
+			local t = s.float
+			local boy = play.stage:getCharacter("boy")
+			if dad then
+				hbMove(dad, -700, 960, -750 + math.cos(t + 0.5) * 25, 850 + math.sin(t + 0.5) * 50)
+			end
+			if boy then
+				hbMove(boy, 650, 1100, 650 + math.cos(t) * 25, 1030 + math.sin(t) * 50)
+			end
+			-- after changeBG the engine's camera follows the characters as Psych does (getMidpoint less
+			-- 100, 100 for Boyfriend, plus 150 and less 100 for Lord X; between them on cameracenter), not
+			-- the fixed spots: the user's video shows it on Boyfriend right after the change and on Lord X
+			-- in his sections
+			local function mid(c: any, key: string): (number?, number?)
+				if not s[key] then
+					local l, tp, r, b = c:visualBox()
+					if l then
+						s[key] = { (l + r) / 2 - c.x, (tp + b) / 2 - c.y }
+					end
+				end
+				local m = s[key]
+				if m then
+					return c.x + m[1], c.y + m[2]
+				end
+				return nil, nil
+			end
+			local bx, by
+			if boy then
+				bx, by = mid(boy, "boyMid")
+			end
+			local dx, dy
+			if dad then
+				dx, dy = mid(dad, "dadMid")
+			end
+			local cx, cy
+			if not u.middle and u.focus == "boy" and bx then
+				cx, cy = bx - 100, by - 100
+			elseif not u.middle and u.focus == "dad" and dx then
+				-- (the middle of Lord X's whole drawing sits left of his hitbox's: lined up with the
+				-- video, 364 to the right of it)
+				cx, cy = dx + 364, dy - 100
+			elseif bx and dx then
+				cx, cy = (bx - 100 + dx + 364) / 2, (by + dy) / 2 - 100
+			end
+			if cx then
+				play.camGame:follow(cx, cy)
+			end
+			local plats = hbPlatforms(u)
+			-- (plataformna is 1844 x 2000)
+			local p0, p1 = plats[1], plats[2]
+			if p0 then
+				p0.x = -20 + math.cos(t) * 25 + 1844 * (1 - 0.45) / 2
+				p0.y = 750 + math.sin(t) * 50 + 2000 * (1 - 0.45) / 2
+			end
+			if p1 then
+				p1.x = -1400 + math.cos(t + 0.5) * 25 + 1844 * (1 - 0.55) / 2
+				p1.y = 750 + math.sin(t + 0.5) * 50 + 2000 * (1 - 0.55) / 2
+			end
+		end
 	end,
 	event = function(u: any, name: string, v1: string, _v2: string)
 		if name ~= "hellbentEvents" then
 			return
 		end
 		local play = u.play
+		local s = u.s
 		local opp, ply = play.opponentStrumline, play.playerStrumline
-		if v1 == "scaryyy" then
+		local fourBeats = Conductor.instance:beatLengthMs() * 4 / 1000
+		local function flash()
+			if Preferences.flashingLights ~= false then
+				u.fx:flash(Color3.new(1, 1, 1), 1, nil, true)
+			end
+		end
+		if v1 == "blackout" then
+			-- BlackGraphicHUD, the icons and every arrow fade out over four beats
+			s.blackout = true
+			u:tween("gameBlack", u.gameBlack, { alpha = 1 }, fourBeats)
+			u:tween("hbFade", s.fade, { strums = 0, icons = 0 }, fourBeats)
+		elseif v1 == "lessdark" or v1 == "startwhite" then
+			if s.tint then
+				s.tint.alpha = if v1 == "lessdark" then 0.3 else 0
+			end
+			u:tween("hbFade", s.fade, { strums = 1, icons = 1 }, 0)
+			u:tween("gameBlack", u.gameBlack, { alpha = 0 }, 0)
+			s.fade.strums, s.fade.icons = 1, 1
+			u.gameBlack.alpha = 0
+			s.blackout = false
+			flash()
+		elseif v1 == "scaryyy" then
+			if s.eyes then
+				s.eyes:destroy()
+				table.remove(u.over, table.find(u.over, s.eyes) or 0)
+				s.eyes = nil
+			end
 			u.gameBlack.alpha = 1
 			play.hudAlpha = 0
+			local trans = s.trans
+			if trans then
+				trans.alpha = 1
+				local token = {}
+				s.transToken = token
+				play.clock:wait(Conductor.instance:beatLengthMs() * 2 / 1000, function()
+					if s.transToken == token and s.trans then
+						s.trans.alpha = 0
+					end
+				end)
+			end
+		elseif v1 == "fucklol" then
+			-- the face stays, on its other idle; the player's arrows drop back in
+			local trans = s.trans
+			if trans then
+				s.transToken = nil
+				trans.alpha = 1
+				trans:play("idle-alt", true)
+				trans.offsetX, trans.offsetY = 20, 0
+			end
+			s.fade.strums = 1
+			for i = 0, 3 do
+				local o = strumShift(u, 4 + i)
+				o.y = if Preferences.downscroll then 150 else -162
+				u:tween("hbDrop" .. i, o, { y = 0 }, 1.5 + 0.2 * i, require(Funkin.Engine.Clock).Ease.cubeOut)
+			end
 		elseif v1 == "changeBG" then
-			u.gameBlack.alpha = 0
+			if s.trans then
+				s.trans:destroy()
+				table.remove(u.over, table.find(u.over, s.trans) or 0)
+				s.trans = nil
+			end
 			play.hudAlpha = 1
+			u.gameBlack.alpha = 1
+			u:tween("gameBlack", u.gameBlack, { alpha = 0 }, fourBeats)
+			u:tween("hbFade", s.fade, { icons = 1 }, fourBeats)
+			s.blackout = false
+			s.float = 0
 			-- the opponent's arrows come back to the HUD, off the screen to the left (x -500)
 			laneShift(opp, { -500, -500, -500, -500 })
 		elseif v1 == "noteposs" then
@@ -933,6 +1156,15 @@ Scripts["hellbent-unofficial"] = {
 			u:tween("gameBlack", u.gameBlack, { alpha = 1 }, 1)
 		end
 	end,
+	reset = function(u: any)
+		local s = u.s
+		for _, k in { "eyes", "trans" } do
+			if s[k] then
+				s[k]:destroy()
+				s[k] = nil
+			end
+		end
+	end,
 }
 
 ------------------------------------------------------------------------ Cycles (stages/cycles_hill.lua)
@@ -954,10 +1186,45 @@ Scripts["cycles-unofficial"] = {
 		u.s.locked = true
 		u.s.camY, u.s.zoom = 0, 1.7
 		u.s.t0 = nil
+		-- onCreate: setProperty('plant.flipX', true)
+		local plant = prop(u, "plant")
+		if plant then
+			plant.flipX = true
+		end
+		-- onCreatePost: the clouds become a FlxBackdrop (repeating sideways) drifting right at 60 px a
+		-- second: a second copy follows the first, one picture's width (4122 x 0.95) behind
+		local clouds = prop(u, "clouds")
+		if clouds then
+			local twin = Sprite.image(play.gameLayer, clouds.propPath or "shared/unoff/lordx/cycles/clouds", Color3.new(1, 1, 1), Vector2.new(4122, 685))
+			twin.scaleX, twin.scaleY = clouds.scaleX, clouds.scaleY
+			twin.originX, twin.originY = clouds.originX, clouds.originY
+			twin.offsetX, twin.offsetY = clouds.offsetX, clouds.offsetY
+			twin.zIndex = clouds.zIndex
+			twin.alpha = clouds.alpha
+			table.insert(u.under, twin)
+			u.s.clouds = { a = clouds, b = twin, x0 = clouds.x, w = 4122 * clouds.scaleX }
+		end
+		-- the eyes (characters/ojos cycles, scale 0.9) flash where Lord X's middle is, less 285 and 360,
+		-- when hideEverything takes the stage away
+		local ais = Sprite.image(play.gameLayer, PIC .. "cyeyes", Color3.new(1, 1, 1), Vector2.new(116, 33))
+		ais.scaleX, ais.scaleY = 0.9, 0.9
+		ais:updateHitbox()
+		ais.zIndex = 1999000
+		ais.alpha = 0
+		table.insert(u.under, ais)
+		u.s.ais = ais
 	end,
-	update = function(u: any, _dt: number)
+	update = function(u: any, dt: number)
 		local s = u.s
 		local play = u.play
+		local cl = s.clouds
+		if cl then
+			cl.t = (cl.t or 0) + dt * 60
+			local x = cl.x0 + (cl.t % cl.w)
+			cl.a.x, cl.b.x = x, x - cl.w
+			cl.b.y = cl.a.y
+			cl.b.alpha = cl.a.alpha
+		end
 		if not s.locked then
 			return
 		end
@@ -998,6 +1265,17 @@ Scripts["cycles-unofficial"] = {
 		elseif v1 == "hideEverything" then
 			for _, p in play.stage.props or {} do
 				p.alpha = 0
+			end
+			local dad = play.stage:getCharacter("dad")
+			local ais = u.s.ais
+			if ais and dad then
+				local l, t, r, b = dad:visualBox()
+				if l then
+					ais.x = (l + r) / 2 - 285
+					ais.y = (t + b) / 2 - 360
+				end
+				ais.alpha = 1
+				u:tween("aisAlpha", ais, { alpha = 0 }, 0.5)
 			end
 			for _, slot in { "dad", "boy" } do
 				local c = play.stage:getCharacter(slot)
@@ -1792,6 +2070,10 @@ Scripts["hollow-unofficial"] = {
 	start = function(u: any)
 		local play = u.play
 		local s = u.s
+		-- shaders.lua's colour shader on camGame and camHUD starts at -15 brightness (a little darker)
+		if u.darkSheet then
+			u:darkSheet().alpha = 0.13
+		end
 		-- the game starts black and the HUD hidden; four drawings flash up over the first 32 steps
 		u.gameBlack.alpha = 1
 		play.hudAlpha = 0
@@ -3383,5 +3665,1548 @@ Scripts["gotta-go-unofficial"] = {
 		end
 	end,
 }
+
+------------------------------------------------------------------------ Final Escape (stages/final_escape.hx)
+
+local FE_STAGE = { dad = { -442, -410 }, boy = { -89, 299 } }
+-- the alpha each hidden picture shows with (bgSecond's clouds are see-through; the lightning waits at 0)
+local FE_ALPHA = { second1 = 0.35, second2 = 0.5, intro1 = 0 }
+local FE_COUNT = { intro = 10, second = 13, third = 3, carnival = 4 }
+
+local function feExpoInOut(t: number): number
+	if t <= 0 then
+		return 0
+	elseif t >= 1 then
+		return 1
+	elseif t < 0.5 then
+		return 2 ^ (20 * t - 10) / 2
+	end
+	return (2 - 2 ^ (-20 * t + 10)) / 2
+end
+local function feExpoIn(t: number): number
+	return if t <= 0 then 0 else 2 ^ (10 * t - 10)
+end
+local function feCubeOut(t: number): number
+	local q = t - 1
+	return q * q * q + 1
+end
+local function feBackIn(t: number): number
+	return t * t * (2.70158 * t - 1.70158)
+end
+local function feSineIn(t: number): number
+	return 1 - math.cos(t * math.pi / 2)
+end
+
+-- the stage's pictures of one name (a backdrop is several copies, name__vx...)
+local function feProps(u: any, key: string): { any }
+	local s = u.s
+	s.propCache = s.propCache or {}
+	local list = s.propCache[key]
+	if not list then
+		list = {}
+		for _, p in u.play.stage.props or {} do
+			local n = p.propName or ""
+			if n == key or string.sub(n, 1, #key + 2) == key .. "__" then
+				if p.feBX == nil then
+					p.feBX, p.feBY = p.x, p.y
+				end
+				table.insert(list, p)
+			end
+		end
+		s.propCache[key] = list
+	end
+	return list
+end
+
+local function feShow(u: any, key: string, on: boolean)
+	for _, p in feProps(u, key) do
+		if not p.feGone then
+			p.alpha = if on then (FE_ALPHA[key] or 1) else 0
+			p.feShown = on
+		end
+	end
+end
+
+local function feGone(u: any, key: string)
+	feShow(u, key, false)
+	for _, p in feProps(u, key) do
+		p.feGone = true
+	end
+end
+
+local function feGroup(u: any, group: string, on: boolean, except: { number }?)
+	for i = 0, FE_COUNT[group] - 1 do
+		if not (except and table.find(except, i)) then
+			feShow(u, group .. i, on)
+		end
+	end
+end
+
+local function feShown(u: any, key: string): boolean
+	local p = feProps(u, key)[1]
+	return p ~= nil and p.feShown == true and not p.feGone
+end
+
+local function feMoveProps(u: any, key: string, dx: number, dy: number)
+	for _, p in feProps(u, key) do
+		p.x += dx
+		p.y += dy
+		p.feBX += dx
+		p.feBY += dy
+	end
+end
+
+-- a character placed as Psych has it (x, y: Psych's corner)
+local function feSet(c: any, slot: string, x: number?, y: number?)
+	local st = FE_STAGE[slot] or { 0, 0 }
+	if x then
+		c.x = x + ((c.originalX or c.x) - st[1])
+	end
+	if y then
+		c.y = y + ((c.originalY or c.y) - st[2])
+	end
+end
+
+local function feGet(c: any, slot: string): (number, number)
+	local st = FE_STAGE[slot] or { 0, 0 }
+	return c.x - ((c.originalX or c.x) - st[1]), c.y - ((c.originalY or c.y) - st[2])
+end
+
+-- a Character the script makes (legs, the hand's Boyfriend, the laughing Xeno, the drowning one)
+local function feCharacter(u: any, id: string, x: number, y: number, z: number): any?
+	local Character = require(script.Parent.Character)
+	local ok, c = pcall(Character.new, u.play.gameLayer, id, "boy")
+	if not ok or not c then
+		return nil
+	end
+	c:placeOnStage({ position = { x, y }, zIndex = z })
+	c.feX0, c.feY0 = x, y
+	c.alpha = 0
+	table.insert(u.s.chars, c)
+	return c
+end
+
+local function feMoveChar(c: any, x: number?, y: number?)
+	if x then
+		c.x = c.originalX + (x - c.feX0)
+	end
+	if y then
+		c.y = c.originalY + (y - c.feY0)
+	end
+end
+
+local function feFlash(u: any, secs: number)
+	if Preferences.flashingLights ~= false then
+		u.fx:flash(Color3.new(1, 1, 1), secs, nil, true)
+	end
+end
+
+local function feLaneDefaults(u: any)
+	local s = u.s
+	for i = 0, 7 do
+		local line = if i < 4 then u.play.opponentStrumline else u.play.playerStrumline
+		s.lanes[i].x = line.psychX0 + 112 * (i % 4)
+		s.lanes[i].y = yourLineY()
+	end
+end
+
+local function feHudBits(u: any, bar: number?, icons: number?)
+	local hud = u.play.hud
+	if bar then
+		hud.barAlpha = bar
+	end
+	if icons then
+		hud.scoreTextAlpha = icons
+		u.s.icons = icons
+	end
+end
+
+local function feWorldPic(u: any, name: string, w: number, h: number, z: number, atlas: string?, once: boolean?): any
+	local play = u.play
+	local sp
+	if atlas then
+		sp = Sprite.atlas(play.gameLayer, PIC .. name, "FE" .. name)
+		sp:addByPrefix("idle", atlas, 24, not once)
+		sp:play("idle")
+	else
+		sp = Sprite.image(play.gameLayer, PIC .. name, Color3.new(1, 1, 1), Vector2.new(w, h))
+	end
+	sp.zIndex = z
+	sp.alpha = 0
+	table.insert(u.under, sp)
+	table.insert(u.s.animated, sp)
+	return sp
+end
+
+local function feHudPic(u: any, name: string, w: number, h: number, z: number, atlas: string?): any
+	local sp
+	if atlas then
+		sp = Sprite.atlas(u.play.overlayLayer, PIC .. name, "FE" .. name)
+		sp:addByPrefix("idle", atlas, 24, false)
+	else
+		sp = Sprite.image(u.play.overlayLayer, PIC .. name, Color3.new(1, 1, 1), Vector2.new(w, h))
+	end
+	overSprite(u, sp, z)
+	sp.visible = true
+	sp.alpha = 0
+	return sp
+end
+
+-- a world sheet (scroll 0) at a stage depth
+local function feSheet(u: any, color: Color3, z: number): any
+	local sh = gameSheet(u, "FESheet", color, z)
+	return sh
+end
+
+local function feCrochet(): number
+	return Conductor.instance:beatLengthMs() / 1000
+end
+
+-- the player's arrows in the middle with a gap (the script's layout); the opponent's off to the left
+local function feGapLayout(u: any)
+	local s = u.s
+	local corners = gapCorners()
+	for i = 0, 3 do
+		s.lanes[i].x = -1000
+		s.lanes[4 + i].x = corners[i + 1]
+	end
+end
+
+-- data/final_escape/healthbar.hx: two flags joined by a chain over a coloured bar (Psych's own bar stays hidden)
+local function feHealthBar(u: any)
+	local play = u.play
+	local s = u.s
+	local down = Preferences.downscroll
+	local hb = {}
+	hb.color = overSprite(u, Sprite.solid(play.hudLayer, Color3.fromRGB(0x24, 0xCD, 0xF1), 660, 20, "FEHbColor"), 789)
+	hb.color.x, hb.color.y = 320, if down then 80 else GAME_H - 80
+	local function flag(x: number, flip: boolean): any
+		local f = Sprite.atlas(play.hudLayer, PIC .. "fehbflag", "FEHbFlag")
+		f:addByPrefix("idle", "Símbolo 3", 24, true)
+		f:play("idle")
+		f.scaleX, f.scaleY = 0.8, 0.8
+		f:updateHitbox()
+		f.flipX = flip
+		f.x, f.y = x, if down then 32 else GAME_H - 126
+		return overSprite(u, f, 791)
+	end
+	hb.flagL = flag(225, false)
+	hb.flagR = flag(960, true)
+	hb.chain = Sprite.image(play.hudLayer, PIC .. "fehbchain", Color3.new(0.5, 0.5, 0.5), Vector2.new(30, 30))
+	hb.chain.scaleX, hb.chain.scaleY = 21.2, 0.8
+	hb.chain:updateHitbox()
+	hb.chain.x, hb.chain.y = 225 + hb.flagL.width - 2, hb.flagL.y + 32.9
+	overSprite(u, hb.chain, 790)
+	hb.drain = 0.0001
+	s.hb = hb
+	-- the icons sit on the flags: the opponent's on the left one, Boyfriend's on the right one, which the
+	-- chain pulls in as health goes
+	play.hud.iconHook = function(p1: any, p2: any)
+		if hb.on then
+			p2.x = 290
+			p1.x = 865.5 + 10 - (636 - hb.chain.width)
+		end
+	end
+end
+
+local function feHealthShow(u: any, on: boolean)
+	local hb = u.s.hb
+	if not hb then
+		return
+	end
+	hb.on = on
+	for _, k in { "color", "flagL", "flagR", "chain" } do
+		hb[k].visible = on
+	end
+end
+
+local function feHealthUpdate(u: any, dt: number)
+	local hb = u.s.hb
+	local play = u.play
+	if not hb then
+		return
+	end
+	local ha = play.hudAlpha or 1
+	for _, k in { "color", "flagL", "flagR", "chain" } do
+		hb[k].alpha = ha
+	end
+	if not hb.live then
+		return
+	end
+	local h = play.health or 1
+	local k = math.min(1, dt * 10)
+	local c = hb.chain
+	c.scaleX = math.clamp(c.scaleX + (h * (21.2 / 2) - c.scaleX) * k, 0.01, 21)
+	c:updateHitbox()
+	hb.flagR.x = 960 - (636 - c.width)
+	local a = c.width + 35
+	local w = math.clamp(a + (660 - (2 - h) * 330 - a) * k, 1, 660)
+	hb.color.width, hb.color.frameWidth = w, w
+	if hb.drainOn then
+		play.health = math.max(h - hb.drain * 60 * dt, 0)
+	end
+end
+
+Scripts["final-escape-unofficial"] = {
+	start = function(u: any)
+		local play = u.play
+		local s = u.s
+		s.animated, s.chars, s.timers = {}, {}, {}
+		s.bg = "intro"
+		s.fs = 0
+		s.floatK = 1
+		s.introY = -410
+		s.inFront = true
+		s.fbc = 0
+		s.speed = 1
+		-- onCreate: the game hidden (camGame.alpha 0) while the fake intro plays
+		u.gameBlack.alpha = 1
+		u:startVideo("fake intro", 0, "camOther", false)
+		-- onCreatePost: the opponent's arrows off to the left, the player's see-through in the middle with a
+		-- gap (10 further off), the bar, icons and score hidden
+		local opp, ply = play.opponentStrumline, play.playerStrumline
+		opp.psychX0, ply.psychX0 = opp.x - 14, ply.x - 14
+		s.lanes = {}
+		local lineY = yourLineY()
+		for i = 0, 7 do
+			s.lanes[i] = { x = 0, y = lineY, a = 1 }
+		end
+		feLaneDefaults(u)
+		feGapLayout(u)
+		for i = 4, 7 do
+			s.lanes[i].a = 0
+			s.lanes[i].y += if Preferences.downscroll then 10 else -10
+		end
+		feHudBits(u, 0, 0)
+		-- blackBG: a black sheet just behind Xeno (who stands behind the intro's floor)
+		s.black = feSheet(u, Color3.new(0, 0, 0), 1)
+		s.black.alpha = 1
+		-- the eyes, Boyfriend's "yeah", the jumpscare, the up and down signs, the drowning ones, Xeno's laugh,
+		-- the aura, the shields, the white sheet, the renders and the final picture
+		s.eyes = feWorldPic(u, "feeyes", 640, 360, 1)
+		s.eyes.scaleX, s.eyes.scaleY = 0.5, 0.5
+		s.eyes:updateHitbox()
+		s.eyes.alpha = 1
+		s.yeah = feHudPic(u, "febfyeah", 0, 0, 1998200, "yeah")
+		s.jump = feHudPic(u, "fejumpscare", GAME_W, GAME_H, 1998400)
+		s.jump:setGraphicSize(GAME_W * 1.1, GAME_H * 1.1)
+		s.jump:updateHitbox()
+		s.jump.x, s.jump.y = -GAME_W * 0.05, -GAME_H * 0.05
+		s.up = feWorldPic(u, "feup", 600, 600, 1997000)
+		s.down = feWorldPic(u, "fedown", 600, 600, 1997000)
+		for _, sg in { s.up, s.down } do
+			sg.scaleX, sg.scaleY = 0.75, 0.75
+			sg:updateHitbox()
+		end
+		s.up.x, s.up.y = -350, 900
+		s.down.x, s.down.y = -350, -200
+		s.drown = feWorldPic(u, "fedrowning", 0, 0, 1996000, "bfdrown")
+		s.drown.x, s.drown.y = 100, -250
+		s.laugh = feWorldPic(u, "felaughxeno", 0, 0, 1996001, "laughxddxd", true)
+		s.laugh.x, s.laugh.y = 70, -350
+		s.aura = feWorldPic(u, "feaura", 0, 0, 298, "Símbolo 306")
+		s.aura.scaleX, s.aura.scaleY = 0.65, 0.65
+		s.aura:updateHitbox()
+		s.shields = {}
+		for k, b in { "water", "electric", "fire" } do
+			local sh = feWorldPic(u, "feshield" .. b, 0, 0, 1996100 + k, "idle")
+			sh.x, sh.y = -330, -380
+			sh.scaleX, sh.scaleY = 0.7, 0.7
+			sh:updateHitbox()
+			s.shields[b] = sh
+		end
+		s.white = feSheet(u, Color3.new(1, 1, 1), 1996500)
+		s.pals = feWorldPic(u, "fesuperpals", 1280, 720, 1996501)
+		s.bfSuper = feWorldPic(u, "febfsuper", 1280, 720, 1996502)
+		for _, r in { s.pals, s.bfSuper } do
+			r.scaleX, r.scaleY = 0.7, 0.7
+			r:updateHitbox()
+		end
+		s.finale = feHudPic(u, "fefinale", GAME_W, GAME_H, 1998300)
+		s.finale:setGraphicSize(GAME_W * 1.2, GAME_H * 1.2)
+		s.finale:updateHitbox()
+		s.finale:screenCenter()
+		-- the screen borders (custom_events/screenborders.lua): 150 high, 100 of them shown
+		s.top = black(u, 1997800)
+		s.bot = black(u, 1997800)
+		for _, b in { s.top, s.bot } do
+			b.visible = true
+			b.alpha = 1
+			b.height, b.frameHeight = 150, 150
+			b.x = -50
+			b.width, b.frameWidth = GAME_W + 100, GAME_W + 100
+		end
+		s.top.y, s.bot.y = -150, GAME_H
+		-- the legs, the hand's Boyfriend, the laughing Xeno and the playable drowning Boyfriend
+		s.legs2 = feCharacter(u, "boy-fe2legs-unoff", -89 + 435, 299 - 55, 301)
+		s.legs2back = feCharacter(u, "boy-fe2legsback-unoff", -89 + 410, 299 - 55, 299)
+		s.legs3 = feCharacter(u, "boy-fe3legs-unoff", -89 - 8, 299 + 110, 301)
+		s.legs4 = feCharacter(u, "boy-fe4back-unoff", -89 + 330, 299 - 230, 299)
+		s.handBoy = feCharacter(u, "boy-fegrand-unoff", 570, 17, 201)
+		s.xenoLaugh = feCharacter(u, "xeno-fegrandlaugh-unoff", -442, -410, 199)
+		s.drownBoy = feCharacter(u, "boy-water-unoff", 2000, 0, 1996010)
+		if s.drownBoy then
+			s.drownBoy.scrollX, s.drownBoy.scrollY = 0, 0
+		end
+		s.particles = {}
+		feHealthBar(u)
+		local hud = play.hud
+		hud.healthBarBG.alpha = 0
+		hud.hideRed, hud.hideGreen = true, true
+		for _, p in feProps(u, "intro9") do
+			p.color = Color3.new(0, 0, 0)
+		end
+	end,
+
+	opponentHit = function(u: any, _n: any)
+		local play = u.play
+		local s = u.s
+		local g, h = 0.005, 0.0025
+		if s.bg == "intro" then
+			g, h = 0.0015, 0.001
+		elseif (s.bg == "super" or s.bg == "sides" or s.bg == "finale") and s.floatK == 6 then
+			g, h = 0.0075, 0.004
+		end
+		play.camGame:shake(g, 0.1)
+		play.camHUD:shake(h, 0.1)
+	end,
+
+	playerHit = function(u: any, n: any)
+		local s = u.s
+		local dirs = { "singLEFT", "singDOWN", "singUP", "singRIGHT" }
+		local anim = dirs[(n.direction or 0) % 4 + 1]
+		local list = {}
+		if s.bg == "second" then
+			list = { s.legs2, s.legs2back }
+		elseif s.bg == "third" then
+			list = { s.legs3 }
+		elseif s.bg == "fourth" then
+			list = { s.legs4 }
+		elseif s.bg == "hand" and s.handBoy and s.handBoy.alpha > 0 then
+			list = { s.handBoy }
+		end
+		if s.drownBoy and s.drownBoy.alpha > 0 then
+			table.insert(list, s.drownBoy)
+		end
+		for _, c in list do
+			if c then
+				c:playAnimation(anim, true)
+				c.holdTimer = 0
+			end
+		end
+	end,
+
+	playerMiss = function(u: any, n: any)
+		local s = u.s
+		local dirs = { "singLEFT", "singDOWN", "singUP", "singRIGHT" }
+		local anim = dirs[(n and n.direction or 0) % 4 + 1] .. "miss"
+		local c = if s.bg == "second" then s.legs2 elseif s.bg == "third" then s.legs3 elseif s.bg == "fourth" then s.legs4 else nil
+		if c then
+			c:playAnimation(anim, true)
+		end
+	end,
+
+	beat = function(u: any, beat: number)
+		local s = u.s
+		if s.bg == "hand" then
+			for _, c in { s.handBoy, u.play.stage:getCharacter("dad") } do
+				if c and beat % 3 == 2 and not c:isSinging() then
+					c:dance(true)
+				end
+			end
+		elseif s.bg == "marionette" and beat % 3 == 2 then
+			Scripts.feBall(u, beat)
+		end
+	end,
+
+	update = function(u: any, dt: number)
+		local play = u.play
+		local s = u.s
+		if not s.lanes then
+			return
+		end
+		spreadZ(u)
+		feHealthUpdate(u, dt)
+		s.fs += dt * s.floatK
+		local fs = s.fs
+		local dad, boy = play.stage:getCharacter("dad"), play.stage:getCharacter("boy")
+		-- the lanes, as Psych places them
+		local lineY = yourLineY()
+		for i = 0, 7 do
+			local line = if i < 4 then play.opponentStrumline else play.playerStrumline
+			local o = strumShift(u, i)
+			local l = s.lanes[i]
+			local wave = 0
+			if s.bg == "super" or s.bg == "finale" then
+				wave = math.sin(fs * 1.5 + i) * 10
+			elseif s.bg == "sides" then
+				wave = math.sin(fs + i) * 10
+			end
+			o.x = l.x - (line.psychX0 + 112 * (i % 4))
+			o.y = l.y - lineY + wave
+			o.alpha = l.a
+		end
+		-- the characters' own moves after a change (the script's x += / setPosition after changeCharacter)
+		for _, slot in { "dad", "boy" } do
+			local c = play.stage:getCharacter(slot)
+			local key = slot .. "Id"
+			if c and s[key] ~= c.charId then
+				s[key] = c.charId
+				local mv = s.pendingMove and s.pendingMove[c.charId]
+				if mv then
+					s.pendingMove[c.charId] = nil
+					mv(c)
+				end
+			end
+		end
+		-- the props that float (objects in the intro, the escape and the third part)
+		local function float(key: string, i: number, k: number, ox: number, oy: number)
+			for _, p in feProps(u, key) do
+				if p.feShown then
+					p.x = p.feBX + ox + math.sin(fs + i * k) * 3
+					p.y = p.feBY + oy + math.cos(fs + i * k) * 10
+					p.angle = math.cos(fs + (if k == 2 then i * 2 else i * 0.5)) * 2
+				end
+			end
+		end
+		local bg = s.bg
+		if bg == "intro" then
+			for i = 5, 7 do
+				float("intro" .. i, i, 1, 0, 0)
+			end
+			if dad then
+				feSet(dad, "dad", -435 + math.sin(fs * 2) * 2, s.introY + math.cos(fs * 2) * 25)
+				local floor = feProps(u, "intro9")[1]
+				if floor then
+					dad.zIndex = (floor.zIndex or 40) - 1
+					s.black.zIndex = dad.zIndex - 2
+					s.eyes.zIndex = dad.zIndex - 1
+				end
+				if s.floorBox then
+					local k = s.floorBox.k
+					for _, p in feProps(u, "intro9") do
+						p.color = Color3.new(k, k, k)
+					end
+				end
+				local dx, dy = feGet(dad, "dad")
+				s.eyes.x, s.eyes.y = dx + 400, dy + 440
+				-- (Psych's camera follows Xeno as he comes down from the sky)
+				if s.camOffY then
+					u.offset.y = s.camOffY + (s.introY + 410) * 0.45
+					if s.introY >= -410.5 and s.camOffY == 0 then
+						s.camOffY = nil
+						u.offset.y = 0
+					end
+				end
+			end
+		elseif bg == "second" or bg == "super" then
+			for i = 6, 8 do
+				float("second" .. i, i, 2, 0, 0)
+			end
+			if feShown(u, "second9") then
+				local fy = math.cos(fs) * 15
+				if boy then
+					local by = if bg == "second" then 149 + math.cos(fs) * 15 else math.cos(fs * 2) * 15
+					feSet(boy, "boy", nil, by)
+					if bg == "second" then
+						if s.legs2 then
+							feMoveChar(s.legs2, nil, by + 115)
+						end
+						if s.legs2back then
+							feMoveChar(s.legs2back, nil, by + 100)
+						end
+					else
+						local bx = feGet(boy, "boy")
+						s.aura.x, s.aura.y = bx + 10, by - 10
+					end
+				end
+				for _, p in feProps(u, "second9") do
+					p.y = p.feBY + fy
+				end
+			end
+			if dad then
+				feSet(dad, "dad", -442 + math.sin(fs * 0.75) * 10, -280 + math.cos(fs * 0.75) * 50)
+				local ring = feProps(u, "xenoring")[1]
+				local dx, dy = feGet(dad, "dad")
+				if ring and ring.feShown then
+					ring.x, ring.y = dx - 680, dy - 200
+				end
+				local left = dad.curName == "singLEFT"
+				if ring then
+					dad.zIndex = if left then (boy and boy.zIndex or 300) - 1 else (ring.zIndex or 40) + 1
+				end
+			end
+		elseif bg == "third" then
+			for i = 1, 2 do
+				float("third" .. i, i, 1, 0, 0)
+			end
+			if dad then
+				feSet(dad, "dad", -400 + math.sin(fs * 0.75) * 10, 100 + math.cos(fs * 0.75) * 50)
+			end
+		elseif bg == "fourth" then
+			for i = 6, 8 do
+				float("second" .. i, i, 2, -200, -150)
+			end
+		elseif bg == "fifth" then
+			local Controls = require(Funkin.Engine.Controls)
+			local slide = Controls.pressed("UI_DOWN") or Controls.pressed("NOTE_DOWN")
+			local jump = Controls.pressed("UI_UP") or Controls.pressed("NOTE_UP")
+			if boy then
+				if slide and s.act == "" and s.press ~= "slide" then
+					s.act, s.press = "slide", "slide"
+					boy.canPlayOtherAnims = true
+					boy:playAnimation("slide", true, true)
+				end
+				if jump and s.act == "" and s.press ~= "jump" then
+					s.act, s.press = "jump", "jump"
+					boy.canPlayOtherAnims = true
+					boy:playAnimation("jump", true, true)
+				end
+				if s.press == "jump" and not jump then
+					s.press = ""
+				end
+				if s.press == "slide" and not slide then
+					s.press = ""
+				end
+				-- (the finish callback: back to running once any other animation is done)
+				if boy.curName ~= "run" and boy:isAnimationFinished() then
+					boy.canPlayOtherAnims = true
+					boy:playAnimation("run", true, true)
+					s.act = ""
+				elseif boy.curName == "run" and boy:isAnimationFinished() then
+					boy.canPlayOtherAnims = true
+					boy:playAnimation("run", true, true)
+				end
+			end
+			if s.jump.alpha > 0.5 then
+				s.jump.x = -GAME_W * 0.05 + math.sin(fs * 10) * 10
+				s.jump.y = -GAME_H * 0.05 - math.cos(fs * 10) * 3
+			end
+		elseif bg == "hand" then
+			if s.xenoLaugh and s.xenoLaugh.alpha > 0 and s.handBoy and s.handBoy.alpha > 0 then
+				local part = s.xenoLaugh.curPart
+				if part and part.getCurFrame and part:getCurFrame() >= 9 then
+					s.handBoy.alpha = 0
+				end
+			end
+		elseif bg == "sides" then
+			local sp = s.sides
+			if sp then
+				local z = play.currentCameraZoom or 1
+				sp.left.zoom = z + 0.2
+				sp.right.zoom = z + 0.2
+			end
+		elseif bg == "tvfinal" then
+			s.finale.scaleY += (0.0001 - s.finale.scaleY) * math.min(1, dt * 10)
+		end
+		-- the playable drowning Boyfriend slides in on the screen; the drowning ones and the laugh go red
+		if s.drownBox and s.drownBoy then
+			feMoveChar(s.drownBoy, s.drownBox.x, (GAME_H - (s.drownBoy.height or 0)) / 2 + 60)
+		end
+		if s.redBox then
+			local k = s.redBox.k
+			local col = Color3.new(1, 1 - 0.533 * k, 1 - 0.533 * k)
+			s.drown.color = col
+			if s.drownBoy then
+				s.drownBoy.color = col
+			end
+		end
+		if s.laughBox then
+			local k = s.laughBox.k
+			s.laugh.color = Color3.new(1, 1 - 0.533 * k, 1 - 0.533 * k)
+			s.laugh.alpha = k
+		end
+		-- the lightning goes when its animation ends
+		for _, p in feProps(u, "intro1") do
+			if p.alpha > 0 and p.finished then
+				p.alpha = 0
+			end
+		end
+		-- the obstacles move, the falling Boyfriend falls, the balls fly
+		for i = #s.timers, 1, -1 do
+			local o = s.timers[i]
+			if o.vx then
+				o.spr.x += o.vx * dt
+				o.spr.y += (o.vy or 0) * dt
+				o.vy = (o.vy or 0) + (o.ay or 0) * dt
+				o.spr.angle = (o.spr.angle or 0) + (o.av or 0) * dt
+			end
+			if o.dead then
+				table.remove(s.timers, i)
+			end
+		end
+		-- the embers of the super part
+		if s.embers then
+			for _, e in s.particles do
+				e.phase += dt * 3 * s.speed
+				e.spr.y -= e.vy * dt * 3 * s.speed
+				e.spr.x = e.base + math.sin(e.phase * 0.9) * e.sway
+				e.spr.alpha = 0.35 + 0.3 * math.sin(e.phase * 2.3)
+				if e.spr.y < -600 then
+					e.spr.y = GAME_H + 5 + math.random() * 55
+					e.base = -800 + math.random() * 1900
+				end
+			end
+		end
+		-- the made characters play on
+		local step = Conductor.instance:stepLengthMs()
+		for _, c in s.chars do
+			if c.alpha > 0 then
+				c:update(dt, step)
+			end
+		end
+		for _, a in s.animated do
+			if a.update and a.alpha > 0 then
+				a:update(dt)
+			end
+		end
+	end,
+
+	render = function(u: any, camera: any)
+		for _, c in u.s.chars or {} do
+			c:render(camera)
+		end
+	end,
+
+	event = function(u: any, name: string, v1: string, v2: string)
+		Scripts.feEvent(u, name, v1, v2)
+	end,
+
+	reset = function(u: any)
+		local play = u.play
+		for _, c in u.s.chars or {} do
+			c:destroy()
+		end
+		for _, o in u.s.timers or {} do
+			if o.spr and o.spr.destroy and not o.inUnder then
+				o.spr:destroy()
+			end
+		end
+		for _, q in play.extraPanels or {} do
+			if q.clip then
+				q.clip:Destroy()
+			end
+		end
+		play.extraPanels = nil
+		if play.hud then
+			play.hud.iconHook = nil
+		end
+	end,
+}
+
+-- a timer list entry for a moving sprite (velocity, acceleration, spin)
+local function feMover(u: any, spr: any, vx: number, vy: number, av: number?): any
+	local o = { spr = spr, vx = vx, vy = vy, av = av or 0, ay = 0 }
+	table.insert(u.s.timers, o)
+	return o
+end
+
+function Scripts.feBall(u: any, beat: number)
+	local play = u.play
+	local s = u.s
+	local balls = { "water", "electric", "fire", "rings" }
+	local vol = 0.4
+	local which = balls[math.random(1, 3)]
+	if beat >= 640 then
+		vol, which = 0.75, "super"
+	end
+	local ball = feWorldPic(u, "feball" .. which, 0, 0, 302, "idle")
+	ball.animations.idle.fps = 8
+	ball.alpha = 1
+	local side = math.random(0, 3)
+	if side == 0 then
+		ball.x, ball.y = -1100, -720 + math.random() * 1270
+	elseif side == 1 then
+		ball.x, ball.y = 900, -720 + math.random() * 1270
+	elseif side == 2 then
+		ball.x, ball.y = -1100 + math.random() * 2000, -720
+	else
+		ball.x, ball.y = -1100 + math.random() * 2000, 550
+	end
+	local crochet = Conductor.instance:beatLengthMs()
+	local o = feMover(u, ball, (-100 - ball.x) * 1000 / (crochet * 1.5), (-85 - ball.y) * 1000 / (crochet * 1.5))
+	play.clock:wait(crochet / 750, function()
+		if u.s ~= s then
+			return
+		end
+		local sh = s.shields[which]
+		if sh then
+			for _, other in s.shields do
+				other.alpha = 0
+			end
+			sh.scaleX, sh.scaleY = 0.07, 0.7
+			u:tween("feShield", sh, { scaleX = 0.7, scaleY = 0.7 }, crochet / 1000 * 3, require(Funkin.Engine.Clock).Ease.backOut)
+			sh.alpha = 1
+		end
+		if beat >= 640 then
+			feFlash(u, crochet / 250)
+			s.blackOver.color = Color3.new(1, 1, 1)
+			s.blackOver.alpha = 1
+		end
+		Audio.playOnce("unoff_feball" .. which, vol)
+		play.camGame:shake(0.015, 0.15)
+		play.camHUD:shake(0.0075, 0.15)
+		ball.alpha = 0
+		o.dead = true
+	end)
+end
+
+-- finalescapeEvent attack: an obstacle flies in at the top or the bottom, with three warnings; jump over
+-- the bottom one (up), slide under the top one (down), or Boyfriend is hit (0.3 health)
+function Scripts.feAttack(u: any, where: string)
+	local play = u.play
+	local s = u.s
+	if Conductor.instance.songPosition >= 133923.077 then
+		return
+	end
+	local bot = where == "bot"
+	local crochet = Conductor.instance:beatLengthMs() / 1000
+	local k = tostring(math.random(1, 7))
+	local ob = feWorldPic(u, "feobstacles", 0, 0, 301, k, true)
+	ob:play("idle")
+	ob.alpha = 1
+	ob.scaleX, ob.scaleY = 1.3, 1.3
+	ob:updateHitbox()
+	ob.x, ob.y = 1100, if bot then 350 else 50
+	ob.angle = math.random() * 720 - 360
+	feMover(u, ob, -2000, 0, math.random() * 100 - 50)
+	local warn = feWorldPic(u, "fewarning", 300, 300, 302)
+	warn.scrollX, warn.scrollY = 0.1, 0.1
+	warn.x, warn.y = 900, if bot then 500 else 200
+	local Ease = require(Funkin.Engine.Clock).Ease
+	local function flashWarn(sign: number, dy: number)
+		Audio.playOnce("unoff_fewarnin", 0.9)
+		warn.alpha = 1
+		warn.scaleX, warn.scaleY = 1.1, 1.1
+		warn.angle = 5 * sign
+		u:tween("feWarn" .. tostring(warn), warn, { alpha = 0, angle = 0, y = warn.y + dy, scaleX = 1, scaleY = 1 }, crochet, feCubeOut)
+	end
+	flashWarn(if bot then 1 else -1, 0)
+	local loops = 4
+	local function tick()
+		loops -= 1
+		if u.s ~= s then
+			return
+		end
+		if loops == 2 then
+			warn.alpha = 0
+			play.clock:wait(0.1, function()
+				if u.s ~= s or play.isBotPlay then
+					return
+				end
+				if (bot and s.act ~= "jump") or (not bot and s.act ~= "slide") then
+					play.camGame:shake(0.01, 0.1)
+					play.camHUD:shake(0.005, 0.1)
+					play.health = math.max((play.health or 1) - 0.3, 0)
+					ob.alpha = 0
+					Audio.playOnce("unoff_fehit", 1)
+					s.act = "hit"
+					local boy = play.stage:getCharacter("boy")
+					if boy then
+						boy.canPlayOtherAnims = true
+						boy:playAnimation("hit", true, true)
+					end
+				end
+			end)
+		elseif loops > 2 then
+			flashWarn(if bot then -1 else 1, if bot then 10 else -10)
+		elseif loops == 0 then
+			ob.alpha = 0
+			return
+		end
+		play.clock:wait(crochet, tick)
+	end
+	play.clock:wait(crochet, tick)
+	local _ = Ease
+end
+
+-- finalescapeEvent and ScreenBorders
+function Scripts.feEvent(u: any, name: string, v1: string, v2: string)
+	local play = u.play
+	local s = u.s
+	local Ease = require(Funkin.Engine.Clock).Ease
+	local c = feCrochet()
+	local dad, boy = play.stage:getCharacter("dad"), play.stage:getCharacter("boy")
+	if name == "ScreenBorders" then
+		local secs = tonumber(v2) or 1
+		if tonumber(v1) == 1 then
+			u:tween("feTop", s.top, { y = -50 }, secs, feCubeOut)
+			u:tween("feBot", s.bot, { y = GAME_H - 100 }, secs, feCubeOut)
+		else
+			u:tween("feTop", s.top, { y = -150 }, secs, feCubeOut)
+			u:tween("feBot", s.bot, { y = GAME_H }, secs, feCubeOut)
+		end
+		if s.bruh then
+			u:tween("feTop", s.top, { y = -s.top.height }, 1, feCubeOut)
+		end
+		return
+	end
+	if name == "Set Property" and v1 == "camZoomingMult" then
+		if tonumber(v2) == 0 then
+			s.zoomRate = s.zoomRate or play.cameraZoomRate
+			play.cameraZoomRate = 0
+		elseif s.zoomRate then
+			play.cameraZoomRate = s.zoomRate
+			s.zoomRate = nil
+		end
+		return
+	end
+	if name ~= "finalescapeEvent" then
+		return
+	end
+	-- what a part's changeCharacter leaves to the script: where the new one stands
+	s.pendingMove = s.pendingMove or {}
+	local function after(id: string, fn: (any) -> ())
+		for _, slot in { "dad", "boy" } do
+			local c = play.stage:getCharacter(slot)
+			if c and c.charId == id then
+				s[slot .. "Id"] = id
+				fn(c)
+				return
+			end
+		end
+		s.pendingMove[id] = fn
+	end
+	if v1 == "lightning" then
+		for _, p in feProps(u, "intro1") do
+			if p.play then
+				p:play("variant" .. math.random(1, 3), true)
+			end
+			p.alpha = 1
+		end
+	elseif v1 == "freakYouVideo" or v1 == "fuckYouVideo" then
+		u:clearVideos()
+		u.gameBlack.alpha = 0
+		feFlash(u, c * 4)
+		play.currentCameraZoom = 1.4
+		u:tween("feZoom", play, { currentCameraZoom = 0.8 }, c * 20, feExpoInOut)
+		s.camOffY = -100
+		u:tween("feCamOffY", s, { camOffY = 0 }, c * 12, feCubeOut)
+		if dad then
+			dad.alpha = 0
+		end
+		s.eyes.alpha = 0
+		if boy then
+			boy.alpha = 0
+		end
+		s.introY = -1410
+		u:tween("feIntroY", s, { introY = -410 }, c * 20, feCubeOut)
+	elseif v1 == "fadeEyes" then
+		u:tween("feEyes", s.eyes, { alpha = 1 }, c * 4, Ease.cubeInOut)
+	elseif v1 == "fadeDad" then
+		u:tween("feEyes", s.eyes, { alpha = 0 }, c * 2, Ease.cubeInOut)
+		if dad then
+			u:tween("feDad", dad, { alpha = 1 }, c * 4, Ease.cubeInOut)
+		end
+	elseif v1 == "intro" then
+		u:tween("feBlack", s.black, { alpha = 0 }, c * 4, Ease.cubeInOut)
+		if boy then
+			u:tween("feBoy", boy, { alpha = 1 }, c * 4, Ease.cubeInOut)
+		end
+		-- the floor goes from black to its own colours
+		for _, p in feProps(u, "intro9") do
+			local box = { k = 0 }
+			u:tween("feFloor", box, { k = 1 }, c * 4, Ease.cubeInOut)
+			s.floorBox = box
+			p.feTint = true
+		end
+		s.eyes.alpha = 0
+		s.eyesGone = true
+	elseif v1 == "fadeNotes" then
+		for i = 4, 7 do
+			local l = s.lanes[i]
+			local to = l.y + (if Preferences.downscroll then -10 else 10)
+			play.clock:wait((i - 4) / 4, function()
+				u:tween("feLaneFade" .. i, l, { a = 1, y = to }, c * 4, Ease.cubeInOut)
+			end)
+		end
+	elseif v1 == "yeahbf" then
+		if dad then
+			dad.alpha = 0
+		end
+		s.yeah.alpha = 1
+		s.yeah:play("idle", true)
+		s.yeah:screenCenter()
+		for _, i in { 5, 6, 7, 9 } do
+			feShow(u, "intro" .. i, false)
+		end
+		play.currentCameraZoom = 2
+		u:tween("feZoom", play, {}, 0)
+	elseif v1 == "secondsection" then
+		u:tween("feZoom", play, {}, 0)
+		play.currentCameraZoom = 0.8
+		s.floatK = 3
+		s.yeah.alpha = 0
+		feFlash(u, c * 4)
+		feGroup(u, "intro", false)
+		feShow(u, "intro1", true)
+		feGroup(u, "second", true)
+		feMoveProps(u, "intro1", 0, -400)
+		feHudBits(u, 1, 1)
+		feLaneDefaults(u)
+		for i = 4, 7 do
+			s.lanes[i].a = 1
+		end
+		feHealthShow(u, true)
+		s.hb.live, s.hb.drainOn = true, true
+		play.health = 2
+		if boy then
+			boy.alpha = 1
+		end
+		if dad then
+			u:tween("feDad", dad, {}, 0)
+			dad.alpha = 1
+		end
+		after("boy-fe2-unoff", function(b)
+			local x, y = feGet(b, "boy")
+			feSet(b, "boy", x + 400, y - 100)
+		end)
+		for _, l in { s.legs2, s.legs2back } do
+			if l then
+				l.alpha = 1
+			end
+		end
+		feShow(u, "xenoring", true)
+		s.bg = "second"
+	elseif v1 == "thirdsection" then
+		feFlash(u, c * 4)
+		after("boy-fe3-unoff", function(b)
+			local x = feGet(b, "boy")
+			feSet(b, "boy", x - 10, nil)
+		end)
+		feMoveProps(u, "intro1", 0, 400)
+		feGroup(u, "second", false)
+		feShow(u, "second11", true)
+		feShow(u, "second12", true)
+		feGroup(u, "intro", true, { 5, 6, 7, 9 })
+		feGroup(u, "third", true)
+		feShow(u, "xenoring", false)
+		if s.legs3 then
+			s.legs3.alpha = 1
+		end
+		for _, l in { s.legs2, s.legs2back } do
+			if l then
+				l.alpha = 0
+			end
+		end
+		s.bg = "third"
+	elseif v1 == "fadecam" then
+		-- (the black sheet moves over everything, the HUD too)
+		s.blackOver = s.blackOver or black(u, 1999500)
+		s.blackOver.visible = true
+		s.blackOver.alpha = 0
+		u:tween("feBlackOver", s.blackOver, { alpha = 1 }, c * 2.5)
+	elseif v1 == "backsecondsection" then
+		if s.blackOver then
+			s.blackOver.alpha = 1
+			u:tween("feBlackOver", s.blackOver, { alpha = 0 }, c)
+		end
+		feGroup(u, "intro", false)
+		feShow(u, "intro1", true)
+		feGroup(u, "second", true)
+		for i = 0, 2 do
+			feGone(u, "third" .. i)
+		end
+		feMoveProps(u, "intro1", 0, -400)
+		feShow(u, "xenoring", true)
+		for _, l in { s.legs2, s.legs2back } do
+			if l then
+				l.alpha = 1
+			end
+		end
+		if s.legs3 then
+			s.legs3.alpha = 0
+		end
+		s.bg = "second"
+	elseif v1 == "cinematicbars" then
+		local h = GAME_H / 2 + 50
+		for _, b in { s.top, s.bot } do
+			b.height, b.frameHeight = h, h
+		end
+		s.top.y = s.top.y + 150 - h
+		u:tween("feTop", s.top, { y = GAME_H / 2 - h }, c * 2, cubeIn)
+		u:tween("feBot", s.bot, { y = GAME_H / 2 }, c * 2, cubeIn)
+	elseif v1 == "fourthsection" then
+		s.bruh = true
+		after("xeno-handfe-unoff", function(d)
+			feSet(d, "dad", -1000, -600)
+			local box = { x = -1000, y = -600 }
+			u:tween("feHandDad", box, { x = -350, y = -200 }, 20)
+			s.handBox = box
+		end)
+		after("boy-fe4-unoff", function(b)
+			feSet(b, "boy", 250, 150)
+		end)
+		feShow(u, "floor4", true)
+		feShow(u, "second9", false)
+		for _, l in { s.legs2, s.legs2back } do
+			if l then
+				l.alpha = 0
+			end
+		end
+		if s.legs4 then
+			s.legs4.alpha = 1
+		end
+		feShow(u, "xenoring", false)
+		for i = 0, 5 do
+			feMoveProps(u, "second" .. i, 0, -300)
+		end
+		s.bg = "fourth"
+	elseif v1 == "startingrun" then
+		s.blackOver = s.blackOver or black(u, 1999500)
+		s.blackOver.visible = true
+		u:tween("feBlackOver", s.blackOver, { alpha = 1 }, c * 4)
+	elseif v1 == "startfifthsection" then
+		s.up.alpha, s.down.alpha = 1, 1
+		s.up.x -= s.down.width
+		u:tween("feUp", s.up, { y = 400 }, 1, Ease.backOut)
+		u:tween("feDown", s.down, { y = 400 }, 1, Ease.backOut)
+		play.clock:wait(1, function()
+			u:tween("feUp", s.up, { y = 900 }, 1, feBackIn)
+			u:tween("feDown", s.down, { y = -200 }, 1, feBackIn)
+		end)
+		feFlash(u, c * 4)
+		if s.blackOver then
+			u:tween("feBlackOver", s.blackOver, {}, 0)
+			s.blackOver.alpha = 0
+		end
+		s.act, s.press = "", ""
+		s.hb.drainOn = false
+		after("boy-ferunning-unoff", function(b)
+			local x, y = feGet(b, "boy")
+			feSet(b, "boy", x, y + 50)
+			b.canPlayOtherAnims = true
+			b:playAnimation("intro", true, true)
+		end)
+		if dad then
+			dad.alpha = 0
+		end
+		if s.legs4 then
+			s.legs4.alpha = 0
+		end
+		feGone(u, "floor4")
+		feShow(u, "floor5", true)
+		for i = 0, 5 do
+			feMoveProps(u, "second" .. i, if i == 3 then 150 else 0, 400)
+		end
+		for i = 6, 8 do
+			feShow(u, "second" .. i, false)
+		end
+		s.bg = "fifth"
+	elseif v1 == "attack" then
+		Scripts.feAttack(u, v2)
+	elseif v1 == "jumpscarelol" then
+		s.jump.alpha = 1
+		play.clock:wait(c * 2, function()
+			s.jump.alpha = 0
+		end)
+	elseif v1 == "wontgetaway" then
+		if Conductor.instance.songPosition < 125000 then
+			s.hudSaved = play.hudAlpha or 1
+			play.hudAlpha = 0
+			feFlash(u, c * 2)
+			u:startVideo("you know", Conductor.instance.songPosition, "camOther", false)
+		end
+	elseif v1 == "wontgetaway2" then
+		if Conductor.instance.currentBeat <= 409 then
+			u:clearVideos()
+		end
+		feFlash(u, c * 4)
+		play.hudAlpha = s.hudSaved or 1
+		feShow(u, "floor5", true)
+	elseif v1 == "waterxd" then
+		if Conductor.instance.songPosition >= 133923.077 then
+			return
+		end
+		play.clock:wait(c * 2, function()
+			if u.s ~= s then
+				return
+			end
+			local fade = feWorldPic(u, "fetransition", 100, 100, 350)
+			fade.scaleX = 10000
+			fade:updateHitbox()
+			fade.x, fade.y = -1000, 800
+			fade.alpha = 1
+			local water = Sprite.solid(play.gameLayer, Color3.new(1, 0, 0), 3000, 1600, "FEWater")
+			water.x, water.y = -1000, 2200
+			water.zIndex = 353
+			table.insert(u.under, water)
+			local fall = feWorldPic(u, "fefalling", 300, 300, 356)
+			fall.scaleX, fall.scaleY = 0.6, 0.6
+			fall:updateHitbox()
+			fall.x, fall.y = 250, -1000
+			fall.angle = -120
+			fall.color = Color3.new(0, 0, 0)
+			fall.alpha = 1
+			local mover = feMover(u, fall, 0, 2500, 100)
+			for _, p in feProps(u, "floor5") do
+				u:tween("feFloor5", p, { x = p.x + 200 }, 1, Ease.cubeInOut)
+			end
+			u:tween("hudAlpha", play, { hudAlpha = 0 }, 1, Ease.cubeInOut)
+			s.zoomBefore = play.currentCameraZoom
+			u:tween("feZoom", play, { currentCameraZoom = 0.5 }, 3, feCubeOut)
+			u:tween("offset", u.offset, { y = 2000 }, 1, Ease.cubeInOut)
+			play.clock:wait(c * 4, function()
+				if u.s ~= s then
+					return
+				end
+				fall.color = Color3.new(0, 1, 1)
+				mover.vy, mover.ay = 100, 1000
+				feGone(u, "floor5")
+				if boy then
+					boy.alpha = 0
+				end
+				u:tween("feWater", water, { y = water.y - 600 }, 1.5, Ease.sineOut)
+				feGroup(u, "second", false)
+			end)
+			play.clock:wait(c * 10, function()
+				if u.s ~= s then
+					return
+				end
+				u:tween("hudAlpha", play, {}, 0)
+				u:tween("feZoom", play, {}, 0)
+				u:tween("offset", u.offset, {}, 0)
+				u.offset.y = 0
+				play.currentCameraZoom = s.zoomBefore or play.currentCameraZoom
+				play.hudAlpha = 0
+				fade.alpha = 0
+				fall.alpha = 0
+				mover.dead = true
+				u:tween("feWater", water, {}, 0)
+				water.y -= 2000
+				u:tween("feWaterA", water, { alpha = 0 }, 3, Ease.cubeInOut)
+			end)
+		end)
+	elseif v1 == "fadewaterxd" then
+		s.bg = "water"
+		feHudBits(u, 0, 0)
+		feHealthShow(u, false)
+		s.hb.live = false
+		u:tween("hudAlpha", play, { hudAlpha = 1 }, 2.2)
+		u:tween("feDrown", s.drown, { alpha = 1 }, 3)
+		local corners = gapCorners()
+		for i = 0, 3 do
+			s.lanes[i].x = -1000
+			local l = s.lanes[4 + i]
+			l.x = corners[i + 1]
+			l.a = 0
+			local to = yourLineY()
+			l.y = to + (if Preferences.downscroll then 30 else -30)
+			play.clock:wait(i / 4, function()
+				u:tween("feLaneFade" .. (4 + i), l, { a = 1, y = to }, c * 4, feCubeOut)
+			end)
+		end
+		feGroup(u, "second", false)
+		if boy then
+			boy.alpha = 0
+		end
+		feGone(u, "floor5")
+		u.offset.y = 0
+	elseif v1 == "showbflol" then
+		if s.drownBoy then
+			s.drownBoy.alpha = 1
+			local box = { x = 2000 }
+			s.drownBox = box
+			u:tween("feDrownBoy", box, { x = 600 }, 2, feCubeOut)
+		end
+	elseif v1 == "flackback" then
+		s.fbc += 1
+		local pic = feHudPic(u, "feflash" .. s.fbc, 1280, 720, 1998100 + s.fbc)
+		pic.scaleX, pic.scaleY = 0.6, 0.6
+		pic:updateHitbox()
+		pic.x = -50
+		pic.y = (GAME_H - pic.height) / 2
+		u:tween("feFlashback" .. s.fbc, pic, { x = 0, alpha = 0.7 }, 1, feCubeOut)
+		play.clock:wait(1, function()
+			u:tween("feFlashback" .. s.fbc, pic, { alpha = 0, y = pic.y - 50 }, 1, cubeIn)
+		end)
+	elseif v1 == "endwatersection" then
+		if s.drownBox then
+			u:tween("feDrownBoy", s.drownBox, { x = 2000 }, 6, cubeIn)
+		end
+		local box = { k = 0 }
+		u:tween("feRed", box, { k = 1 }, c * 17, feSineIn)
+		s.redBox = box
+	elseif v1 == "evillaugh" then
+		s.laugh.alpha = 1
+		s.laugh:play("idle", true)
+		local box = { k = 0 }
+		u:tween("feLaughRed", box, { k = 1 }, c * 10, feSineIn)
+		s.laughBox = box
+	elseif v1 == "grandxenopart" then
+		feHudBits(u, 1, 1)
+		feHealthShow(u, true)
+		s.hb.live = true
+		s.laugh.alpha, s.drown.alpha = 0, 0
+		if s.drownBoy then
+			s.drownBoy.alpha = 0
+		end
+		s.redBox, s.laughBox = nil, nil
+		if boy then
+			boy.alpha = 1
+		end
+		if dad then
+			dad.alpha = 1
+		end
+		-- the intro's pictures twice as big (from their corners), 900 left and 200 up
+		for i = 0, 9 do
+			for _, p in feProps(u, "intro" .. i) do
+				local w, h = (p.frameWidth or 0) * p.scaleX, (p.frameHeight or 0) * p.scaleY
+				local cx, cy = p.feBX + (p.frameWidth or 0) * (1 - p.scaleX) / 2, p.feBY + (p.frameHeight or 0) * (1 - p.scaleY) / 2
+				p.scaleX *= 2
+				p.scaleY *= 2
+				local nx = cx - (p.frameWidth or 0) * (1 - p.scaleX) / 2 - 900
+				local ny = cy - (p.frameHeight or 0) * (1 - p.scaleY) / 2 - 200
+				local _ = w + h
+				p.x, p.y = nx, ny
+				p.feBX, p.feBY = nx, ny
+			end
+		end
+		feGroup(u, "intro", true, { 5, 6, 7, 9 })
+		s.fade = feWorldPic(u, "fefade", 100, 100, 1997500)
+		s.fade.scaleX, s.fade.scaleY = 2500, 1
+		s.fade:updateHitbox()
+		s.fade.x, s.fade.y = -1300, 0
+		s.fade.alpha = 1
+		after("xeno-fegrand-unoff", function(d)
+			local x = feGet(d, "dad")
+			feSet(d, "dad", x - 100, nil)
+			d.danceEvery = 9999
+		end)
+		after("boy-marionette-unoff", function(b)
+			feSet(b, "boy", -340, -900)
+			b.alpha = 0
+		end)
+		if s.handBoy then
+			s.handBoy.alpha = 1
+		end
+		s.bg = "hand"
+	elseif v1 == "laughxenotwo" then
+		if s.xenoLaugh and dad then
+			local x, y = feGet(dad, "dad")
+			feMoveChar(s.xenoLaugh, x, y)
+			s.xenoLaugh.alpha = 1
+			s.xenoLaugh.canPlayOtherAnims = true
+			s.xenoLaugh:playAnimation("risa", true, true)
+			-- (the hand's Xeno goes; the laughing one has no hand)
+			dad.alpha = 0
+		end
+	elseif v1 == "marionette" then
+		if s.fade then
+			s.fade.alpha = 0
+		end
+		feFlash(u, c * 4)
+		s.bg = "marionette"
+		if s.xenoLaugh then
+			s.xenoLaugh.alpha = 0
+		end
+		if s.handBoy then
+			s.handBoy.alpha = 0
+		end
+		if boy then
+			boy.alpha = 1
+		end
+		-- (the grand Xeno's body went at the laugh; only his hand, off the top of the screen, is left)
+		if dad then
+			dad.alpha = 0
+		end
+		feGroup(u, "intro", false)
+		feGroup(u, "carnival", true)
+		s.blackOver = s.blackOver or black(u, 1999500)
+		s.blackOver.visible = true
+	elseif v1 == "aaacinematica" then
+		if s.blackOver then
+			u:tween("feBlackOver", s.blackOver, { alpha = 0 }, c * 4, feExpoIn)
+		end
+		s.bg = "none"
+		u:tween("hudAlpha", play, { hudAlpha = 0 }, c * 4)
+	elseif v1 == "superbf" then
+		for _, sh in s.shields do
+			sh.alpha = 0
+		end
+		u:clearVideos()
+		feFlash(u, c * 4)
+		s.bg = "super"
+		u:tween("hudAlpha", play, {}, 0)
+		play.hudAlpha = 1
+		for i = 0, 3 do
+			feGone(u, "carnival" .. i)
+		end
+		after("boy-superfe-unoff", function(b)
+			local x = feGet(b, "boy")
+			feSet(b, "boy", x + 300, nil)
+		end)
+		feGroup(u, "second", true)
+		feShow(u, "intro1", true)
+		feMoveProps(u, "intro1", 400, 0)
+		feShow(u, "xenoring", true)
+		u.vxBy = { second0 = -1000, second1 = -200, second2 = -400, second4 = -2000, second5 = -2500 }
+		s.floatK = 4
+		feHudBits(u, 1, 1)
+		feLaneDefaults(u)
+		s.aura.alpha = 1
+		s.hb.color.color = Color3.fromRGB(0xFE, 0xD2, 0x4D)
+		s.hb.live, s.hb.drainOn, s.hb.drain = true, true, 0.00025
+		play.health = 2
+		feHealthShow(u, true)
+	elseif v1 == "sides" then
+		feFlash(u, c * 4)
+		feGroup(u, "second", false)
+		feGroup(u, "intro", true, { 5, 6, 7, 9 })
+		s.bg = "sides"
+		s.ring = feWorldPic(u, "fering", 600, 600, 20)
+		s.ring.scaleX, s.ring.scaleY = 2, 2
+		s.ring:updateHitbox()
+		s.ring.x, s.ring.y = 6400, -500
+		s.ring.alpha = 1
+		after("xeno-rightfinale-unoff", function(d)
+			feSet(d, "dad", 7550, -100)
+		end)
+		after("boy-leftfinale-unoff", function(b)
+			feSet(b, "boy", 170, -60)
+		end)
+		-- cameraLeft and cameraRight: half the screen each, the left one at the world's corner, the right
+		-- one 8000 to the right, both a little closer than the game camera
+		local z = (play.currentCameraZoom or 1) + 0.2
+		local left = { x = 0, w = GAME_W / 2, zoom = z, absolute = true, targetX = GAME_W / 4, targetY = GAME_H / 2, zBase = 1999990, zOrder = 1 }
+		local right = { x = GAME_W / 2, w = GAME_W / 2, zoom = z, absolute = true, targetX = 8000 + GAME_W / 4, targetY = GAME_H / 2, zBase = 1999990, zOrder = 2 }
+		play.extraPanels = { left, right }
+		s.sides = { left = left, right = right }
+		s.aura.scaleX, s.aura.scaleY = 3, 3
+		s.aura:updateHitbox()
+		s.aura.x -= 400
+		s.aura.y = -400
+		s.aura.alpha = 1
+		feShow(u, "xenoring", false)
+	elseif v1 == "superpals" then
+		s.embers = true
+		feHealthShow(u, false)
+		if #s.particles == 0 then
+			for _ = 1, 46 do
+				local big = math.random() < 0.3
+				local sz = if big then 20 else 10
+				local col = if math.random() < 0.7 then Color3.fromRGB(255, 145, 55) else Color3.fromRGB(255, 236, 65)
+				local e = Sprite.solid(play.gameLayer, col, sz, sz, "FEEmber")
+				e.zIndex = 1996600
+				e.x, e.y = -800 + math.random() * 1900, -600 + math.random() * (GAME_H + 600)
+				table.insert(u.under, e)
+				table.insert(s.particles, { spr = e, vy = (if big then 30 else 12) + math.random() * (if big then 30 else 18), phase = math.random() * math.pi * 2, sway = 6 + math.random() * 16, base = e.x })
+			end
+		end
+		feHudBits(u, nil, 0)
+		feGroup(u, "intro", true)
+		for _, p in feProps(u, "intro9") do
+			p.x, p.y = -948 - 700, 230 + 350
+		end
+		feFlash(u, c * 2)
+		for _, ch in { boy, dad } do
+			if ch then
+				ch.alpha = 0
+			end
+		end
+		s.aura.alpha = 0
+		for _, q in play.extraPanels or {} do
+			if q.clip then
+				q.clip:Destroy()
+			end
+		end
+		play.extraPanels = nil
+		s.bfSuper.y = 250
+		s.bfSuper.alpha = 1
+		u:tween("feBfSuperS", s.bfSuper, { scaleX = 0.85, scaleY = 0.85, y = 325 }, c * 4, feCubeOut)
+		u:tween("feSpeed", s, { speed = 6 }, c * 10 / 3, feExpoIn)
+		s.pals.x, s.pals.y = -300, -250
+		s.pals.alpha = 0.45
+		u:tween("fePals", s.pals, { scaleX = 0.85, scaleY = 0.85, y = -325, alpha = 0.85 }, c * 4, feCubeOut)
+		u:tween("feWhite", s.white, { alpha = 1 }, c * 4, feExpoIn)
+		if s.blackOver then
+			s.blackOver.color = Color3.new(1, 1, 1)
+			u:tween("feBlackOver", s.blackOver, { alpha = 1 }, c * 4, feExpoIn)
+		end
+		u:tween("feZoom", play, { currentCameraZoom = 1 }, c * 4, feExpoIn)
+	elseif v1 == "normal" then
+		s.speed = 2
+		feHealthShow(u, true)
+		feHudBits(u, nil, 1)
+		s.bfSuper.alpha, s.pals.alpha = 0, 0
+		if s.blackOver then
+			u:tween("feBlackOver", s.blackOver, {}, 0)
+			s.blackOver.alpha = 0
+		end
+		u:tween("feWhite", s.white, {}, 0)
+		s.white.alpha = 0
+		for _, ch in { boy, dad } do
+			if ch then
+				ch.alpha = 1
+			end
+		end
+		if s.ring then
+			s.ring.alpha = 0
+		end
+		feFlash(u, c * 4)
+		for i = 0, 9 do
+			if i ~= 1 then
+				feGone(u, "intro" .. i)
+			end
+		end
+		feGroup(u, "second", true)
+		feShow(u, "intro1", true)
+		s.bg = "super"
+		feShow(u, "xenoring", true)
+		u.vxBy = { second0 = -2500, second1 = -600, second2 = -1200, second4 = -3000, second5 = -4500 }
+		s.floatK = 6
+		s.aura.alpha = 1
+		s.aura.scaleX, s.aura.scaleY = 0.65, 0.65
+		s.aura:updateHitbox()
+	elseif v1 == "finale" then
+		feFlash(u, c * 4)
+		feGone(u, "xenoring")
+		s.bg = "finale"
+		after("xeno-fefinale-unoff", function(d)
+			feSet(d, "dad", -800, -250)
+		end)
+		after("boy-superfinale-unoff", function(b)
+			feSet(b, "boy", 300, -500)
+		end)
+		s.aura.scaleX, s.aura.scaleY = 2, 2
+		s.aura:updateHitbox()
+		s.aura.x, s.aura.y = 300 - 50, -500 - 250
+		for i = 6, 9 do
+			feGone(u, "second" .. i)
+		end
+	elseif v1 == "ending" then
+		s.finale.alpha = 1
+		local sx, sy = s.finale.scaleX, s.finale.scaleY
+		u:tween("feFinale", s.finale, { scaleX = sx / 1.2, scaleY = sy / 1.2 }, c * 12, feCubeOut)
+		feFlash(u, c * 8)
+		for _, ch in { boy, dad } do
+			if ch then
+				ch.alpha = 0
+			end
+		end
+		s.aura.alpha = 0
+		feGone(u, "intro1")
+		for i = 0, 12 do
+			feGone(u, "second" .. i)
+		end
+		s.bg = "ending"
+		s.hb.drainOn = false
+		play.health = 2
+		feHealthShow(u, false)
+		feLaneDefaults(u)
+		feHudBits(u, 0, 0)
+		u:tween("hudAlpha", play, { hudAlpha = 0 }, c * 8)
+	elseif v1 == "tvoff" then
+		s.embers = false
+		for _, e in s.particles do
+			e.spr.alpha = 0
+		end
+		u:tween("feFinale", s.finale, {}, 0)
+		s.finale.color = Color3.new(1, 1, 1)
+		s.finale.feWhite = true
+		s.bg = "tvfinal"
+	end
+end
+
 
 return Scripts

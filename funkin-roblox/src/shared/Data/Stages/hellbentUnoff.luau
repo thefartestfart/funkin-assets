@@ -7,7 +7,7 @@ return {
 		{
 			name = "p0",
 			assetPath = "unoff/lordx/hellbent/GUARDIAN-N",
-			position = { -1000, -430 },
+			position = { -1178, -540 },
 			scroll = { 0.7, 0.7 },
 			zIndex = 10,
 			scale = { 1, 1 },
@@ -17,10 +17,10 @@ return {
 		{
 			name = "p0",
 			assetPath = "unoff/lordx/hellbent/BG-N1",
-			position = { -1080, -430 },
+			position = { -1080.0, 127.0 },
 			scroll = { 1, 1 },
 			zIndex = 11,
-			scale = { 1, 1 },
+			scale = { 1.0, 1.0 },
 			animType = "sparrow",
 			animations = {},
 		},
@@ -59,6 +59,7 @@ return {
 				},
 			},
 			startingAnimation = "Símbolo 21",
+			flipX = true,
 		},
 	},
 	characters = {

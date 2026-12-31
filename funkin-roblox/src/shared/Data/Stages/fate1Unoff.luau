@@ -36,7 +36,7 @@ return {
 		{
 			name = "cuadro1",
 			assetPath = "unoff/lordx/fate/YOUR-FATE/cover1",
-			position = { 1536.2, 784.2 },
+			position = { 1572.2018, 868.2042 },
 			scroll = { 1, 1 },
 			zIndex = 12,
 			scale = { 0.6667, 0.6667 },
@@ -46,7 +46,7 @@ return {
 		{
 			name = "cuadro2",
 			assetPath = "unoff/lordx/fate/YOUR-FATE/cover2",
-			position = { 1642.8, 305.7 },
+			position = { 1695.8, 311.2 },
 			scroll = { 1, 1 },
 			zIndex = 13,
 			scale = { 0.5, 0.5 },
@@ -56,7 +56,7 @@ return {
 		{
 			name = "cuadro3",
 			assetPath = "unoff/lordx/fate/YOUR-FATE/cover3",
-			position = { 1104.2, 383.6 },
+			position = { 1108.2, 417.1 },
 			scroll = { 1, 1 },
 			zIndex = 14,
 			scale = { 0.5, 0.5 },
@@ -66,7 +66,7 @@ return {
 		{
 			name = "cuadro4",
 			assetPath = "unoff/lordx/fate/YOUR-FATE/cover4",
-			position = { 2100, 458.25 },
+			position = { 2100.0, 496.25 },
 			scroll = { 1, 1 },
 			zIndex = 15,
 			scale = { 0.5, 0.5 },
@@ -76,7 +76,7 @@ return {
 		{
 			name = "cuadro5",
 			assetPath = "unoff/lordx/fate/YOUR-FATE/cover5",
-			position = { 1094.85, 805.55 },
+			position = { 1139.85, 811.05 },
 			scroll = { 1, 1 },
 			zIndex = 16,
 			scale = { 0.5, 0.5 },
@@ -86,7 +86,7 @@ return {
 		{
 			name = "cuadro6",
 			assetPath = "unoff/lordx/fate/YOUR-FATE/cover6",
-			position = { 2150, 889.85 },
+			position = { 2150.0, 919.85 },
 			scroll = { 1, 1 },
 			zIndex = 17,
 			scale = { 0.5, 0.5 },
@@ -106,10 +106,10 @@ return {
 		{
 			name = "ground",
 			assetPath = "unoff/lordx/fate/YOUR-FATE/ground-dark",
-			position = { -400, 950 },
+			position = { -400.0, 951.26 },
 			scroll = { 1, 1 },
 			zIndex = 19,
-			scale = { 1, 1 },
+			scale = { 1.2563, 1.2563 },
 			animType = "sparrow",
 			animations = {},
 		},

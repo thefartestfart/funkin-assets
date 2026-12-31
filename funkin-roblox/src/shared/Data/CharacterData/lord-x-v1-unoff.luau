@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/lordx/characters/LordXFATEP1",
 	scale = 0.63,
 	flipX = false,
-	offsets = { 206.5499470957748, 498.3367732139539 },
-	cameraOffsets = { -326.54994709577477, -438.3367732139539 },
+	offsets = { 206.5499470957748, 457.6123451429132 },
+	cameraOffsets = { -326.54994709577477, -397.6123451429132 },
 	danceEvery = 2,
 	singTime = 10,
 	healthIcon = {
@@ -16,7 +16,7 @@ return {
 	animations = {
 		{
 			name = "singUP",
-			prefix = "Carpeta de elementos duplicados/up",
+			prefix = "up",
 			offsets = { -73.01587301587301, 96.82539682539682 },
 			frameRate = 24,
 			looped = false,
@@ -25,14 +25,14 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 114.05612841274821, -80.38929191468254 },
+			offsets = { 115.87301587301587, -82.53968253968254 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
 		},
 		{
 			name = "singDOWN",
-			prefix = "Carpeta de elementos duplicados/down",
+			prefix = "down",
 			offsets = { 23.80952380952381, -123.80952380952381 },
 			frameRate = 24,
 			looped = false,
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { -36.65665492667698, -35.90725776861082 },
+			offsets = { -130.15873015873015, -49.20634920634921 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

@@ -16,7 +16,7 @@ return {
 	animations = {
 		{
 			name = "idle",
-			prefix = "boy/idle",
+			prefix = "idle",
 			offsets = { 0.0, 0.0 },
 			frameRate = 24,
 			looped = false,
@@ -24,7 +24,7 @@ return {
 		},
 		{
 			name = "singLEFT",
-			prefix = "boy/left",
+			prefix = "left",
 			offsets = { 88.75, 13.75 },
 			frameRate = 24,
 			looped = false,
@@ -32,7 +32,7 @@ return {
 		},
 		{
 			name = "singDOWN",
-			prefix = "boy/down",
+			prefix = "down",
 			offsets = { 41.25, -21.25 },
 			frameRate = 24,
 			looped = false,
@@ -40,7 +40,7 @@ return {
 		},
 		{
 			name = "singUP",
-			prefix = "boy/up",
+			prefix = "up",
 			offsets = { -7.5, 45.0 },
 			frameRate = 24,
 			looped = false,
@@ -48,7 +48,7 @@ return {
 		},
 		{
 			name = "singRIGHT",
-			prefix = "boy/right",
+			prefix = "right",
 			offsets = { -31.25, 30.0 },
 			frameRate = 24,
 			looped = false,
@@ -56,7 +56,7 @@ return {
 		},
 		{
 			name = "singLEFTmiss",
-			prefix = "boy/misses/boy/missleft",
+			prefix = "missleft",
 			offsets = { 88.75, 5.0 },
 			frameRate = 24,
 			looped = false,
@@ -64,7 +64,7 @@ return {
 		},
 		{
 			name = "singDOWNmiss",
-			prefix = "boy/misses/boy/missdown",
+			prefix = "missdown",
 			offsets = { 41.25, -32.5 },
 			frameRate = 24,
 			looped = false,
@@ -72,7 +72,7 @@ return {
 		},
 		{
 			name = "singUPmiss",
-			prefix = "boy/misses/boy/missup",
+			prefix = "missup",
 			offsets = { -5.0, 43.75 },
 			frameRate = 24,
 			looped = false,
@@ -80,7 +80,7 @@ return {
 		},
 		{
 			name = "singRIGHTmiss",
-			prefix = "boy/misses/boy/missright",
+			prefix = "missright",
 			offsets = { -31.25, 17.5 },
 			frameRate = 24,
 			looped = false,
@@ -88,7 +88,7 @@ return {
 		},
 		{
 			name = "idle-loop",
-			prefix = "boy/idle",
+			prefix = "idle",
 			offsets = { 0.0, 0.0 },
 			frameRate = 24,
 			looped = true,
@@ -97,7 +97,7 @@ return {
 		},
 		{
 			name = "singLEFT-alt",
-			prefix = "boy/bit left",
+			prefix = "bit left",
 			offsets = { 53.75, 23.75 },
 			frameRate = 24,
 			looped = false,
@@ -105,7 +105,7 @@ return {
 		},
 		{
 			name = "singDOWN-alt",
-			prefix = "boy/bit down",
+			prefix = "bit down",
 			offsets = { -13.75, -8.75 },
 			frameRate = 24,
 			looped = false,
@@ -113,7 +113,7 @@ return {
 		},
 		{
 			name = "singUP-alt",
-			prefix = "boy/bit up",
+			prefix = "bit up",
 			offsets = { 7.5, 67.5 },
 			frameRate = 24,
 			looped = false,
@@ -121,7 +121,7 @@ return {
 		},
 		{
 			name = "singRIGHT-alt",
-			prefix = "boy/box right",
+			prefix = "box right",
 			offsets = { -43.75, 15.0 },
 			frameRate = 24,
 			looped = false,
@@ -129,7 +129,7 @@ return {
 		},
 		{
 			name = "hey",
-			prefix = "boy/Boy Hey",
+			prefix = "Boy Hey",
 			offsets = { 8.75, 6.25 },
 			frameRate = 24,
 			looped = false,

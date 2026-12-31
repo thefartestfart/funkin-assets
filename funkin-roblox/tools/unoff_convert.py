@@ -42,7 +42,20 @@ def script_pic(path, name, atlas=False, folder=None):
     another folder's), as images/unoff/script/<name> (UnofficialScripts.luau draws it)"""
     src = os.path.join(GAME, "contents", folder, "images", path) if folder else os.path.join(SM, "images", path)
     dst = os.path.join(OUT, "images", "unoff", "script", name)
-    to_png(src + ".webp", dst + ".png")
+    to_png(OVERRIDES.get(path) or (src + ".webp"), dst + ".png")
+    key = os.path.relpath(src, os.path.join(GAME, "contents")).replace(os.sep, "/")
+    t = None if atlas else TRIMS.get(key)
+    if t and Image.open(src + ".webp").size != (round(float(t[4])), round(float(t[5]))):
+        t = None
+    if t:
+        # (image_trims.json: put the cut picture back into its full size, so the script's numbers fit)
+        f = float(t[6]) if len(t) > 6 else 1.0
+        im = Image.open(dst + ".png").convert("RGBA")
+        full = Image.new("RGBA", (round(float(t[2]) / f), round(float(t[3]) / f)), (0, 0, 0, 0))
+        full.paste(im, (round(float(t[0]) / f), round(float(t[1]) / f)))
+        full.save(dst + ".png")
+        if f != 1:
+            print("!! script picture made smaller by the game, draw it", f, "times bigger:", name)
     if atlas:
         shutil.copyfile(src + ".xml", dst + ".xml")
 
@@ -114,6 +127,32 @@ def clean_rel(path):
     sub = "" if MODKEY == "story_mode" else MODKEY.replace("_", "") + "/"
     rel = "unoff/" + sub + path.replace(" ", "_")
     return re.sub(r"(?<![a-z])gf", "girl", re.sub(r"(?<![a-z])bf", "boy", rel))
+
+
+# data/image_trims.json: the game ships its pictures cut down to what they draw (and some made smaller):
+# [x, y, full width, full height, cut width, cut height, (how much smaller)], by folder and path. Its
+# Paths.image puts the cut picture back where it sits in the full one, so the scripts' numbers are for
+# the full picture: the port moves each picture by its cut-off corner (and draws a smaller one bigger)
+TRIMS = {}
+for _cand in (os.path.join(RES, "contents_shared_data_image_trims.json"),):
+    if os.path.isfile(_cand):
+        TRIMS = load(_cand)
+
+
+def trim_of(path):
+    """(x, y, full w, full h, factor) of a picture's cut, or None"""
+    src = OVERRIDES.get(path) and find_image(path) or find_image(path)
+    if not src:
+        return None
+    rel = os.path.relpath(os.path.splitext(src)[0], os.path.join(GAME, "contents")).replace(os.sep, "/")
+    t = TRIMS.get(rel)
+    if not t:
+        return None
+    # (only when the picture is the cut one the list was made for: a few were swapped since, like the
+    # Gotta Go ring, now half as big and drawn as it is, as the user's video shows)
+    if Image.open(src).size != (round(float(t[4])), round(float(t[5]))):
+        return None
+    return (float(t[0]), float(t[1]), float(t[2]), float(t[3]), float(t[6]) if len(t) > 6 else 1.0)
 
 
 def copy_image(path, sparrow=False):
@@ -281,9 +320,23 @@ def convert_char(psych, player=False):
     if atlas:
         rel, dst = copy_atlas(img)
         labels, (bx, by, fw, fh), symbols, box, spans, main_tl = atlas_info(dst)
+        # names like "bf/idle" or "bf/misses/bf/missleft" are the symbol's folder path in the FLA; the
+        # exported library keeps the symbol's own name ("idle"), which is what flixel-animate finds
+        def short(n):
+            if n in symbols or n in labels or "/" not in n:
+                return n
+            last = n.split("/")[-1]
+            return last if last in symbols else n
+        anims_in = [dict(a, name=short(a["name"])) for a in anims_in]
+        idle = next((a for a in anims_in if a["anim"] in ("idle", "danceLeft", "danceRight")), anims_in[0])
         whole = (bx, by, fw, fh)  # the main timeline's box: the port's frame box (Animate bounds)
         ix, iy = bx, by
-        use_labels = all(a["name"] in labels for a in anims_in)
+        # flixel-animate's addBySymbol (what the mod's Character calls) plays a symbol of that name when the
+        # library has one and only falls back to a frame label when it hasn't: bfUnofficial has both, and
+        # its labels are one-frame keys in front of the frames that animate, so they played as still poses
+        use_labels = all(a["name"] in labels for a in anims_in) and not all(a["name"] in symbols for a in anims_in)
+        if not use_labels and not all(a["name"] in symbols for a in anims_in):
+            use_labels = all(a["name"] in labels for a in anims_in)
         if use_labels and idle["name"] in spans:
             # (the box of the idle's own frames: the pose it is made with)
             ix, iy, fw, fh = box(main_tl, spans[idle["name"]])
@@ -296,15 +349,16 @@ def convert_char(psych, player=False):
                     shifts[a["name"]] = (b[0], b[1])
             b = box(symbols[idle["name"]]["TL"]) if idle["name"] in symbols else (0, 0, fw, fh)
             ix, iy, fw, fh = b
-        gx = (pos[0] + fw / 2) / (1 + scale)
-        gy = pos[1] / (1 + scale) + fh / 2
-        # the port stands an atlas character by its whole box (width / 2, height) and draws the pieces from
-        # that box's corner; the formula above is for the idle pose's own box, so the difference goes in
-        # (symbols are drawn from their own box's corner; frame labels from the whole box's)
-        # (measured on Hedge's Hog and Boy against the mod's video: the difference counts 1 / (1 + scale), like
-        # the formula's own terms)
-        gx += ((whole[2] - fw) / 2 + (0 if shifts is not None else whole[0] - ix)) / (1 + scale)
-        gy += ((whole[3] - fh) + (0 if shifts is not None else whole[1] - iy)) / (1 + scale)
+        # The mod draws atlas characters with flixel-animate (the exe names animate.FlxAnimate): each
+        # animation from its own timeline's box corner, at x - offset, scaled about the origin that
+        # updateHitbox gave the character at load, the middle of the main timeline's box (whole). The port
+        # stands the character by that same whole box (feet at width / 2, height), adds the global offset
+        # once when placing and once more, scaled, when drawing, and draws each animation from its own
+        # box's corner too, so: (x + whole w / 2 * (1 - s)) - (pos - w * s / 2) = g * (1 + s).
+        # (The old sum used the idle pose's own box, which put Faker, whose atlas holds every pose side by
+        # side in a 5000 pixel box, far below his spot.)
+        gx = (pos[0] + whole[2] / 2) / (1 + scale)
+        gy = pos[1] / (1 + scale) + whole[3] / 2
         mid_x, mid_y = pos[0], pos[1]
     else:
         rel, _, _ = copy_image(img, sparrow=True)
@@ -330,11 +384,9 @@ def convert_char(psych, player=False):
         if a.get("indices"):
             e["frameIndices"] = a["indices"]
         if shifts is not None:
+            # (flixel-animate draws each symbol from its own box's corner, as the port does, so the mod's
+            # offsets stand as they are; shifting them by the boxes' difference made poses jump)
             e["animType"] = "symbol"
-            if a["name"] in shifts and idle["name"] in shifts:
-                sx, sy = shifts[a["name"]]
-                ix, iy = shifts[idle["name"]]
-                e["offsets"] = [e["offsets"][0] - (sx - ix), e["offsets"][1] - (sy - iy)]
         anims.append(e)
     data = {
         "version": "1.0.0", "name": cid, "renderType": "animateatlas" if atlas else "sparrow",
@@ -528,7 +580,7 @@ def make_prop(sp, z, prefix="p", flip=False, visible=None):
                                for a in anims_out]}
         if sp.get("alpha", 1) != 1 or visible is False:
             prop["alpha"] = 0 if visible is False else sp["alpha"]
-        if flip:
+        if flip or sp.get("flipX") is True:
             prop["flipX"] = True
         return prop
     animated = bool(sp.get("animation") or sp.get("animated"))
@@ -553,9 +605,17 @@ def make_prop(sp, z, prefix="p", flip=False, visible=None):
         fw, fh = first_frame(os.path.join(OUT, "images", rel + ".xml"), "")
     else:
         fw, fh = w, h
+    tr = None if animated else trim_of(path)
+    if tr:
+        fw, fh = tr[2], tr[3]
     if not hitbox:
         x += fw * (1 - sx) / 2
         y += fh * (1 - sy) / 2
+    if tr:
+        # (the cut picture's corner inside the full one, and a picture made smaller drawn bigger)
+        x += tr[0] * sx
+        y += tr[1] * sy
+        sx, sy = sx * tr[4], sy * tr[4]
     scroll = sp.get("scroll") or [sp.get("scrollX", 1), sp.get("scrollY", sp.get("scrollX", 1))]
     prop = {"name": sp.get("name") or f"{prefix}{z}", "assetPath": rel.replace("unoff/", "unoff/", 1),
             "position": [x, y], "scroll": scroll, "zIndex": z, "scale": [sx, sy],
@@ -574,7 +634,7 @@ def make_prop(sp, z, prefix="p", flip=False, visible=None):
         alpha = 0
     if alpha != 1:
         prop["alpha"] = alpha
-    if flip:
+    if flip or sp.get("flipX") is True:
         prop["flipX"] = True
     if sp.get("antialiasing") is False:
         prop["isPixel"] = True
@@ -915,6 +975,7 @@ convert_song({"key": "you-cant-run", "id": "you-cant-run-unofficial", "name": "Y
 # ---- Triple Trouble: stages/triple_trouble.hx (each changeBG is a stage of its own here)
 hx = stage_script("story_mode/stages/triple_trouble.hx")
 normal_, xeno = hx_array(hx, "normal"), hx_array(hx, "xeno")
+tt_tails, tt_knux, tt_egg = hx_array(hx, "tails"), hx_array(hx, "knux"), hx_array(hx, "egg")
 st, slots = positions("story_mode/stages/triple_trouble.json", None)
 
 
@@ -975,6 +1036,16 @@ tt_stage("tripleTroubleEggUnoff", "Triple Trouble (Unofficial, Eggman)", tt_defs
          chars={"dad": set_position("eggman", 315, 815), "bf": set_position("bf", 1045, 777)})
 tt_stage("tripleTroubleXeno3Unoff", "Triple Trouble (Unofficial, Xeno 3)", tt_defs(xeno, 1.25, 1.5, fire=True, which="fire"),
          chars={"dad": set_position("BEAST", 350, 680), "bf": set_position("bf perspective", 1200, 950)})
+# the flashbacks (flashbackstt while the Tails, Knuckles or Eggman part is on): that part's own
+# pictures in place of the normal ones (toggleFlashback), the characters where that part has them
+tt_stage("tripleTroubleTailsFbUnoff", "Triple Trouble (Unofficial, Tails flashback)", tt_defs(tt_tails))
+tt_stage("tripleTroubleKnuxFbUnoff", "Triple Trouble (Unofficial, Knuckles flashback)", tt_defs(tt_knux),
+         chars={"dad": set_position("knux", 1248, 900), "bf": set_position("bf", 110, 768)})
+tt_stage("tripleTroubleEggFbUnoff", "Triple Trouble (Unofficial, Eggman flashback)", tt_defs(tt_egg),
+         chars={"dad": set_position("eggman", 315, 815), "bf": set_position("bf", 1045, 777)})
+script_pic("overlay/fog", "ttfog")
+TT_FLASHBACK = {"tails": "tripleTroubleTailsFbUnoff", "knux": "tripleTroubleKnuxFbUnoff", "egg": "tripleTroubleEggFbUnoff"}
+TT_STATE = {"bg": "tails", "fb": False}
 TT_PHASES = {"xeno": ("tripleTroubleXenoUnoff", "BEAST", "bf-perspective", ""),
              "knux": ("tripleTroubleKnuxUnoff", "knux", "bf", "-knux"),
              "xeno2": ("tripleTroubleXeno2Unoff", "BEAST-RIGHT", "bf-perspective", "-knux"),
@@ -983,6 +1054,15 @@ TT_PHASES = {"xeno": ("tripleTroubleXenoUnoff", "BEAST", "bf-perspective", ""),
 
 
 def tt_events(t, n, v1, v2):
+    if n == "flashbackstt":
+        TT_STATE["fb"] = not TT_STATE["fb"]
+        if TT_STATE["fb"] and TT_STATE["bg"] in TT_FLASHBACK:
+            return [("ChangeStage", TT_FLASHBACK[TT_STATE["bg"]], ""), (n, v1, v2)]
+        return None
+    if n == "tripletroublebgchange":
+        TT_STATE["bg"] = v1
+        if v1.startswith("xeno"):
+            TT_STATE["fb"] = False  # (changeBG's own flashbackstt turns the flashback off)
     if n == "tripletroublebgchange" and v1 in TT_PHASES:
         sid, dad, bf, idle = TT_PHASES[v1]
         return [("ChangeStage", sid, ""), ("Change Character", "dad", dad), ("Change Character", "bf", bf),
@@ -994,18 +1074,137 @@ convert_song({"key": "triple-trouble", "id": "triple-trouble-unofficial", "name"
               "stage": "tripleTroubleUnoff", "rewrite": tt_events,
               "chars": {"boy": "boy-unoff", "dad": convert_char("tails"), "girl": ""}})
 
-# ---- Final Escape: stages/final_escape.hx (its first part; the escape, the third part and the
-# carnival come with its script)
+def backdrop(name, path, y, sx, scroll, vx, alpha=1.0, front=False, x=-2000.0, spacing=0.0, sy=None,
+             anim=None, frame_w=None):
+    """an FlxBackdrop (a picture repeated sideways) moving at vx: copies side by side (spacing apart),
+    named with their speed (__vx) so Unofficial.luau moves them and wraps them round; anim: the Sparrow
+    prefix of an animated one (frame_w: its frames' width)"""
+    rel, w, h = copy_image(path, sparrow=anim is not None)
+    if frame_w:
+        w = frame_w
+    tr = None if anim else trim_of(path)
+    step = w * sx + spacing
+    if tr:
+        # (the full picture's width is what repeats; the cut one sits at its corner, drawn bigger if smaller)
+        step = tr[2] * sx + spacing
+        x += tr[0] * sx
+        y += tr[1] * (sy if sy is not None else sx)
+        sx = sx * tr[4]
+        if sy is not None:
+            sy = sy * tr[4]
+    out = []
+    n = max(2, math.ceil(6000 / max(step, 1)) + 1)
+    for i in range(n):
+        p = {"name": f"{name}__vx{int(vx)}__{i}of{n}", "assetPath": rel, "position": [x + i * step, y],
+             "scroll": [scroll, scroll], "scale": [sx, sy if sy is not None else sx], "animType": "sparrow",
+             "animations": [{"name": "idle", "prefix": anim, "frameRate": 24, "looped": True}] if anim else []}
+        if alpha != 1:
+            p["alpha"] = alpha
+        out.append(p)
+    return out
+
+
+# ---- Final Escape: stages/final_escape.hx. Every part's pictures are on the stage (the intro's shown, the
+# others hidden), named by their part and their place in the script's lists (intro0-9, second0-12, third0-2,
+# carnival0-3) so the script (UnofficialScripts.luau) can show them; the script makes the rest
 hx = stage_script("story_mode/stages/final_escape.hx")
-intro = hx_array(hx, "bgIntro")
 st, slots = positions("story_mode/stages/final_escape.json", None)
-for d in intro:
-    if d.get("animation"):
-        d["animation"] = [{"name": a["name"], "prefix": a["name"], "loop": a.get("looped", False)} for a in d["animation"]]
-fb, ff = split_front(intro)
-stage_file("finalEscapeUnoff", "Final Escape (Unofficial)", 0.8, fb, ff, slots, girl_hidden=True)
+fe_back, fe_front = [], []
+for _grp in ("bgIntro", "bgSecond", "bgThird", "bgCarnival"):
+    _key = {"bgIntro": "intro", "bgSecond": "second", "bgThird": "third", "bgCarnival": "carnival"}[_grp]
+    for _i, _d in enumerate(hx_array(hx, _grp)):
+        if _d.get("animation"):
+            _d["animation"] = [{"name": a["name"], "prefix": a.get("prefix") or a["name"], "fps": a.get("fps", 24),
+                                "loop": a.get("looped", False)} for a in _d["animation"]]
+        _to = fe_front if _d.get("front") else fe_back
+        if _d.get("backdrop"):
+            _sc = _d.get("scale") or [1, 1]
+            _x, _y = _d.get("position", [0, 0])[:2]
+            _vx = (_d["backdrop"][1] or [0, 0])[0]
+            _bd = backdrop(f"{_key}{_i}", _d["path"], _y, _sc[0] if isinstance(_sc, list) else _sc,
+                           (_d.get("scroll") or [1, 1])[0], _vx, _d.get("alpha", 1), x=_x - 2000)
+            for _p in _bd:
+                if _d.get("visible") is False:
+                    _p["alpha"] = 0
+                if (_d.get("flip") or [False, False])[1]:
+                    _p["flipY"] = True
+            _to += _bd
+            continue
+        _d = dict(_d, name=f"{_key}{_i}")
+        _p = make_prop(_d, 0)
+        if _p:
+            _to.append(_p)
+# the fourth and fifth floors (Sparrow, the lowest character group's place) and Xeno's ring
+for _n, _path, _x, _y, _sc, _pre in (("floor4", "final/floor4", -1300, -900, 0.8, "floor4 idle"),
+                                     ("floor5", "final/floor5fe", -2500, -1150, 1.5, "idle")):
+    fe_back.append(make_prop({"name": _n, "path": _path, "position": [_x, _y], "scale": [_sc, _sc, True],
+                              "animation": [{"name": "idle", "prefix": _pre, "loop": True}], "visible": False}, 0))
+_ring = make_prop({"name": "xenoring", "path": "characters/FINAL-ESCAPE-HD", "position": [-442, -410],
+                   "scale": [1.3, 1.3, True], "visible": False}, 0)
+# (just behind the escape's floor, bgSecond[9], as the script inserts it)
+fe_back.insert(next(i for i, q in enumerate(fe_back) if q["name"] == "second9"), _ring)
+stage_file("finalEscapeUnoff", "Final Escape (Unofficial)", 0.8, fe_back, fe_front, slots, girl_hidden=True)
+# every character the script changes to (its preloadCharacter list and the extra ones it makes)
+for _c in ("xeno-fe2", "xeno-fe3", "xeno-handfe", "xeno-rightfinale", "xeno-fefinale", "xeno-fegrand", "xeno-fegrandlaugh"):
+    convert_char(_c)
+for _c in ("bf-fe2", "bf-fe3", "bf-fe4", "bf-ferunning", "bf-marionette", "bf-superfe", "bf-leftfinale",
+           "bf-superfinale", "bf-fe2legs", "bf-fe2legsback", "bf-fe3legs", "bf-fe4back", "bf-fegrand", "bf-water"):
+    convert_char(_c, player=True)
+# the script's own pictures
+for _src, _name, _atl in (("final/intro/eyes", "feeyes", False), ("characters/bfyeahfe", "febfyeah", True),
+                          ("slow/simplejump", "fejumpscare", False), ("final/up", "feup", False),
+                          ("final/down", "fedown", False), ("characters/bfdrowningfe", "fedrowning", True),
+                          ("characters/xenorisaoscuridadaguaxdxdpng", "felaughxeno", True),
+                          ("characters/bfsuperbg", "feaura", True), ("final/superpals", "fesuperpals", False),
+                          ("final/bfsuper", "febfsuper", False), ("final/finale", "fefinale", False),
+                          ("final/obstaclesfinal", "feobstacles", True), ("final/warning", "fewarning", False),
+                          ("final/transition", "fetransition", False), ("characters/bffallingfe", "fefalling", False),
+                          ("final/ringfinalescape", "fering", False), ("final/fade", "fefade", False),
+                          ("final/flashbacks/1", "feflash1", False), ("final/flashbacks/2", "feflash2", False),
+                          ("final/flashbacks/3", "feflash3", False), ("final/flashbacks/4", "feflash4", False),
+                          ("final/hb/Flag-final-escape", "fehbflag", True), ("final/hb/chain", "fehbchain", False)):
+    script_pic(_src, _name, atlas=_atl)
+for _b in ("water", "electric", "fire"):
+    script_pic("final/carnival/shields/" + _b, "feshield" + _b, atlas=True)
+for _b in ("water", "electric", "fire", "rings", "super"):
+    script_pic("final/carnival/balls/" + _b, "feball" + _b, atlas=True)
+_snd = os.path.join(OUT, "sounds", "unoff")
+os.makedirs(_snd, exist_ok=True)
+for _src, _dst in (("warnin", "fewarnin"), ("hit", "fehit"), ("balls/water", "feballwater"), ("balls/electric", "feballelectric"),
+                   ("balls/fire", "feballfire"), ("balls/rings", "feballrings"), ("balls/super", "feballsuper")):
+    shutil.copyfile(os.path.join(SM, "sounds", _src + ".ogg"), os.path.join(_snd, _dst + ".ogg"))
+
+
+def fe_events(t, n, v1, v2):
+    """the script's changeCharacter calls and its camera spots (gameplayCam.settings) as the chart's
+    own events, at the finalescapeEvent that does them"""
+    if n != "finalescapeEvent":
+        return None
+    out = [(n, v1, v2)]
+    ch = {"secondsection": ("xeno-fe2", "bf-fe2"), "thirdsection": ("xeno-fe3", "bf-fe3"),
+          "backsecondsection": ("xeno-fe2", "bf-fe2"), "fourthsection": ("xeno-handfe", "bf-fe4"),
+          "startfifthsection": (None, "bf-ferunning"), "grandxenopart": ("xeno-fegrand", "bf-marionette"),
+          "superbf": ("xeno-fe2", "bf-superfe"), "sides": ("xeno-rightfinale", "bf-leftfinale"),
+          "normal": ("xeno-fe2", "bf-superfe"), "finale": ("xeno-fefinale", "bf-superfinale")}.get(v1)
+    if ch:
+        if ch[0]:
+            out.append(("Change Character", "dad", ch[0]))
+        out.append(("Change Character", "bf", ch[1]))
+    spots = {"secondsection": {"middle": "100, 0", "bf": "350, 200"},
+             "thirdsection": {"dad": "0, 150", "bf": "0, 300"},
+             "backsecondsection": {"bf": "250, 120", "dad": "0, 0"},
+             "fourthsection": {"dad": "0, 0", "bf": "250, 200"},
+             "adjustdadcam": {"dad": "150, 150"},
+             "startfifthsection": {"middle": "-100, 450"},
+             "fadewaterxd": {"middle": "0, 0"},
+             "superbf": {"bf": "250, 120", "dad": "0, 0", "middle": "100, 0"}}.get(v1, {})
+    for who, xy in spots.items():
+        out.append(("Set customCamera Position", who, xy))
+    return out
+
+
 convert_song({"key": "final-escape", "id": "final-escape-unofficial", "name": "Final Escape (Unofficial)",
-              "stage": "finalEscapeUnoff",
+              "stage": "finalEscapeUnoff", "rewrite": fe_events,
               "chars": {"boy": convert_char("bf-intro", player=True), "dad": convert_char("xeno-intro"), "girl": ""}})
 
 # ---- Yourself: stages/yourself.lua (the girl hidden until the second stage; the opponent, "mirror look2",
@@ -1075,27 +1274,6 @@ def lua_block(text, key):
     return hx_array("local blk = " + text[j:], "blk")
 
 
-def backdrop(name, path, y, sx, scroll, vx, alpha=1.0, front=False, x=-2000.0, spacing=0.0, sy=None,
-             anim=None, frame_w=None):
-    """an FlxBackdrop (a picture repeated sideways) moving at vx: copies side by side (spacing apart),
-    named with their speed (__vx) so Unofficial.luau moves them and wraps them round; anim: the Sparrow
-    prefix of an animated one (frame_w: its frames' width)"""
-    rel, w, h = copy_image(path, sparrow=anim is not None)
-    if frame_w:
-        w = frame_w
-    out = []
-    step = w * sx + spacing
-    n = max(2, math.ceil(6000 / max(step, 1)) + 1)
-    for i in range(n):
-        p = {"name": f"{name}__vx{int(vx)}__{i}of{n}", "assetPath": rel, "position": [x + i * step, y],
-             "scroll": [scroll, scroll], "scale": [sx, sy if sy is not None else sx], "animType": "sparrow",
-             "animations": [{"name": "idle", "prefix": anim, "frameRate": 24, "looped": True}] if anim else []}
-        if alpha != 1:
-            p["alpha"] = alpha
-        out.append(p)
-    return out
-
-
 def prefix_anims(defs):
     for d in defs:
         if d.get("animation"):
@@ -1117,6 +1295,10 @@ convert_song({"key": "cycles", "id": "cycles-unofficial", "name": "Cycles (Unoff
 hx = stage_script("lord_x/stages/hellbent.hx")
 dark, first, hell = (prefix_anims(hx_array(hx, n)) for n in ("bgDark", "bgFirst", "bgHell"))
 st, slots = positions("lord_x/stages/hellbent.json", None)
+# the user's Hellbent video shows the guardians behind the throne 178 left and
+# 110 higher than the script's numbers (lined up with the fire pillars, which match as written)
+dark[0] = dict(dark[0], position=[dark[0]["position"][0] - 178, dark[0]["position"][1] - 110])
+# (the throne picture's 557 lower is its cut: image_trims.json)
 b, f = split_front(dark)
 stage_file("hellbentUnoff", "Hellbent (Unofficial)", st["defaultZoom"], b, f, slots, girl_hidden=True)
 fire = []
@@ -1132,7 +1314,16 @@ hb, hf = split_front(hell, visible=True)
 hs = json.loads(json.dumps(slots))
 hs["dad"][0] = set_position("hellbemnt", -700, 960)
 hs["bf"][0] = set_position("bf-hellbent", 650, 1100)
-stage_file("hellbentHellUnoff", "Hellbent (Unofficial, hell)", st["defaultZoom"], hb, hf, hs, girl_hidden=True)
+# (the engine's camera handles changeBG itself: the user's video shows the zoom at about 0.7 until the
+# chart's 0.35 tween)
+stage_file("hellbentHellUnoff", "Hellbent (Unofficial, hell)", 0.7, hb, hf, hs, girl_hidden=True)
+
+
+# the script's own pictures: the glowing eyes over Lord X's idle in the dark, and the white
+# transformation face (trans) over everything; Cycles' eyes when the stage goes away
+script_pic("characters/ojos", "hbeyes", atlas=True, folder="LORD X")
+script_pic("characters/lordxtransition", "hbtrans", atlas=True, folder="LORD X")
+script_pic("characters/ojos cycles", "cyeyes", folder="LORD X")
 
 
 def hellbent_events(t, n, v1, v2):
@@ -1218,7 +1409,8 @@ convert_song({"key": "fate", "id": "fate-unofficial", "name": "Fate (Unofficial)
 # ---- Gotta Go: stages/gottago.hx (the moving sky and the giant ring; the player's character is hidden,
 # the opponent's notes are off screen)
 st, slots = positions("lord_x/stages/gottago.json", None)
-ring = make_prop({"name": "ring", "path": "gottago/ring", "position": [-1100, -310], "scale": [0.65, 0.65, False]}, 0)
+# (ring.scale.set(0.65, 0.65) then ring.updateHitbox(): the corner stays at -1100, -310)
+ring = make_prop({"name": "ring", "path": "gottago/ring", "position": [-1100, -310], "scale": [0.65, 0.65, True]}, 0)
 stage_file("gottaGoUnoff", "Gotta Go (Unofficial)", st["defaultZoom"],
            backdrop("bg", "gottago/bg", -600, 0.9, 0.6, -1500) + [ring], [], slots, girl_hidden=True)
 script_pic("gottago/gottagolyrics", "gottagolyrics", atlas=True)

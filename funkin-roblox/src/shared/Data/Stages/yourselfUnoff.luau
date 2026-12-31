@@ -17,10 +17,10 @@ return {
 		{
 			name = "back1",
 			assetPath = "unoff/eye/yourself/back/1-azul",
-			position = { 80, -160 },
+			position = { 244.0, -160.0 },
 			scroll = { 1, 1 },
 			zIndex = 11,
-			scale = { 1, 1 },
+			scale = { 1.0, 1.0 },
 			animType = "sparrow",
 			animations = {},
 		},
@@ -109,10 +109,10 @@ return {
 		{
 			name = "broken1",
 			assetPath = "unoff/eye/yourself/broken/1-glassBroken",
-			position = { -200, -250 },
+			position = { -200.0, 369.0 },
 			scroll = { 1, 1 },
 			zIndex = 20,
-			scale = { 1, 1 },
+			scale = { 1.0, 1.0 },
 			animType = "sparrow",
 			animations = {},
 			alpha = 0,
@@ -162,7 +162,7 @@ return {
 		{
 			name = "build1",
 			assetPath = "unoff/eye/edificio_fondo",
-			position = { 395, 160 },
+			position = { 395.0, 176.1 },
 			scroll = { 1, 1 },
 			zIndex = 25,
 			scale = { 0.7, 0.7 },
@@ -173,7 +173,7 @@ return {
 		{
 			name = "build2",
 			assetPath = "unoff/eye/edificio_de_adelante",
-			position = { 395, 160 },
+			position = { 395.0, 284.6 },
 			scroll = { 1, 1 },
 			zIndex = 26,
 			scale = { 0.7, 0.7 },

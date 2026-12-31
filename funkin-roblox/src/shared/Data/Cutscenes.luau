@@ -20,6 +20,8 @@ return {
 	["twisss"] = { duration = 26.1667, sound = nil, light = { fps = 15, fw = 512, fh = 288, cols = 2, rows = 3, frames = 393, prefix = "cs_twisss" }, hq = { fps = 30.0, fw = 852, fh = 480, cols = 1, rows = 2, frames = 785, prefix = "cshq_twisss" } },
 	-- Vs Sonic.exe Unofficial's videos (tools/unoff_cutscenes.py; light set only)
 	["unoff what"] = { duration = 4.992, sound = nil, light = { fps = 15, fw = 512, fh = 288, cols = 2, rows = 3, frames = 74, prefix = "cs_unoffwhat" } },
+	["unoff fake intro"] = { duration = 13.8924, sound = nil, light = { fps = 15, fw = 512, fh = 288, cols = 2, rows = 3, frames = 208, prefix = "cs_unofffakeintro" } },
+	["unoff you know"] = { duration = 1.8333, sound = nil, light = { fps = 15, fw = 512, fh = 288, cols = 2, rows = 3, frames = 28, prefix = "cs_unoffyouknow" } },
 	["unoff EYE_TO_EYE intro"] = { duration = 17.355, sound = nil, light = { fps = 15, fw = 512, fh = 288, cols = 2, rows = 3, frames = 260, prefix = "cs_unoffeyetoeye" } },
 	["unoff EYE FOR EYE"] = { duration = 1.71, sound = nil, light = { fps = 15, fw = 512, fh = 288, cols = 2, rows = 3, frames = 26, prefix = "cs_unoffeyeforeye" } },
 	["unoff good speed"] = { duration = 16.8919, sound = nil, light = { fps = 15, fw = 512, fh = 288, cols = 2, rows = 3, frames = 253, prefix = "cs_unoffgoodspeed" } },

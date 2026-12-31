@@ -93,6 +93,7 @@ return {
 				},
 			},
 			startingAnimation = "Símbolo 21",
+			flipX = true,
 		},
 		{
 			name = "p0",
@@ -147,6 +148,7 @@ return {
 				},
 			},
 			startingAnimation = "bandera instancia 1",
+			flipX = true,
 		},
 	},
 	characters = {

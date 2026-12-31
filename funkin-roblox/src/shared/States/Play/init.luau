@@ -2362,6 +2362,7 @@ function Play:update(dt: number)
 	self.scripts:update(dt, conductor.songPosition)
 	self.camGame:update(dt)
 	self.camGame:updateShake(dt)
+	self.camHUD:updateShake(dt)
 
 	if not self.startingSong and self.songAudio.finished then
 		self:endSong()
@@ -2379,6 +2380,17 @@ function Play:render()
 		self.gameLayer.Position = UDim2.fromScale((cam.shakeX or 0) / GAME_W, (cam.shakeY or 0) / GAME_H)
 	end
 	self.wasShaking = shaking
+	-- camHUD's own shake, and a script's sway of camHUD (hudShakeX / hudShakeY / hudAngle)
+	local hc = self.camHUD
+	local hx = (hc.shakeX or 0) + (self.hudShakeX or 0)
+	local hy = (hc.shakeY or 0) + (self.hudShakeY or 0)
+	local ha = self.hudAngle or 0
+	local hudMoved = hx ~= 0 or hy ~= 0 or ha ~= 0
+	if hudMoved or self.hudWasMoved then
+		self.hudLayer.Position = UDim2.fromScale(hx / GAME_W, hy / GAME_H)
+		self.hudLayer.Rotation = ha
+	end
+	self.hudWasMoved = hudMoved
 	self.stage:render(cam)
 	if not self.stage.deathMode then
 		self.scripts:render(cam)

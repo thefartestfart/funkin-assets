@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/hog/characters/hog",
 	scale = 1,
 	flipX = false,
-	offsets = { 485.55891723632817, 742.1560947253369 },
-	cameraOffsets = { -335.55891723632817, -842.1560947253369 },
+	offsets = { 485.5589172363281, 742.1560947253369 },
+	cameraOffsets = { -335.5589172363281, -842.1560947253369 },
 	danceEvery = 2,
 	singTime = 8,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "Left",
-			offsets = { 261.461141012609, 57.304142761230466 },
+			offsets = { 237.0, 29.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "Down",
-			offsets = { 169.23215083628892, 45.15528717041016 },
+			offsets = { 126.0, -13.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "Up",
-			offsets = { 163.54988460093736, 94.9101189609617 },
+			offsets = { 126.0, 93.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "Right",
-			offsets = { 127.733205149509, 15.81015803702175 },
+			offsets = { 61.0, -4.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "myturn",
 			prefix = "MyTurn",
-			offsets = { 22.94200108768419, 23.86992633342743 },
+			offsets = { -30.0, 20.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -65,7 +65,7 @@ return {
 		{
 			name = "ending",
 			prefix = "Ending",
-			offsets = { 135.29988460093736, 1081.4041427612306 },
+			offsets = { 70.0, 542.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -73,7 +73,7 @@ return {
 		{
 			name = "attack",
 			prefix = "Dodge",
-			offsets = { 1249.4400670960545, 636.7541427612305 },
+			offsets = { 627.0, 321.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -81,7 +81,7 @@ return {
 		{
 			name = "idle-alt",
 			prefix = "IdleAlt",
-			offsets = { 0.02245522290468216, 5.096415710449218 },
+			offsets = { 0.0, 5.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -89,7 +89,7 @@ return {
 		{
 			name = "singLEFT-alt",
 			prefix = "LeftAlt",
-			offsets = { 261.461141012609, 57.304142761230466 },
+			offsets = { 237.0, 29.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -97,7 +97,7 @@ return {
 		{
 			name = "singDOWN-alt",
 			prefix = "DownAlt",
-			offsets = { 169.23215083628892, 45.15528717041016 },
+			offsets = { 126.0, -13.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -105,7 +105,7 @@ return {
 		{
 			name = "singUP-alt",
 			prefix = "UpAlt",
-			offsets = { 163.54988460093736, 94.9101189609617 },
+			offsets = { 126.0, 93.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -113,7 +113,7 @@ return {
 		{
 			name = "singRIGHT-alt",
 			prefix = "RightAlt",
-			offsets = { 127.733205149509, 14.81015803702175 },
+			offsets = { 61.0, -5.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -121,7 +121,7 @@ return {
 		{
 			name = "attack-alt",
 			prefix = "DodgeAlt",
-			offsets = { 843.6974523499608, 452.44887847900395 },
+			offsets = { 424.0, 225.0 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -129,7 +129,7 @@ return {
 		{
 			name = "trans1",
 			prefix = "trans1",
-			offsets = { -251.00011539906262, -106.69585723876953 },
+			offsets = { -245.0, -94.0 },
 			frameRate = 12,
 			looped = true,
 			animType = "symbol",
@@ -137,7 +137,7 @@ return {
 		{
 			name = "trans2",
 			prefix = "trans2",
-			offsets = { -155.10011539906264, -133.24585723876953 },
+			offsets = { -151.0, -122.0 },
 			frameRate = 12,
 			looped = true,
 			animType = "symbol",
@@ -145,7 +145,7 @@ return {
 		{
 			name = "trans3",
 			prefix = "trans3",
-			offsets = { -137.257346332632, -111.69585723876953 },
+			offsets = { -133.0, -99.0 },
 			frameRate = 12,
 			looped = true,
 			animType = "symbol",
@@ -153,7 +153,7 @@ return {
 		{
 			name = "trans4",
 			prefix = "trans4",
-			offsets = { -50.250115399062636, 49.243867109250274 },
+			offsets = { -46.0, 49.0 },
 			frameRate = 12,
 			looped = true,
 			animType = "symbol",
@@ -161,7 +161,7 @@ return {
 		{
 			name = "trans5",
 			prefix = "trans5",
-			offsets = { 221.99988460093738, 278.41177855208514 },
+			offsets = { 228.0, 291.0 },
 			frameRate = 12,
 			looped = true,
 			animType = "symbol",
@@ -169,7 +169,7 @@ return {
 		{
 			name = "trans6",
 			prefix = "trans6",
-			offsets = { 130.99269560007377, 261.15414276123045 },
+			offsets = { 137.0, 263.0 },
 			frameRate = 12,
 			looped = true,
 			animType = "symbol",
@@ -177,7 +177,7 @@ return {
 		{
 			name = "trans7",
 			prefix = "trans7",
-			offsets = { 348.43902347572146, 837.3041427612304 },
+			offsets = { 333.0, 850.0 },
 			frameRate = 12,
 			looped = true,
 			animType = "symbol",
@@ -185,7 +185,7 @@ return {
 		{
 			name = "trans8",
 			prefix = "trans8",
-			offsets = { 370.33450603038074, 1303.6541427612306 },
+			offsets = { 359.0, 729.0 },
 			frameRate = 12,
 			looped = false,
 			animType = "symbol",
