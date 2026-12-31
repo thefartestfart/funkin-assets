@@ -102,6 +102,11 @@ for _, id in
 		"triple-trouble-unofficial",
 		"final-escape-unofficial",
 		"yourself-unofficial",
+		"cycles-unofficial",
+		"hellbent-unofficial",
+		"fate-unofficial",
+		"gotta-go-unofficial",
+		"godspeed-unofficial",
 	}
 do
 	SONGS[id] = true

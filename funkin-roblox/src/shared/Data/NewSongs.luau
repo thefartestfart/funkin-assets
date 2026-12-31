@@ -2,6 +2,11 @@
 -- badge, whatever difficulty is picked (a song without that difficulty plays its own first one).
 -- Change this list for each update.
 return {
+	"cycles-unofficial",
+	"hellbent-unofficial",
+	"fate-unofficial",
+	"gotta-go-unofficial",
+	"godspeed-unofficial",
 	"too-slow-unofficial",
 	"you-cant-run-unofficial",
 	"triple-trouble-unofficial",

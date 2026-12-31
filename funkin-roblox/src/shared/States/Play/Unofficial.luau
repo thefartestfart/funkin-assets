@@ -7,6 +7,7 @@
 --   Tweening Camera          camGame.targetOffset tweened to x, y (seconds, ease)
 --   Set Character Offset     the engine's camera lean: the camera moves this far toward the way the
 --                            character it looks at sings
+--   charAlpha                a character hidden or shown by a script (held every frame)
 --   idleSuffix               Psych's boyfriend.idleSuffix (Triple Trouble's -knux idle)
 --   FlashCamera, Flash       a flash of a colour over the game
 --   Screen Shake             the game and HUD cameras shake (duration, intensity)
@@ -14,6 +15,9 @@
 --   TripleTStatic
 --   Jumpscare, EXEJumpscare  the jumpscares (the Rerun port's own pictures)
 --   (Yourself)               the opponent copies Boyfriend's poses until beat 191
+--   Video Player             a video over the game (tools/unoff_cutscenes.py cut it into pictures; on
+--                            camOther it goes over everything, else over the game under the HUD)
+--   videoLoop                Hellbent's looping background video, behind the stage
 --
 -- The static, phantom and ring notes and the HUD come from the Rerun port (SonicExe.luau), which takes
 -- these songs too. Anything else is left for the songs' own scripts, still to be rewritten.
@@ -23,6 +27,7 @@ local Clock = require(Funkin.Engine.Clock)
 local Conductor = require(Funkin.Engine.Conductor)
 local Preferences = require(Funkin.Engine.Preferences)
 local ScreenFx = require(Funkin.Engine.ScreenFx)
+local Cutscene = require(Funkin.Engine.Cutscene)
 
 local Ease = Clock.Ease :: any
 
@@ -32,6 +37,11 @@ local SONGS = {
 	["triple-trouble-unofficial"] = true,
 	["final-escape-unofficial"] = true,
 	["yourself-unofficial"] = true,
+	["cycles-unofficial"] = true,
+	["hellbent-unofficial"] = true,
+	["fate-unofficial"] = true,
+	["gotta-go-unofficial"] = true,
+	["godspeed-unofficial"] = true,
 }
 local SLOTS = { bf = "boy", boyfriend = "boy", dad = "dad", gf = "girl", girlfriend = "girl" }
 local JUMP_KINDS = { [""] = "sonic", sonic = "sonic", tails = "tails", knuckles = "knuckles", eggman = "eggman" }
@@ -53,7 +63,49 @@ function Unofficial.new(play: any, exe: any?): any
 	return self
 end
 
+function Unofficial:clearVideos()
+	for _, v in self.videos or {} do
+		v.cutscene:destroy()
+	end
+	self.videos = {}
+end
+
+function Unofficial:startVideo(name: string, time: number, where: string, loop: boolean)
+	local play = self.play
+	local layer, z = play.hudLayer, 1
+	if where == "camOther" then
+		layer, z = play.overlayLayer, 1500000
+	elseif where == "behind" then
+		layer, z = play.gameLayer, 1
+	end
+	local c = Cutscene.new(layer, "unoff " .. name, z)
+	if not c then
+		return
+	end
+	c:setVisible(false)
+	c:setTime(0)
+	table.insert(self.videos, { cutscene = c, start = time, loop = loop, duration = Cutscene.duration("unoff " .. name) })
+end
+
+function Unofficial:updateVideos()
+	local pos = Conductor.instance.songPosition
+	for i = #self.videos, 1, -1 do
+		local v = self.videos[i]
+		local t = (pos - v.start) / 1000
+		if v.loop and v.duration > 0 and t > 0 then
+			t %= v.duration
+		end
+		v.cutscene:setVisible(t >= 0)
+		v.cutscene:setTime(math.max(t, 0))
+		if v.cutscene.finished and not v.loop then
+			v.cutscene:destroy()
+			table.remove(self.videos, i)
+		end
+	end
+end
+
 function Unofficial:reset()
+	self:clearVideos()
 	for _, h in self.tweens do
 		if h and h.cancel then
 			h:cancel()
@@ -65,6 +117,8 @@ function Unofficial:reset()
 	self.leanBy = { boy = 25, dad = 25, girl = 25 }
 	self.focus = "dad"
 	self.middle = false
+	self.backdrops = {}
+	self.alphaHold = {}
 end
 
 function Unofficial:tween(name: string, box: any, props: { [string]: number }, secs: number, ease: any?)
@@ -118,6 +172,13 @@ function Unofficial:songEvent(e: any)
 	if name == "section" then
 		self.focus = SLOTS[v1] or "dad"
 		self.middle = v2 == "middle"
+	elseif name == "Video Player" then
+		local w = words(v1)
+		if w[1] then
+			self:startVideo(w[1], e.time or Conductor.instance.songPosition, w[2] or "camHUD", false)
+		end
+	elseif name == "videoLoop" then
+		self:startVideo(v1, e.time or Conductor.instance.songPosition, "behind", true)
 	elseif name == "Tweening Camera" then
 		local xy, how = nums(v1), words(v2)
 		local secs = tonumber(how[1]) or 0
@@ -127,6 +188,9 @@ function Unofficial:songEvent(e: any)
 		if slot then
 			self.leanBy[slot] = tonumber(v2) or 0
 		end
+	elseif name == "charAlpha" then
+		-- a script hiding or showing a character (Hellbent's and Gotta Go's player): kept every frame
+		self.alphaHold[SLOTS[v1] or "boy"] = tonumber(v2) or 1
 	elseif name == "idleSuffix" then
 		local c = play.stage:getCharacter(SLOTS[v1] or "boy")
 		if c then
@@ -159,6 +223,7 @@ end
 
 function Unofficial:update(dt: number, _songPos: number)
 	self.fx:update(dt)
+	self:updateVideos()
 	-- Yourself (stages/yourself.lua): until beat 191 the opponent is Boyfriend's reflection, playing
 	-- whatever Boyfriend plays
 	local play = self.play
@@ -189,6 +254,39 @@ function Unofficial:update(dt: number, _songPos: number)
 			tx = by
 		end
 	end
+	-- FlxBackdrops (a picture repeated sideways, moving): the converter made copies side by side named
+	-- <name>__vx<speed>__<i>of<n>; each moves at its speed and goes round to the end once it is a whole
+	-- picture past the first copy's start
+	for _, s in play.stage.props or {} do
+		local name = s.propName
+		local vx, i, n = string.match(name or "", "__vx(%-?%d+)__(%d+)of(%d+)$")
+		if vx then
+			local base = string.gsub(name, "__%d+of%d+$", "")
+			local info = self.backdrops[base]
+			if not info then
+				info = { x0 = nil, w = nil }
+				self.backdrops[base] = info
+			end
+			if s.unoffX0 == nil then
+				s.unoffX0 = s.x
+			end
+			if tonumber(i) == 0 then
+				info.x0 = s.unoffX0
+			elseif tonumber(i) == 1 and info.x0 then
+				info.w = s.unoffX0 - info.x0
+			end
+			s.x += (tonumber(vx) :: number) * dt
+			if info.w and info.w > 0 and info.x0 and s.x < info.x0 - info.w then
+				s.x += info.w * (tonumber(n) :: number)
+			end
+		end
+	end
+	for slot, a in self.alphaHold do
+		local c = play.stage:getCharacter(slot)
+		if c then
+			c.alpha = a
+		end
+	end
 	local k = 1 - (1 - 0.1) ^ (dt * 60)
 	self.lean.x += (tx - self.lean.x) * k
 	self.lean.y += (ty - self.lean.y) * k
@@ -197,7 +295,17 @@ function Unofficial:update(dt: number, _songPos: number)
 	cam.targetOffsetY = self.offset.y + self.lean.y
 end
 
-function Unofficial:prefetch() end
+function Unofficial:prefetch()
+	for _, e in (self.play.chart and self.play.chart.events) or {} do
+		local v = type(e.value) == "table" and e.value or {}
+		if e.kind == "UnoffEvent" and (v.name == "Video Player" or v.name == "videoLoop") then
+			local first = string.match(tostring(v.v1 or ""), "^%s*([^,]+)")
+			if first then
+				Cutscene.prefetch("unoff " .. (string.gsub(first, "%s+$", "")))
+			end
+		end
+	end
+end
 function Unofficial:onTime(_beat: number, _step: number) end
 function Unofficial:playerNoteHit(_n: any) end
 function Unofficial:playerNoteMiss(_n: any) end

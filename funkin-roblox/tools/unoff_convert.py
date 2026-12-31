@@ -34,6 +34,15 @@ import xml.etree.ElementTree as ET
 GAME, RES, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 SM = os.path.join(GAME, "contents", "STORY MODE")
 IMG_ROOTS = [os.path.join(SM, "images"), os.path.join(GAME, "assets", "shared", "images")]
+MODKEY = "story_mode"  # the folder the songs being converted come from (its resource name prefix)
+
+
+def use_folder(name):
+    """convert songs of another folder of the game (contents/<name>)"""
+    global SM, MODKEY
+    SM = os.path.join(GAME, "contents", name)
+    MODKEY = re.sub(r"[ \-]", "_", name.lower())
+    IMG_ROOTS[0] = os.path.join(SM, "images")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build_assets as B  # noqa: E402  (its Animate atlas readers)
@@ -92,19 +101,20 @@ COPIED = {}
 
 def clean_rel(path):
     """the picture's name in the port: spaces to _, and bf / gf in names as boy / girl"""
-    rel = "unoff/" + path.replace(" ", "_")
+    sub = "" if MODKEY == "story_mode" else MODKEY.replace("_", "") + "/"
+    rel = "unoff/" + sub + path.replace(" ", "_")
     return re.sub(r"(?<![a-z])gf", "girl", re.sub(r"(?<![a-z])bf", "boy", rel))
 
 
 def copy_image(path, sparrow=False):
     """the picture (and its .xml) under images/unoff; gives (asset path, width, height)"""
-    if path in COPIED:
-        return COPIED[path]
+    if (MODKEY, path) in COPIED:
+        return COPIED[(MODKEY, path)]
     src = OVERRIDES.get(path) or find_image(path)
     if not src:
         print("!! missing picture", path)
-        COPIED[path] = (None, 0, 0)
-        return COPIED[path]
+        COPIED[(MODKEY, path)] = (None, 0, 0)
+        return COPIED[(MODKEY, path)]
     rel = clean_rel(path)
     to_png(src, os.path.join(OUT, "images", rel + ".png"))
     if sparrow:
@@ -116,8 +126,8 @@ def copy_image(path, sparrow=False):
         else:
             print("!! missing sheet", path + ".xml")
     w, h = Image.open(src).size
-    COPIED[path] = (rel, w, h)
-    return COPIED[path]
+    COPIED[(MODKEY, path)] = (rel, w, h)
+    return COPIED[(MODKEY, path)]
 
 
 def copy_atlas(path):
@@ -130,7 +140,7 @@ def copy_atlas(path):
     key = re.sub(r"[ /\-\.]", "_", path).lower()
     anim = os.path.join(folder, "Animation.json")
     if not os.path.isfile(anim):
-        anim = os.path.join(RES, f"contents_story_mode_images_{key}_animation.json")
+        anim = os.path.join(RES, f"contents_{MODKEY}_images_{key}_animation.json")
     shutil.copyfile(anim, os.path.join(dst, "Animation.json"))
     i = 1
     while True:
@@ -141,7 +151,7 @@ def copy_atlas(path):
             break
         sm = os.path.join(folder, f"spritemap{i}.json")
         if not os.path.isfile(sm):
-            sm = os.path.join(RES, f"contents_story_mode_images_{key}_spritemap{i}.json")
+            sm = os.path.join(RES, f"contents_{MODKEY}_images_{key}_spritemap{i}.json")
         data = load(sm)
         data.setdefault("meta", {})["image"] = f"spritemap{i}.png"
         with open(os.path.join(dst, f"spritemap{i}.json"), "w", encoding="utf-8") as f:
@@ -209,11 +219,11 @@ NAME_FIX = {"bf": "boy", "gf": "girl", "boyfriend": "boy", "girlfriend": "girl"}
 def char_id(psych):
     words = re.split(r"[ \-\.]+", psych.lower())
     words = [re.sub(r"^bf", "boy", re.sub(r"^gf", "girl", w)) for w in words]
-    return "-".join(NAME_FIX.get(w, w) for w in words if w) + "-unoff"
+    return "-".join(NAME_FIX.get(w, w) for w in words if w).replace("boygf", "boygirl") + "-unoff"
 
 
 def char_json(psych):
-    p = res(f"story_mode/characters/{psych}.json")
+    p = res(f"{MODKEY}/characters/{psych}.json")
     if not p:
         p = os.path.join(GAME, "assets", "shared", "characters", psych + ".json")
     if not os.path.isfile(p):
@@ -458,13 +468,13 @@ def nums(s):
 def convert_song(spec):
     key, sid, name = spec["key"], spec["id"], spec["name"]
     folder = key.replace("-", "_")
-    chart = load(res(f"story_mode/data/{folder}/{folder}.json"))
+    chart = load(res(f"{MODKEY}/data/{folder}/{folder}.json"))
     chart = chart["song"] if isinstance(chart.get("song"), dict) else chart
     psych_events = []
     for t, evs in chart.get("events", []):
         for e in evs:
             psych_events.append((t, e[0], e[1], e[2] if len(e) > 2 else ""))
-    evp = res(f"story_mode/data/{folder}/events.json")
+    evp = res(f"{MODKEY}/data/{folder}/events.json")
     if evp:
         ev = load(evp)
         ev = ev["song"] if isinstance(ev.get("song"), dict) else ev
@@ -472,7 +482,7 @@ def convert_song(spec):
             for e in evs:
                 psych_events.append((t, e[0], e[1], e[2] if len(e) > 2 else ""))
     # the same event twice at the same time (the chart and events.json both have some) counts once
-    cs = load(res(f"story_mode/data/{folder}/camerasettings.json"))
+    cs = load(res(f"{MODKEY}/data/{folder}/camerasettings.json"))
     # the camera lean of camerasettings.json first, so the chart's own Set Character Offset wins
     lean = [(0, "Set Character Offset", k, str(cs.get(f"Offsets{k.upper()}", 25))) for k in ("bf", "dad", "gf")]
     seen = set()
@@ -583,7 +593,8 @@ def convert_song(spec):
                 e["l"] = n[2]
             kind = n[3] if len(n) > 3 and isinstance(n[3], str) else ""
             k = {"Static Note": "staticnote", "Phantom Note": "phantomnote", "Ring Note": "ringnote",
-                 "Alt Animation": "Alt Animation", "No Animation": "noanim"}.get(kind)
+                 "Alt Animation": "Alt Animation", "No Animation": "noanim",
+                 "FakeNote": "phantomnote"}.get(kind)
             if k:
                 e["k"] = k
             elif kind == "Hey!":
@@ -860,5 +871,145 @@ save("data/levels/unofficialstory.json", {
     "version": "1.0.0", "name": "VS SONIC.EXE UNOFFICIAL", "visible": True,
     "songs": ["too-slow-unofficial", "you-cant-run-unofficial", "triple-trouble-unofficial",
               "final-escape-unofficial", "yourself-unofficial"],
+    "background": "#000000", "titleAsset": "storymenu/titles/unofficialstory", "props": []})
+print("characters", sorted(CHAR_DONE))
+
+# =================================================================== batch 2 (patch al)
+# Cycles, Hellbent, Fate, Gotta Go (LORD X) and Godspeed (EXE). Each song's first stage and its main
+# stage changes; the scripts' effects come later, checked against the user's videos.
+use_folder("LORD X")
+
+
+def lua_block(text, key):
+    """the list under ['key'] = { ... } in a Lua table"""
+    i = text.index(f"['{key}']")
+    j = text.index("{", i)
+    return hx_array("local blk = " + text[j:], "blk")
+
+
+def backdrop(name, path, y, sx, scroll, vx, alpha=1.0, front=False, x=-2000.0):
+    """an FlxBackdrop (a picture repeated sideways) moving at vx: copies side by side, named with their
+    speed (__vx) so Unofficial.luau moves them and wraps them round"""
+    rel, w, h = copy_image(path)
+    out = []
+    n = max(2, math.ceil(6000 / max(w * sx, 1)) + 1)
+    for i in range(n):
+        p = {"name": f"{name}__vx{int(vx)}__{i}of{n}", "assetPath": rel, "position": [x + i * w * sx, y],
+             "scroll": [scroll, scroll], "scale": [sx, sx], "animType": "sparrow", "animations": []}
+        if alpha != 1:
+            p["alpha"] = alpha
+        out.append(p)
+    return out
+
+
+def prefix_anims(defs):
+    for d in defs:
+        if d.get("animation"):
+            d["animation"] = [{"name": a["name"], "prefix": a.get("prefix") or a["name"],
+                               "loop": a.get("looped", a.get("loop", False))} for a in d["animation"]]
+    return defs
+
+
+# ---- Cycles: stages/cycles_hill.lua (its picture list)
+lua = stage_script("lord_x/stages/cycles_hill.lua")
+st, slots = positions("lord_x/stages/cycles_hill.json", None)
+b, f = split_front(hx_array(lua, "sprites"))
+stage_file("cyclesUnoff", "Cycles (Unofficial)", st["defaultZoom"], b, f, slots, girl_hidden=True)
+convert_song({"key": "cycles", "id": "cycles-unofficial", "name": "Cycles (Unofficial)", "stage": "cyclesUnoff",
+              "chars": {"boy": "boy-unoff", "dad": convert_char("lordx"), "girl": ""}})
+
+# ---- Hellbent: stages/hellbent.hx (bgDark; startwhite shows bgFirst and moves the fire walls up;
+# changeBG shows bgHell with Lord X's second form; the looping video behind it isn't in yet)
+hx = stage_script("lord_x/stages/hellbent.hx")
+dark, first, hell = (prefix_anims(hx_array(hx, n)) for n in ("bgDark", "bgFirst", "bgHell"))
+st, slots = positions("lord_x/stages/hellbent.json", None)
+b, f = split_front(dark)
+stage_file("hellbentUnoff", "Hellbent (Unofficial)", st["defaultZoom"], b, f, slots, girl_hidden=True)
+fire = []
+for d, dx in ((dark[2], 350), (dark[3], -350)):
+    d = dict(d)
+    d["position"] = [d["position"][0] + dx, d["position"][1] - 750]
+    fire.append(d)
+b2, f2 = split_front(first, visible=True)
+fb, ff = split_front(fire)
+stage_file("hellbentWhiteUnoff", "Hellbent (Unofficial, white)", 0.25, b2[:3] + fb + b2[3:], f2 + ff, slots,
+           girl_hidden=True)
+hb, hf = split_front(hell, visible=True)
+hs = json.loads(json.dumps(slots))
+hs["dad"][0] = set_position("hellbemnt", -700, 960)
+hs["bf"][0] = set_position("bf-hellbent", 650, 1100)
+stage_file("hellbentHellUnoff", "Hellbent (Unofficial, hell)", st["defaultZoom"], hb, hf, hs, girl_hidden=True)
+
+
+def hellbent_events(t, n, v1, v2):
+    if n == "hellbentEvents" and v1 == "startwhite":
+        return [("ChangeStage", "hellbentWhiteUnoff", ""), ("Tween Camera Zoom", "0.25", "0, linear"), (n, v1, v2)]
+    if n == "hellbentEvents" and v1 == "changeBG":
+        return [("ChangeStage", "hellbentHellUnoff", ""), ("Change Character", "dad", "hellbemnt"),
+                ("Change Character", "bf", "bf-hellbent"), ("videoLoop", "hellbebt-1", ""), ("charAlpha", "bf", "1"), (n, v1, v2)]
+    return None
+
+
+convert_song({"key": "hellbent", "id": "hellbent-unofficial", "name": "Hellbent (Unofficial)", "stage": "hellbentUnoff",
+              "rewrite": hellbent_events, "extra_events": [(0, "charAlpha", "bf", "0")],
+              "chars": {"boy": "boy-unoff", "dad": convert_char("hellbentintro"), "girl": ""}})
+
+# ---- Fate: stages/fate.lua. Its intro plays on black until stageMode 1 (the covers room, Lord X
+# rotting), 2 is the void, 3 the final ground.
+lua = stage_script("lord_x/stages/fate.lua")
+st, slots = positions("lord_x/stages/fate.json", None)
+stage_file("fateUnoff", "Fate (Unofficial)", st["defaultZoom"], [], [], slots, girl_hidden=True)
+bg1 = [dict(d, alpha=(0.2 if d["name"] == "nieblia" else 1)) for d in lua_block(lua, "BG1") if d["name"] != "redOverlay"]
+b, f = split_front(bg1)
+stage_file("fate1Unoff", "Fate (Unofficial, 1)", st["defaultZoom"], b, f, slots)
+stage_file("fate2Unoff", "Fate (Unofficial, 2)", st["defaultZoom"], [], [], slots, girl_hidden=True)
+b, f = split_front([dict(d, alpha=1) for d in lua_block(lua, "BG2")])
+stage_file("fate3Unoff", "Fate (Unofficial, 3)", st["defaultZoom"], b, f, slots, girl_hidden=True)
+FATE = {"1": ("fate1Unoff", [("dad", "lord x podrido"), ("bf", "bf085")]),
+        "2": ("fate2Unoff", [("bf", "bfo")]),
+        "3": ("fate3Unoff", [("dad", "lord x p3largo"), ("bf", "bf-perspective-right")])}
+
+
+def fate_events(t, n, v1, v2):
+    if n == "fateEvents" and v1 == "stageMode" and v2.strip() in FATE:
+        sid, swaps = FATE[v2.strip()]
+        return [("ChangeStage", sid, "")] + [("Change Character", a, b) for a, b in swaps] + [(n, v1, v2)]
+    return None
+
+
+convert_song({"key": "fate", "id": "fate-unofficial", "name": "Fate (Unofficial)", "stage": "fateUnoff",
+              "rewrite": fate_events,
+              "chars": {"boy": "boy-unoff", "dad": convert_char("lord x v1"), "girl": convert_char("lord x m")}})
+
+# ---- Gotta Go: stages/gottago.hx (the moving sky and the giant ring; the player's character is hidden,
+# the opponent's notes are off screen)
+st, slots = positions("lord_x/stages/gottago.json", None)
+ring = make_prop({"name": "ring", "path": "gottago/ring", "position": [-1100, -310], "scale": [0.65, 0.65, False]}, 0)
+stage_file("gottaGoUnoff", "Gotta Go (Unofficial)", st["defaultZoom"],
+           backdrop("bg", "gottago/bg", -600, 0.9, 0.6, -1500) + [ring], [], slots, girl_hidden=True)
+convert_song({"key": "gotta-go", "id": "gotta-go-unofficial", "name": "Gotta Go (Unofficial)", "stage": "gottaGoUnoff",
+              "extra_events": [(0, "charAlpha", "bf", "0")],
+              "chars": {"boy": "boy-unoff", "dad": convert_char("RedGlove"), "girl": ""}})
+
+# ---- Godspeed: stages/god.lua (the running layers are backdrops moving left; the fires and totems
+# come with its script)
+use_folder("EXE")
+st, slots = positions("exe/stages/god.json", None)
+sky = make_prop({"name": "sky", "path": "god/son", "x": -2950, "y": -1200, "scaleX": 3.5, "scaleY": 3.5,
+                 "scrollX": 0.05, "scrollY": 0.05}, 0)
+grad = make_prop({"name": "grad", "path": "god/grad", "x": -1500, "y": -500, "scaleX": 5500, "scaleY": 2}, 0)
+back = [sky] + backdrop("mount00", "god/mount1", -300, 2, 0.2, -2000) + backdrop("mount0", "god/mount1", -100, 1.5, 0.5, -3000) \
+    + backdrop("mount1", "god/mount1", -300, 1.5, 0.6, -4000) + backdrop("mount2", "god/mount2", 200, 1, 0.8, -5000) + [grad] \
+    + backdrop("floor1", "god/floor", 100, 0.9, 1, -6000)
+front = backdrop("floor2", "god/floor", 180, 1.1, 1.2, -7500) + backdrop("floor3", "god/floor", 260, 1.3, 1.4, -9000)
+stage_file("godspeedUnoff", "Godspeed (Unofficial)", st["defaultZoom"], back, front, slots, girl_hidden=True)
+# (stages/god.lua starts the "good speed" video over everything as the song is made)
+convert_song({"key": "godspeed", "id": "godspeed-unofficial", "name": "Godspeed (Unofficial)", "stage": "godspeedUnoff",
+              "extra_events": [(0, "Video Player", "good speed, camOther, 0", "false, true, false, true")],
+              "chars": {"boy": convert_char("bfgf", player=True), "dad": convert_char("GOD"), "girl": ""}})
+
+save("data/levels/unofficiallordx.json", {
+    "version": "1.0.0", "name": "LORD X (UNOFFICIAL)", "visible": False,
+    "songs": ["cycles-unofficial", "hellbent-unofficial", "fate-unofficial", "gotta-go-unofficial", "godspeed-unofficial"],
     "background": "#000000", "titleAsset": "storymenu/titles/unofficialstory", "props": []})
 print("characters", sorted(CHAR_DONE))
