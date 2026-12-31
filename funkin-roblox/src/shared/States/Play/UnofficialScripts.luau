@@ -1483,8 +1483,16 @@ Scripts["cycles-unofficial"] = {
 		play.currentCameraZoom = s.zoom
 	end,
 	step = function(u: any, step: number)
-		if step > 101 then
+		if step > 101 and u.s.locked then
 			u.s.locked = false
+			-- once the camera lets go it goes back to the song's own zoom (camerasettings OGZoom 0.85):
+			-- your video at 0:20 is already at 0.85, not the 0.5 the intro ended on
+			u:tween("cyclesZoom", u.play, { currentCameraZoom = 0.85 }, 1, require(Funkin.Engine.Clock).Ease.expoOut)
+			-- and it follows the section's focus again (the focus moves that came while it was locked)
+			local ft = u.play.cameraFollowTarget
+			if ft then
+				u.play.camGame:follow(ft[1], ft[2], 0.04)
+			end
 		end
 	end,
 	event = function(u: any, name: string, v1: string, v2: string)

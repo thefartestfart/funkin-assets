@@ -384,6 +384,10 @@ def owner_of(asset: dict) -> dict:
     return {}
 
 
+# IDs that --check found broken or made by another account: never taken back from AssetIds.luau
+BAD_IDS: set[str] = set()
+
+
 def check_all(args, files, jobs, luau_path, creator) -> dict:
     """--check: asks Roblox about every picture and sound that has an ID (in upload_progress.json
     or in AssetIds.luau). An ID that Roblox doesn't know, that belongs to another account (an old
@@ -446,6 +450,11 @@ def check_all(args, files, jobs, luau_path, creator) -> dict:
             state = str((resp.get("moderationResult") or {}).get("moderationState", "")).lower()
             if who and creator and who != creator:
                 why = f"made by another account ({list(who.values())[0]})"
+            elif creator and who != creator and re.search("unoff", job.name, re.I) \
+                    and (str(rec.get("assetId") or "") != aid or rec.get("fromLuau")):
+                # an Unofficial ID only AssetIds.luau knew, whose owner Roblox didn't say: it may be
+                # from the test account (see the luau note below), so it is sent again from this one
+                why = "an Unofficial ID whose account Roblox didn't confirm"
             elif state == "rejected" and not args.retry_failed and (
                     (rec.get("sha1") and rec.get("sha1") != job.sha1)
                     or (not rec.get("sha1") and job.key in CHANGED_SINCE_IDS)):
@@ -466,6 +475,7 @@ def check_all(args, files, jobs, luau_path, creator) -> dict:
                 continue
         if why:
             report["broken"].append((job.key, why))
+            BAD_IDS.add(str(aid))
             # forget it: the upload below sends it again, and AssetIds.luau gets the new ID
             files.pop(job.key, None)
         else:
@@ -1148,6 +1158,9 @@ def main(argv=None) -> int:
             todo.append(job)
             continue
         rec = files.get(job.key, {})
+        if rec.get("fromLuau") and re.search("unoff", job.name, re.I) \
+                and str(rec.get("assetId") or "") in BAD_IDS:
+            rec = files[job.key] = {}
         if rec.get("sha1") == job.sha1:
             if rec.get("status") == "done":
                 continue
@@ -1164,6 +1177,11 @@ def main(argv=None) -> int:
         # AssetIds.luau has a newer ID than anything recorded here (uploaded on another PC whose
         # progress file is gone): the game already uses it, so it isn't sent again
         lid = luau_now[job.section].get(job.name)
+        # (never for an Unofficial file: before fix6 the test-account uploader wrote its IDs into
+        # AssetIds_secret.luau, so an Unofficial ID that only the .luau knows is a test-account one,
+        # and never one that --check found broken or made by another account)
+        if lid and (lid in BAD_IDS or re.search("unoff", job.name, re.I)):
+            lid = None
         if lid and lid != str(rec.get("assetId") or "") and lid != str(known.get("assetId") or ""):
             files[job.key] = {"sha1": job.sha1, "status": "done", "assetId": lid, "fromLuau": True}
             reused_luau.append(job.key)

@@ -37,7 +37,7 @@ return {
 		{
 			name = "tt3_0",
 			assetPath = "unoff/tt/bgx/fire/FIRE_2",
-			position = { -1000, -700 },
+			position = { -1000, -2700 },
 			scroll = { 0.55, 0.55 },
 			zIndex = 13,
 			scale = { 6.0, 10.0 },
@@ -65,7 +65,7 @@ return {
 		{
 			name = "tt5_0",
 			assetPath = "unoff/tt/bgx/fire/FIRE",
-			position = { -600, 2250 },
+			position = { -600, 250 },
 			scroll = { 0.85, 0.85 },
 			zIndex = 15,
 			scale = { 3.0, 3.0 },
@@ -93,7 +93,7 @@ return {
 		{
 			name = "tt7_0",
 			assetPath = "unoff/tt/bgx/fire/FIRE",
-			position = { -800, 2400 },
+			position = { -800, 400 },
 			scroll = { 0.9, 0.9 },
 			zIndex = 17,
 			scale = { 3.0, 3.0 },
@@ -141,7 +141,7 @@ return {
 		{
 			name = "tt11_0",
 			assetPath = "unoff/tt/bgx/fire/FIRE_2",
-			position = { -800, 2300 },
+			position = { -800, 300 },
 			scroll = { 1.2, 1.2 },
 			zIndex = 401,
 			scale = { 6.0, 6.0 },

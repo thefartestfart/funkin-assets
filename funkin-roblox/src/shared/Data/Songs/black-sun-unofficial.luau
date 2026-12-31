@@ -19,7 +19,7 @@ return {
 			characters = {
 				player = "boy-exe-unoff",
 				opponent = "exe-unoff",
-				girl = "girl-exe-unoff",
+				girl = "",
 				playerVocals = {},
 				opponentVocals = {},
 			},

@@ -1903,12 +1903,6 @@ return {
 		flipX = false,
 		name = "girl-pixel-yrc-unoff",
 	},
-	["girl-unoff"] = {
-		id = "unoffgirl",
-		isPixel = false,
-		flipX = false,
-		name = "girl-unoff",
-	},
 	["im-god-unoff"] = {
 		id = "unoffsonicexe",
 		isPixel = false,
@@ -2100,12 +2094,6 @@ return {
 		isPixel = false,
 		flipX = false,
 		name = "faker-unoff",
-	},
-	["girl-exe-unoff"] = {
-		id = "unoffgirl",
-		isPixel = false,
-		flipX = false,
-		name = "girl-exe-unoff",
 	},
 	["girl-faker-unoff"] = {
 		id = "unoffgirl",

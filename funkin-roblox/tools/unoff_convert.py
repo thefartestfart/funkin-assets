@@ -306,7 +306,13 @@ CHAR_DONE = {}
 SCALE_OVERRIDE = {"bfpixel": 4, "sonic.exe 2 p": 4, "gf pixel yrc": 4}
 
 
+# Girls the user asked to have gone (never converted, so nothing of them is built or uploaded)
+REMOVED_CHARS = {"gf-exe"}
+
+
 def convert_char(psych, player=False):
+    if psych in REMOVED_CHARS:
+        return ""
     cid = char_id(psych)
     if cid in CHAR_DONE:
         return cid
@@ -760,6 +766,11 @@ def convert_song(spec):
     for t, ename, v1, v2 in psych_events:
         if ename == "Add Camera Zoom":
             events.append({"t": t, "e": "AddCameraZoom", "v": {"game": float(v1 or 0.015), "hud": float(v2 or 0.03)}})
+        elif ename == "SetOGZoom":
+            if own_zoom:
+                zoom_points.append((t, "og", float(v1), 0, ""))
+            else:
+                events.append({"t": t, "e": "ZoomCamera", "v": {"zoom": float(v1), "ease": "INSTANT", "mode": "direct"}})
         elif ename == "Tween Camera Zoom":
             parts = [p.strip() for p in v1.split(",")]
             p2 = [p.strip() for p in v2.split(",")]
@@ -876,11 +887,13 @@ def convert_song(spec):
                 if val != mid:
                     mid = val
                     target = (mid_zoom if mid else og_zoom, 0 if cur is None else back, "expoOut")
-            elif mid:
-                # (on the middle spot the camera keeps MiddleZoom and the song's zoom events don't move it:
-                # Gotta Go's video holds its 0.55 through the 0.9 tween at 0:19-0:21)
-                skipped_mid += 1
+            elif kind == "og":
+                og_zoom = val
+                if not mid:
+                    target = (val, 0, "")
             elif kind == "tween":
+                # doTweenZoom on camGame (and defaultCamZoom follows it): Too Slow's video is at 0.45 at
+                # 1:10 (song 0:28), the 0:20.9 tween's value, with no plain zoom since the start's 0.6
                 target = (val, dur, ease)
             elif kind == "plain":
                 target = (val, back, "expoOut")
@@ -892,7 +905,7 @@ def convert_song(spec):
                     events.append({"t": zt, "e": "ZoomCamera", "v": {"zoom": z, "duration": d, "ease": e, "mode": "direct"}})
                 cur = z
         if skipped_mid:
-            print(f"   {skipped_mid} zoom events on the middle spot left out")
+            print(f"   {skipped_mid} tweened zoom events left out (the camera doesn't follow them)")
     notes.sort(key=lambda e: (e["t"], e["d"]))
     events.sort(key=lambda e: e["t"])
 
@@ -1091,11 +1104,27 @@ for i, dx in ((1, 150), (2, 50), (4, 500), (6, 100)):
     kn[i]["position"] = [kn[i]["position"][0] + dx, kn[i]["position"][1]]
 tt_stage("tripleTroubleKnuxUnoff", "Triple Trouble (Unofficial, Knuckles)", kn, flip=True,
          chars={"dad": set_position("knux", 1248, 900), "bf": set_position("bf", 110, 768)})
-tt_stage("tripleTroubleXeno2Unoff", "Triple Trouble (Unofficial, Xeno 2)", tt_defs(xeno, 1.25, 1.5), flip=True,
+# (the Knuckles part destroys xeno[5], the red NewTitleMenuBG sky, so it never comes back: the Sonic.exe
+# parts after it show the dark bg behind it, as the video does at 4:13)
+xeno_nosky = [d for d in xeno if not d.get("oushi")]
+# ttfirestart tweens the fires up into view (xeno[3], [6], [8], [12]) in 2 beats; they stay there
+xeno_fires_up = []
+for i, d in enumerate(xeno):
+    d = dict(d)
+    up = {3: -2700, 6: 250, 8: 400, 12: 300}.get(i)
+    if up is not None:
+        d["position"] = [d["position"][0], up]
+    if not d.get("oushi"):
+        xeno_fires_up.append(d)
+tt_stage("tripleTroubleXeno2Unoff", "Triple Trouble (Unofficial, Xeno 2)", tt_defs(xeno_nosky, 1.25, 1.5), flip=True,
+         chars={"dad": set_position("BEAST-RIGHT", 1435, 695), "bf": set_position("bf perspective", 130, 950)})
+# ttfirestart in that part: the plain pictures go, their burning ones (still flipped) and the fires show
+tt_stage("tripleTroubleXeno2FireUnoff", "Triple Trouble (Unofficial, Xeno 2 on fire)",
+         tt_defs(xeno_fires_up, 1.25, 1.5, fire=True, which="fire"), flip=True,
          chars={"dad": set_position("BEAST-RIGHT", 1435, 695), "bf": set_position("bf perspective", 130, 950)})
 tt_stage("tripleTroubleEggUnoff", "Triple Trouble (Unofficial, Eggman)", tt_defs(normal_, fire=True, which="fire"),
          chars={"dad": set_position("eggman", 315, 815), "bf": set_position("bf", 1045, 777)})
-tt_stage("tripleTroubleXeno3Unoff", "Triple Trouble (Unofficial, Xeno 3)", tt_defs(xeno, 1.25, 1.5, fire=True, which="fire"),
+tt_stage("tripleTroubleXeno3Unoff", "Triple Trouble (Unofficial, Xeno 3)", tt_defs(xeno_fires_up, 1.25, 1.5, fire=True, which="fire"),
          chars={"dad": set_position("BEAST", 350, 680), "bf": set_position("bf perspective", 1200, 950)})
 # the flashbacks (flashbackstt while the Tails, Knuckles or Eggman part is on): that part's own
 # pictures in place of the normal ones (toggleFlashback), the characters where that part has them
@@ -1124,6 +1153,9 @@ def tt_events(t, n, v1, v2):
         TT_STATE["bg"] = v1
         if v1.startswith("xeno"):
             TT_STATE["fb"] = False  # (changeBG's own flashbackstt turns the flashback off)
+    if n == "ttfirestart" and TT_STATE["bg"] == "xeno2" and not TT_STATE.get("fire"):
+        TT_STATE["fire"] = True
+        return [("ChangeStage", "tripleTroubleXeno2FireUnoff", ""), (n, v1, v2)]
     if n == "tripletroublebgchange" and v1 in TT_PHASES:
         sid, dad, bf, idle = TT_PHASES[v1]
         return [("ChangeStage", sid, ""), ("Change Character", "dad", dad), ("Change Character", "bf", bf),
@@ -1389,7 +1421,8 @@ script_pic("characters/ojos cycles", "cyeyes", folder="LORD X")
 
 def hellbent_events(t, n, v1, v2):
     if n == "hellbentEvents" and v1 == "startwhite":
-        return [("ChangeStage", "hellbentWhiteUnoff", ""), ("Tween Camera Zoom", "0.25, true", "0.001, linear"), (n, v1, v2)]
+        # (camGame.zoom = 0.25 and cam.OGZoom = 0.25: the camera's own zoom from then on)
+        return [("ChangeStage", "hellbentWhiteUnoff", ""), ("SetOGZoom", "0.25", ""), (n, v1, v2)]
     if n == "hellbentEvents" and v1 == "changeBG":
         return [("ChangeStage", "hellbentHellUnoff", ""), ("Change Character", "dad", "hellbemnt"),
                 ("Change Character", "bf", "bf-hellbent"), ("videoLoop", "hellbebt-1", ""), ("charAlpha", "bf", "1"), (n, v1, v2)]
@@ -1628,8 +1661,8 @@ def black_sun_events(t, n, v1, v2):
 script_pic("black sun/tentacles", "tentacles", atlas=True)
 convert_song({"key": "black-sun", "id": "black-sun-unofficial", "name": "Black Sun (Unofficial)", "stage": "blackSunUnoff",
               "rewrite": black_sun_events, "kinds": {"Sustain Animation": ""},
-              "chars": {"boy": convert_char("bf-exe", player=True), "dad": convert_char("exe"),
-                        "girl": convert_char("gf-exe")}})
+              # (no Girl at all: the user asked for her to be gone from Black Sun)
+              "chars": {"boy": convert_char("bf-exe", player=True), "dad": convert_char("exe"), "girl": ""}})
 
 # ---- Hedge and Manual Blast: stages/hog.hx (hogBG; Manual Blast's mbscorched switches to scorchedBG)
 use_folder("HOG")
