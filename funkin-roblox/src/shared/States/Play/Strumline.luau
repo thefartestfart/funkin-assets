@@ -642,6 +642,10 @@ function Strumline:buildNote(note: any)
 	s.x = self.x + dir * NOTE_SPACING - (s.width - STRUMLINE_SIZE) / 2 - NUDGE
 	s.y = -9999
 	if ks then
+		-- hidden: there but not drawn (Hedge's "Fake Note": the receptor still lights when it's hit)
+		if ks.hidden then
+			s.alpha = 0
+		end
 		s.lowPriority = ks.lowPriority == true
 		s.scoreable = ks.scoreable ~= false
 		s.offsetX, s.offsetY = ks.offsetX or s.offsetX, ks.offsetY or s.offsetY

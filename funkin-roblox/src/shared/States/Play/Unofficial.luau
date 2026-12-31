@@ -8,6 +8,7 @@
 --   Set Character Offset     the engine's camera lean: the camera moves this far toward the way the
 --                            character it looks at sings
 --   charAlpha                a character hidden or shown by a script (held every frame)
+--   singSuffix               the sing poses' suffix (Faker's transformation)
 --   idleSuffix               Psych's boyfriend.idleSuffix (Triple Trouble's -knux idle)
 --   FlashCamera, Flash       a flash of a colour over the game
 --   Screen Shake             the game and HUD cameras shake (duration, intensity)
@@ -42,6 +43,11 @@ local SONGS = {
 	["fate-unofficial"] = true,
 	["gotta-go-unofficial"] = true,
 	["godspeed-unofficial"] = true,
+	["faker-unofficial"] = true,
+	["black-sun-unofficial"] = true,
+	["hedge-unofficial"] = true,
+	["manual-blast-unofficial"] = true,
+	["hollow-unofficial"] = true,
 }
 local SLOTS = { bf = "boy", boyfriend = "boy", dad = "dad", gf = "girl", girlfriend = "girl" }
 local JUMP_KINDS = { [""] = "sonic", sonic = "sonic", tails = "tails", knuckles = "knuckles", eggman = "eggman" }
@@ -191,6 +197,12 @@ function Unofficial:songEvent(e: any)
 	elseif name == "charAlpha" then
 		-- a script hiding or showing a character (Hellbent's and Gotta Go's player): kept every frame
 		self.alphaHold[SLOTS[v1] or "boy"] = tonumber(v2) or 1
+	elseif name == "singSuffix" then
+		-- the sing poses get a suffix from here on (Faker's -final after he transforms)
+		local c = play.stage:getCharacter(SLOTS[v1] or "dad")
+		if c then
+			c.singSuffix = if v2 == "" then nil else v2
+		end
 	elseif name == "idleSuffix" then
 		local c = play.stage:getCharacter(SLOTS[v1] or "boy")
 		if c then
@@ -222,6 +234,7 @@ function Unofficial:songEvent(e: any)
 end
 
 function Unofficial:update(dt: number, _songPos: number)
+	self:applyNoteKinds()
 	self.fx:update(dt)
 	self:updateVideos()
 	-- Yourself (stages/yourself.lua): until beat 191 the opponent is Boyfriend's reflection, playing
@@ -296,6 +309,7 @@ function Unofficial:update(dt: number, _songPos: number)
 end
 
 function Unofficial:prefetch()
+	self:applyNoteKinds()
 	for _, e in (self.play.chart and self.play.chart.events) or {} do
 		local v = type(e.value) == "table" and e.value or {}
 		if e.kind == "UnoffEvent" and (v.name == "Video Player" or v.name == "videoLoop") then
@@ -306,6 +320,29 @@ function Unofficial:prefetch()
 		end
 	end
 end
+-- notes the songs make optional (missing them costs nothing): Manual Blast's glitch notes and red
+-- rings, the miss notes
+local OPTIONAL = { unoffoptional = true, unoffglitch = true, unoffredring = true, unofffake = true }
+
+-- the note kinds' own looks (the strumlines exist only once the song is loaded: from prefetch)
+function Unofficial:applyNoteKinds()
+	local play = self.play
+	local p, o = play.playerStrumline, play.opponentStrumline
+	if self.kindsSet or not (p and o) then
+		return
+	end
+	self.kindsSet = true
+	for _, line in { p, o } do
+		line:setKindStyle("unoffglitch", { style = "unoffglitch" })
+		line:setKindStyle("unoffredring", { style = "unoffredring", lowPriority = true })
+		line:setKindStyle("unofffake", { style = "funkin", hidden = true, lowPriority = true })
+	end
+end
+function Unofficial:cancelsMiss(n: any): boolean
+	local kind = n.noteData and n.noteData.kind
+	return OPTIONAL[kind or ""] == true
+end
+
 function Unofficial:onTime(_beat: number, _step: number) end
 function Unofficial:playerNoteHit(_n: any) end
 function Unofficial:playerNoteMiss(_n: any) end

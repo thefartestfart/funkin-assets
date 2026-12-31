@@ -107,6 +107,11 @@ for _, id in
 		"fate-unofficial",
 		"gotta-go-unofficial",
 		"godspeed-unofficial",
+		"faker-unofficial",
+		"black-sun-unofficial",
+		"hedge-unofficial",
+		"manual-blast-unofficial",
+		"hollow-unofficial",
 	}
 do
 	SONGS[id] = true

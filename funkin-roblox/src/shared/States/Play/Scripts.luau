@@ -554,6 +554,9 @@ function Scripts:cancelsMiss(n: any): boolean
 	if self.sph and self.sph:cancelsMiss(n) then
 		return true
 	end
+	if self.unofficial and self.unofficial:cancelsMiss(n) then
+		return true
+	end
 	if self.tricky then
 		return self.tricky:cancelsMiss(n)
 	end

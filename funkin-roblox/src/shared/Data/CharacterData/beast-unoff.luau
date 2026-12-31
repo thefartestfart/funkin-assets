@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/xenott",
 	scale = 2,
 	flipX = false,
-	offsets = { 51.666666666666664, 208.5 },
-	cameraOffsets = { -71.66666666666666, -388.5 },
+	offsets = { 115.92825063069661, 317.19382825375845 },
+	cameraOffsets = { -135.9282506306966, -497.19382825375845 },
 	danceEvery = 2,
 	singTime = 7.99999999999999,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 100.5, 14.0 },
+			offsets = { 118.30000000000001, 28.2212345790118 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "Carpeta de elementos duplicados/down",
-			offsets = { 7.5, -1.5 },
+			offsets = { 8.95, 50.72680708877743 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 23.0, 62.0 },
+			offsets = { 17.7, 92.38833662979306 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { -12.5, 4.5 },
+			offsets = { 98.05, 16.868321288377047 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "laugh",
 			prefix = "risa",
-			offsets = { -95.0, -121.5 },
+			offsets = { -105.169580078125, -124.6787654209882 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

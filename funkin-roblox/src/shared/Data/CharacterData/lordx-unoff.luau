@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/lordx/characters/cycleslordx",
 	scale = 0.9,
 	flipX = false,
-	offsets = { 134.47368421052633, 270.36842105263156 },
-	cameraOffsets = { 5.526315789473671, -280.36842105263156 },
+	offsets = { 265.48248020616546, 515.3744845558582 },
+	cameraOffsets = { -125.48248020616546, -525.3744845558582 },
 	danceEvery = 2,
 	singTime = 9.4,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 274.44444444444446, 106.66666666666666 },
+			offsets = { 271.8520178542843, 126.16249909217385 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { 131.11111111111111, 98.88888888888889 },
+			offsets = { 129.23229841850952, 213.09607272677945 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 91.11111111111111, 302.22222222222223 },
+			offsets = { 88.47650433294734, 302.232900068591 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 12.222222222222221, 183.33333333333334 },
+			offsets = { 41.175590752357486, 183.37446111868985 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "thanos",
 			prefix = "chasquido",
-			offsets = { 118.88888888888889, 162.22222222222223 },
+			offsets = { 150.85960361043038, 146.08548185570044 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -65,7 +65,7 @@ return {
 		{
 			name = "ai",
 			prefix = "look",
-			offsets = { -2.2222222222222223, 98.88888888888889 },
+			offsets = { -1.8656798639619803, 98.90168579533695 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -73,7 +73,7 @@ return {
 		{
 			name = "mispulmones",
 			prefix = "respiroo",
-			offsets = { 98.88888888888889, 276.6666666666667 },
+			offsets = { 140.93201895372988, 333.5659692943362 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/anim",
 	scale = 0.9,
 	flipX = false,
-	offsets = { 200.0, 472.8157894736842 },
-	cameraOffsets = { 80.0, 357.1842105263158 },
+	offsets = { 212.21962135716493, 598.5407894736843 },
+	cameraOffsets = { 67.78037864283507, 231.4592105263157 },
 	danceEvery = 2,
 	singTime = 6.99999999999999,
 	healthIcon = {

@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/boy_perpectiva",
 	scale = 1,
 	flipX = true,
-	offsets = { 159.0, 295.0 },
-	cameraOffsets = { -799.0, -485.0 },
+	offsets = { 134.30277069150236, 238.5098733265234 },
+	cameraOffsets = { -774.3027706915024, -428.5098733265234 },
 	danceEvery = 2,
 	singTime = 5.99999999999999,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "NM/left",
-			offsets = { 149.0, 2.0 },
+			offsets = { 187.95, 8.462878814898431 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "NM/down",
-			offsets = { 66.0, 29.0 },
+			offsets = { 37.45, 33.02310268040746 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "NM/up",
-			offsets = { -16.0, 80.0 },
+			offsets = { -19.254738696012645, 89.45200692769139 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "NM/right",
-			offsets = { -6.0, 56.0 },
+			offsets = { -19.658919160068024, 62.076253795064986 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "singLEFTmiss",
 			prefix = "m left",
-			offsets = { 182.0, 2.0 },
+			offsets = { 651.75, 407.46287881489843 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -65,7 +65,7 @@ return {
 		{
 			name = "singDOWNmiss",
 			prefix = "m down",
-			offsets = { 67.0, -16.0 },
+			offsets = { 308.65, 188.6853008778766 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -73,7 +73,7 @@ return {
 		{
 			name = "singUPmiss",
 			prefix = "m up",
-			offsets = { -8.0, 80.0 },
+			offsets = { 276.75, 562.7020069276914 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -81,7 +81,7 @@ return {
 		{
 			name = "singRIGHTmiss",
 			prefix = "m right",
-			offsets = { -6.0, 56.0 },
+			offsets = { 291.74108083993195, 488.626253795065 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -89,7 +89,7 @@ return {
 		{
 			name = "idle-knux",
 			prefix = "boy ttt/2idle",
-			offsets = { 0.0, 0.0 },
+			offsets = { -16.90568618774414, -15.020465453900396 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -97,7 +97,7 @@ return {
 		{
 			name = "singLEFT-knux",
 			prefix = "boy ttt/left",
-			offsets = { 187.0, 79.0 },
+			offsets = { 284.88142932672054, 90.820039001666 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -105,7 +105,7 @@ return {
 		{
 			name = "singDOWN-knux",
 			prefix = "boy ttt/down",
-			offsets = { -3.0, 49.0 },
+			offsets = { 322.68654031157496, 467.35354272481055 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -113,7 +113,7 @@ return {
 		{
 			name = "singUP-knux",
 			prefix = "boy ttt/2up",
-			offsets = { 161.0, 113.0 },
+			offsets = { 305.1885787963867, 211.3896416356787 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -121,7 +121,7 @@ return {
 		{
 			name = "singRIGHT-knux",
 			prefix = "boy ttt/2right",
-			offsets = { -2.0, 29.0 },
+			offsets = { -20.42661819458008, 42.67018624898047 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -129,7 +129,7 @@ return {
 		{
 			name = "singLEFTmiss-knux",
 			prefix = "boy ttt/m left",
-			offsets = { 250.0, 79.0 },
+			offsets = { 681.8314293267206, 508.770039001666 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -137,7 +137,7 @@ return {
 		{
 			name = "singDOWNmiss-knux",
 			prefix = "boy ttt/2m down",
-			offsets = { 9.0, 18.0 },
+			offsets = { 335.6529869105667, 369.9510326540098 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -145,7 +145,7 @@ return {
 		{
 			name = "singUPmiss-knux",
 			prefix = "boy ttt/2m up",
-			offsets = { 209.0, 113.0 },
+			offsets = { 757.5330551147462, 632.7396416356787 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -153,7 +153,7 @@ return {
 		{
 			name = "singRIGHTmiss-knux",
 			prefix = "boy ttt/m right",
-			offsets = { -36.0, 65.0 },
+			offsets = { 277.12309104553424, 476.7474857484922 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

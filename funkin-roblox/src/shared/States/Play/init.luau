@@ -1299,7 +1299,7 @@ function Play:processInputQueue()
 end
 
 -- notes a player is meant to leave alone: VS Sonic.exe's phantom notes, Vs Tricky's fire and halo notes
-local BOT_AVOIDS = { phantomnote = true, trickyhell = true, trickydeath = true }
+local BOT_AVOIDS = { phantomnote = true, trickyhell = true, trickydeath = true, unoffredring = true }
 
 -- Botplay (the pause menu): every note the player should hit is hit right on time, held to its end,
 -- the ring notes too; the notes in BOT_AVOIDS are left alone

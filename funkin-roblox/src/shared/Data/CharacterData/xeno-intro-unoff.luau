@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/xenointro",
 	scale = 1,
 	flipX = false,
-	offsets = { 218.25, 209.5 },
-	cameraOffsets = { -68.25, -309.5 },
+	offsets = { 223.13737360141238, 358.9950607219012 },
+	cameraOffsets = { -73.13737360141238, -458.9950607219012 },
 	danceEvery = 2,
 	singTime = 6,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "intro xeno export/left_intro",
-			offsets = { 0.0, -147.0 },
+			offsets = { 0.0, -145.3735300604254 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "intro xeno export/up_intro",
-			offsets = { 0.0, -1.0 },
+			offsets = { 0.0, -1.3500000000000014 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "dialogue",
 			prefix = "intro xeno export/Sex copia",
-			offsets = { 19.0, -88.0 },
+			offsets = { 38.29949440564957, -19.033001691102967 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

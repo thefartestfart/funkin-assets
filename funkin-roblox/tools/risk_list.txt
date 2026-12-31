@@ -25,3 +25,7 @@ images/unoff_characters_lookalike_7.png  # Yourself, Lookalike: red stains on th
 images/unoff_characters_lookalike_8.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
 images/unoff_characters_lookalike_9.png  # Yourself, Lookalike: red stains on the shirt (could read as blood)
 audio/songs_too-slow-unofficial_Mix.ogg  # Too Slow: Roblox rejected the Rerun port's Too Slow music before
+images/shared_unoff_exe_black_sun_k_1.png  # Black Sun stage: Knuckles lying dead (no blood shown)
+images/shared_unoff_exe_black_sun_t_1.png  # Black Sun stage: Tails' rotting corpse sitting (no blood shown)
+images/shared_unoff_hog_bg_evil_hogwaterfall_1.png  # Manual Blast's scorched stage: dark red waterfalls that can read as blood
+images/shared_unoff_hog_bg_evil_hogwaterfall_2.png  # (same waterfall, second page)

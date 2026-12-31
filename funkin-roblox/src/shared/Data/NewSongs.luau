@@ -2,6 +2,11 @@
 -- badge, whatever difficulty is picked (a song without that difficulty plays its own first one).
 -- Change this list for each update.
 return {
+	"faker-unofficial",
+	"black-sun-unofficial",
+	"hedge-unofficial",
+	"manual-blast-unofficial",
+	"hollow-unofficial",
 	"cycles-unofficial",
 	"hellbent-unofficial",
 	"fate-unofficial",

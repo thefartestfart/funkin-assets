@@ -2103,4 +2103,34 @@ return {
 		},
 		popupsHidden = true,
 	},
+	unoffglitch = {
+		id = "unoffglitch",
+		fallback = "funkin",
+		note = {
+			atlas = "notekinds/unoffglitch/glitch-note",
+			scale = 0.7,
+			pixel = false,
+			animated = true,
+			prefixes = { "purple", "blue", "green", "red" },
+		},
+		countdown = {
+			sounds = { "", "", "", "" },
+			hidden = true,
+		},
+	},
+	unoffredring = {
+		id = "unoffredring",
+		fallback = "funkin",
+		note = {
+			atlas = "notekinds/unoffredring/red-ring",
+			scale = 0.7,
+			pixel = false,
+			animated = false,
+			prefixes = { "purple", "blue", "green", "red" },
+		},
+		countdown = {
+			sounds = { "", "", "", "" },
+			hidden = true,
+		},
+	},
 }

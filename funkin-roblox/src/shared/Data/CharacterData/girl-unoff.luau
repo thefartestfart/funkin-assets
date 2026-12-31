@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/unofficialGIRL",
 	scale = 1.1,
 	flipX = false,
-	offsets = { 115.47619047619047, 284.4761904761905 },
-	cameraOffsets = { -15.476190476190467, -404.4761904761905 },
+	offsets = { 130.47054763067337, 303.23278862169934 },
+	cameraOffsets = { -30.470547630673366, -423.23278862169934 },
 	danceEvery = 1,
 	singTime = 4,
 	healthIcon = {
@@ -17,7 +17,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 0.0, 4.545454545454545 },
+			offsets = { 0.0, 8.33925880069336 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { -3.6363636363636362, 5.454545454545454 },
+			offsets = { -6.772502552379262, 9.831744273913682 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { -3.6363636363636362, 9.09090909090909 },
+			offsets = { -6.772502552379262, 17.598063964964815 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 0.0, 11.818181818181817 },
+			offsets = { 0.0, 22.685476157569575 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -67,7 +67,7 @@ return {
 		{
 			name = "youdoit",
 			prefix = "doit",
-			offsets = { 0.0, 5.454545454545454 },
+			offsets = { 0.0, 9.820803722155869 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -75,7 +75,7 @@ return {
 		{
 			name = "sad",
 			prefix = "sob",
-			offsets = { -2.727272727272727, -1.8181818181818181 },
+			offsets = { -5.890639426491475, -4.782061495088859 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -83,7 +83,7 @@ return {
 		{
 			name = "cheer",
 			prefix = "hey",
-			offsets = { -2.727272727272727, 10.909090909090908 },
+			offsets = { -5.890639426491475, 13.321627210316414 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -91,7 +91,7 @@ return {
 		{
 			name = "combo50",
 			prefix = "cheer50",
-			offsets = { 0.0, 17.27272727272727 },
+			offsets = { -3.1499999999999986, 14.217209551962618 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -99,7 +99,7 @@ return {
 		{
 			name = "combo200",
 			prefix = "cheer200",
-			offsets = { 0.0, 0.0 },
+			offsets = { 0.0, -2.538308315752926 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

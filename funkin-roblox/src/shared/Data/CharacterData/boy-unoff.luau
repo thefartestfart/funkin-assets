@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/boyUnofficial",
 	scale = 0.7,
 	flipX = true,
-	offsets = { 265.29411764705884, 371.5 },
-	cameraOffsets = { -425.29411764705884, -501.5 },
+	offsets = { 150.69112769516394, 311.87957573393743 },
+	cameraOffsets = { -310.6911276951639, -441.87957573393743 },
 	danceEvery = 2,
 	singTime = 5.99999999999999,
 	healthIcon = {

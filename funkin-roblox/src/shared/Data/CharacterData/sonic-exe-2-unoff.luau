@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/atlasxeno",
 	scale = 0.9,
 	flipX = false,
-	offsets = { -62.10526315789474, 313.7631578947368 },
-	cameraOffsets = { -157.89473684210526, -403.7631578947368 },
+	offsets = { 131.81408301275783, 484.6479188561729 },
+	cameraOffsets = { -351.8140830127578, -574.647918856173 },
 	danceEvery = 2,
 	singTime = 8,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 255.55555555555554, -1.1111111111111112 },
+			offsets = { 245.84940739292003, 80.5207087248977 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { -13.333333333333332, -6.666666666666666 },
+			offsets = { -15.25143039729058, 208.94549399580222 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 0.0, 122.22222222222221 },
+			offsets = { -18.562567496668755, 123.36896638523335 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { -3.333333333333333, -3.333333333333333 },
+			offsets = { 199.4990636451092, 61.65391576941921 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "laugh",
 			prefix = "laugh",
-			offsets = { -15.555555555555555, -18.88888888888889 },
+			offsets = { 33.126783237263474, 128.70954411792596 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -65,7 +65,7 @@ return {
 		{
 			name = "idle-alt",
 			prefix = "madidle",
-			offsets = { -128.88888888888889, -77.77777777777777 },
+			offsets = { -122.22474411591485, -67.76141928706768 },
 			frameRate = 24,
 			looped = true,
 			animType = "symbol",
@@ -73,7 +73,7 @@ return {
 		{
 			name = "singLEFT-alt",
 			prefix = "madleft",
-			offsets = { 155.55555555555554, 36.666666666666664 },
+			offsets = { 153.33650230122083, 115.17664698354861 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -81,7 +81,7 @@ return {
 		{
 			name = "singDOWN-alt",
 			prefix = "maddown",
-			offsets = { -1.1111111111111112, -84.44444444444444 },
+			offsets = { -4.25725356635974, 97.89527220056253 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -89,7 +89,7 @@ return {
 		{
 			name = "singUP-alt",
 			prefix = "madup",
-			offsets = { 57.77777777777778, 164.44444444444443 },
+			offsets = { 62.347806894514044, 160.86123694230497 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -97,7 +97,7 @@ return {
 		{
 			name = "singRIGHT-alt",
 			prefix = "madright",
-			offsets = { -131.11111111111111, -85.55555555555556 },
+			offsets = { -103.43760823258788, -51.07202787539236 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -105,7 +105,7 @@ return {
 		{
 			name = "laugh-alt",
 			prefix = "madlaugh",
-			offsets = { -15.555555555555555, -92.22222222222221 },
+			offsets = { 106.17118542155431, -7.313500233295102 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -113,7 +113,7 @@ return {
 		{
 			name = "die",
 			prefix = "justdie",
-			offsets = { -67.77777777777777, -45.55555555555556 },
+			offsets = { -5.603040966056533, 1.3897549615217173 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

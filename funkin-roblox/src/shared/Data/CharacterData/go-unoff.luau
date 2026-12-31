@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/lordx/characters/go",
 	scale = 1.44,
 	flipX = false,
-	offsets = { 546.311475409836, 768.639344262295 },
-	cameraOffsets = { -1281.311475409836, -1148.639344262295 },
+	offsets = { -71.9634509477459, 659.9133554927639 },
+	cameraOffsets = { -663.0365490522541, -1039.913355492764 },
 	danceEvery = 2,
 	singTime = 8,
 	healthIcon = {

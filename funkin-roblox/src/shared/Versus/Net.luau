@@ -161,7 +161,7 @@ end
 -- the song asks the bot for its hits as the other side's notes come up (see Play's versus code)
 -- the bot's fair score, out of 1,000,000 like the players' (Play/Versus.luau): points out of the
 -- best its side's chart allows
-local BOT_NO_POINTS = { phantomnote = true, trickyhell = true, trickydeath = true, ringnote = true }
+local BOT_NO_POINTS = { phantomnote = true, trickyhell = true, trickydeath = true, ringnote = true, unoffredring = true, unoffglitch = true, unoffoptional = true }
 local BOT_POINTS = { sick = 500, good = 300, bad = 100 }
 local function botNotePoints(n: any): number
 	if n.kind and BOT_NO_POINTS[n.kind] then

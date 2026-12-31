@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/eggman",
 	scale = 1.3,
 	flipX = false,
-	offsets = { 92.3913043478261, 150.0 },
-	cameraOffsets = { 57.60869565217391, -250.0 },
+	offsets = { 141.51607357257086, 385.48916609459764 },
+	cameraOffsets = { 8.48392642742914, -485.48916609459764 },
 	danceEvery = 2,
 	singTime = 6.99999999999999,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 123.84615384615384, 36.92307692307692 },
+			offsets = { 115.79540780871532, 33.959307492037226 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { 63.07692307692307, 0.7692307692307692 },
+			offsets = { 53.026177039484566, 97.11923076923077 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 41.53846153846154, 216.15384615384616 },
+			offsets = { 36.13771550102303, 236.99007672280646 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { 3.0769230769230766, 44.61538461538461 },
+			offsets = { 5.876177039484565, 42.620139375500955 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "laugh",
 			prefix = "risa",
-			offsets = { 61.53846153846153, 262.3076923076923 },
+			offsets = { 49.53771550102302, 639.9439228766527 },
 			frameRate = 30,
 			looped = false,
 			animType = "symbol",

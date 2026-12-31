@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/characters/knux",
 	scale = 1.5,
 	flipX = false,
-	offsets = { 61.0, 179.0 },
-	cameraOffsets = { 89.0, -279.0 },
+	offsets = { 147.14522880811055, 319.40375408860405 },
+	cameraOffsets = { 2.854771191889455, -419.40375408860405 },
 	danceEvery = 2,
 	singTime = 5.99999999999999,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 112.0, -7.333333333333333 },
+			offsets = { 112.83879648912698, 66.48539967934292 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -33,7 +33,7 @@ return {
 		{
 			name = "singDOWN",
 			prefix = "down",
-			offsets = { 22.0, -6.0 },
+			offsets = { 18.87848567701876, 73.49145054221154 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singUP",
 			prefix = "up",
-			offsets = { 29.333333333333332, 117.33333333333333 },
+			offsets = { 10.751928877582152, 159.65206634600958 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -49,7 +49,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { -12.0, 2.6666666666666665 },
+			offsets = { 42.14759269000497, 18.95715610800932 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",

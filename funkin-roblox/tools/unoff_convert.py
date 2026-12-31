@@ -163,7 +163,7 @@ def copy_atlas(path):
 
 def atlas_info(dst):
     """(labels on the main timeline, the main timeline's whole box (x0, y0, w, h), symbol names)"""
-    anim = load(os.path.join(dst, "Animation.json"))
+    anim = B.shorten_keys(load(os.path.join(dst, "Animation.json")))  # (M3D matrices as MX, like the build reads them)
     sizes = {}
     for fn in os.listdir(dst):
         if fn.startswith("spritemap") and fn.endswith(".json"):
@@ -271,10 +271,12 @@ def convert_char(psych, player=False):
     if atlas:
         rel, dst = copy_atlas(img)
         labels, (bx, by, fw, fh), symbols, box, spans, main_tl = atlas_info(dst)
+        whole = (bx, by, fw, fh)  # the main timeline's box: the port's frame box (Animate bounds)
+        ix, iy = bx, by
         use_labels = all(a["name"] in labels for a in anims_in)
         if use_labels and idle["name"] in spans:
             # (the box of the idle's own frames: the pose it is made with)
-            fw, fh = box(main_tl, spans[idle["name"]])[2:]
+            ix, iy, fw, fh = box(main_tl, spans[idle["name"]])
         if not use_labels:
             # symbols played on their own: each is drawn from its own box's corner in the port
             shifts = {}
@@ -283,9 +285,16 @@ def convert_char(psych, player=False):
                     b = box(symbols[a["name"]]["TL"])
                     shifts[a["name"]] = (b[0], b[1])
             b = box(symbols[idle["name"]]["TL"]) if idle["name"] in symbols else (0, 0, fw, fh)
-            fw, fh = b[2], b[3]
+            ix, iy, fw, fh = b
         gx = (pos[0] + fw / 2) / (1 + scale)
         gy = pos[1] / (1 + scale) + fh / 2
+        # the port stands an atlas character by its whole box (width / 2, height) and draws the pieces from
+        # that box's corner; the formula above is for the idle pose's own box, so the difference goes in
+        # (symbols are drawn from their own box's corner; frame labels from the whole box's)
+        # (measured on Hedge's Hog and Boy against the mod's video: the difference counts 1 / (1 + scale), like
+        # the formula's own terms)
+        gx += ((whole[2] - fw) / 2 + (0 if shifts is not None else whole[0] - ix)) / (1 + scale)
+        gy += ((whole[3] - fh) + (0 if shifts is not None else whole[1] - iy)) / (1 + scale)
         mid_x, mid_y = pos[0], pos[1]
     else:
         rel, _, _ = copy_image(img, sparrow=True)
@@ -365,12 +374,153 @@ def hx_array(text, var):
     body = re.sub(r"\bfalse\b", "False", body)
     body = re.sub(r"\bnull\b", "None", body)
     body = re.sub(r"\}\s*\n\s*\{", "},{", body)
+    # simple sums inside lists (position: [-1050 + 250, -450])
+    num = r"-?\d+(?:\.\d+)?"
+    while True:
+        b2 = re.sub(rf"(?<![\w.])({num})\s*([+\-*/])\s*(\d+(?:\.\d+)?)(?![\w.])",
+                    lambda m: repr(eval(m.group(0))), body, count=1)
+        if b2 == body:
+            break
+        body = b2
     return ast.literal_eval(body)
+
+
+def atlas_sparrow(path, anims, max_frames=36, scale=1.0, budget=20_000_000):
+    """an Animate atlas stage prop drawn as a Sparrow sheet: anims = [(name, symbol or label, fps, loop)].
+    Each frame is drawn from the spritemaps (pieces placed by their matrices) and cut to its own box;
+    frameX/frameY keep them in one shared box. Returns (rel, sparrow anim list, shared box x0, y0)."""
+    arel, dst = copy_atlas(path)
+    labels, _, symbols, box, spans, main = atlas_info(dst)
+    sheets, pieces_of = {}, {}
+    for fn in sorted(os.listdir(dst)):
+        if fn.startswith("spritemap") and fn.endswith(".json"):
+            img = Image.open(os.path.join(dst, fn[:-5] + ".png")).convert("RGBA")
+            for sp in (x["SPRITE"] for x in load(os.path.join(dst, fn))["ATLAS"]["SPRITES"]):
+                crop = img.crop((sp["x"], sp["y"], sp["x"] + sp["w"], sp["y"] + sp["h"]))
+                if sp.get("rotated"):
+                    crop = crop.rotate(90, expand=True)
+                pieces_of[sp["name"]] = crop
+    frames = []  # (name, image, x0, y0)
+    out_anims = []
+    for name, sym, fps, loop in anims:
+        if sym in spans:
+            tl, idxs = main, list(spans[sym])
+        else:
+            tl = symbols[sym]["TL"]
+            idxs = list(range(max(1, B.timeline_length(tl))))
+        step = max(1, math.ceil(len(idxs) / max_frames))
+        idxs = idxs[::step]
+        for k, i in enumerate(idxs):
+            pcs = []
+            B.flatten_timeline(tl, i, symbols, [scale, 0, 0, scale, 0, 0], 1.0, (1.0, 1.0, 1.0), pcs, set())
+            x0 = y0 = math.inf
+            x1 = y1 = -math.inf
+            for pn, m, *_ in pcs:
+                if pn not in pieces_of:
+                    continue
+                w, h = pieces_of[pn].size
+                for px, py in ((0, 0), (w, 0), (0, h), (w, h)):
+                    x, y = m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5]
+                    x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+            if x0 == math.inf:
+                continue
+            x0, y0 = math.floor(x0), math.floor(y0)
+            canvas = Image.new("RGBA", (max(1, math.ceil(x1) - x0), max(1, math.ceil(y1) - y0)))
+            for pn, m, a, *_ in pcs:
+                pic = pieces_of.get(pn)
+                if pic is None:
+                    continue
+                # inverse of [m0 m2 m4; m1 m3 m5] shifted by the box corner
+                det = m[0] * m[3] - m[1] * m[2]
+                if abs(det) < 1e-9:
+                    continue
+                ia, ib, ic, id_ = m[3] / det, -m[2] / det, -m[1] / det, m[0] / det
+                tx, ty = m[4] - x0, m[5] - y0
+                layer = pic.transform(canvas.size, Image.AFFINE,
+                                      (ia, ib, -(ia * tx + ib * ty), ic, id_, -(ic * tx + id_ * ty)),
+                                      resample=Image.BILINEAR)
+                if a < 1:
+                    layer.putalpha(layer.getchannel("A").point(lambda v, a=a: int(v * a)))
+                canvas.alpha_composite(layer)
+            bb = canvas.getbbox()
+            if not bb:
+                continue
+            canvas = canvas.crop(bb)
+            frames.append((f"{name}{k:04d}", canvas, x0 + bb[0], y0 + bb[1]))
+            if sum(f[1].width * f[1].height for f in frames) > budget:
+                shutil.rmtree(dst, ignore_errors=True)
+                return None, "big", 0, 0
+        out_anims.append({"name": name, "prefix": name, "fps": fps / step,
+                          "loop": loop})
+    if not frames:
+        return None, [], 0, 0
+    if sum(f[1].width * f[1].height for f in frames) > budget:
+        return None, "big", 0, 0
+    ux0 = min(f[2] for f in frames)
+    uy0 = min(f[3] for f in frames)
+    uw = max(f[2] + f[1].width for f in frames) - ux0
+    uh = max(f[3] + f[1].height for f in frames) - uy0
+    # shelf pack, 4096 wide at most
+    width = min(4096, max(max(f[1].width for f in frames), int(math.sqrt(sum(f[1].width * f[1].height for f in frames)) * 1.2)))
+    x = y = row = 0
+    places = []
+    for f in frames:
+        w, h = f[1].size
+        if x + w > width:
+            x, y, row = 0, y + row + 2, 0
+        places.append((x, y))
+        x += w + 2
+        row = max(row, h)
+    sheet = Image.new("RGBA", (width, y + row))
+    xml = ['<?xml version="1.0" encoding="utf-8"?>', '<TextureAtlas imagePath="sheet.png">']
+    for (n, im, fx, fy), (px, py) in zip(frames, places):
+        sheet.paste(im, (px, py))
+        xml.append(f'<SubTexture name="{n}" x="{px}" y="{py}" width="{im.width}" height="{im.height}" '
+                   f'frameX="{-(fx - ux0)}" frameY="{-(fy - uy0)}" frameWidth="{uw}" frameHeight="{uh}"/>')
+    xml.append("</TextureAtlas>")
+    rel = arel.rstrip("/") + "_sheet"
+    os.makedirs(os.path.dirname(os.path.join(OUT, "images", rel)), exist_ok=True)
+    sheet.save(os.path.join(OUT, "images", rel + ".png"))
+    with open(os.path.join(OUT, "images", rel + ".xml"), "w", encoding="utf-8") as f:
+        f.write("\n".join(xml))
+    shutil.rmtree(dst, ignore_errors=True)
+    return rel, out_anims, ux0, uy0
 
 
 def make_prop(sp, z, prefix="p", flip=False, visible=None):
     """one picture of a stage script: { path, position | x/y, scale, scroll, animation, alpha... }"""
     path = sp.get("path")
+    if sp.get("isAtlas"):
+        # an Animate atlas prop (BackgroundSprite isAtlas): drawn as a Sparrow sheet
+        anims = [(a["name"], a.get("prefix") or a["name"], a.get("fps", 24), bool(a.get("looped", a.get("loop", False))))
+                 for a in sp.get("animation") or []]
+        sc = sp.get("scale") or [1, 1]
+        sx, sy = (sc[0], sc[1]) if isinstance(sc, list) else (sc, sc)
+        r = 1.0
+        rel, anims_out, ux0, uy0 = atlas_sparrow(path, anims)
+        if anims_out == "big":
+                # too big for Roblox (Hedge's hill): only its starting animation, fewer frames, half size
+                keep = [a for a in anims if a[0] == (sp.get("start") or anims[-1][0])]
+                r = 0.5
+                rel, anims_out, ux0, uy0 = atlas_sparrow(path, keep, max_frames=12, scale=r)
+        if not rel:
+            return None
+        ux0, uy0 = ux0 / r, uy0 / r
+        sx, sy = sx / r * 1.0, sy / r * 1.0
+        x, y = sp.get("position", [0, 0])[:2]
+        scroll = sp.get("scroll") or [1, 1]
+        start = sp.get("start") or anims_out[-1]["name"]
+        px, py = x + ux0 * sx * r, y + uy0 * sy * r
+        prop = {"name": sp.get("tag") or sp.get("name") or f"{prefix}{z}", "assetPath": rel,
+                "position": [px, py], "scroll": scroll, "zIndex": z, "scale": [sx, sy],
+                "animType": "sparrow", "startingAnimation": start,
+                "animations": [{"name": a["name"], "prefix": a["prefix"], "frameRate": a["fps"], "looped": a["loop"]}
+                               for a in anims_out]}
+        if sp.get("alpha", 1) != 1 or visible is False:
+            prop["alpha"] = 0 if visible is False else sp["alpha"]
+        if flip:
+            prop["flipX"] = True
+        return prop
     animated = bool(sp.get("animation") or sp.get("animated"))
     rel, w, h = copy_image(path, sparrow=animated)
     if not rel:
@@ -592,9 +742,14 @@ def convert_song(spec):
             if n[2]:
                 e["l"] = n[2]
             kind = n[3] if len(n) > 3 and isinstance(n[3], str) else ""
-            k = {"Static Note": "staticnote", "Phantom Note": "phantomnote", "Ring Note": "ringnote",
-                 "Alt Animation": "Alt Animation", "No Animation": "noanim",
-                 "FakeNote": "phantomnote"}.get(kind)
+            kmap = {"Static Note": "staticnote", "Phantom Note": "phantomnote", "Ring Note": "ringnote",
+                    "Alt Animation": "Alt Animation", "No Animation": "noanim",
+                    "FakeNote": "phantomnote", **spec.get("kinds", {})}
+            k = kmap.get(kind)
+            if k == "-":
+                continue  # a note kind the song hides and never asks for (Hedge's Fake Note)
+            if k == "":
+                kind = ""  # plays as a plain note
             if k:
                 e["k"] = k
             elif kind == "Hey!":
@@ -872,7 +1027,7 @@ save("data/levels/unofficialstory.json", {
     "songs": ["too-slow-unofficial", "you-cant-run-unofficial", "triple-trouble-unofficial",
               "final-escape-unofficial", "yourself-unofficial"],
     "background": "#000000", "titleAsset": "storymenu/titles/unofficialstory", "props": []})
-print("characters", sorted(CHAR_DONE))
+
 
 # =================================================================== batch 2 (patch al)
 # Cycles, Hellbent, Fate, Gotta Go (LORD X) and Godspeed (EXE). Each song's first stage and its main
@@ -1011,5 +1166,139 @@ convert_song({"key": "godspeed", "id": "godspeed-unofficial", "name": "Godspeed 
 save("data/levels/unofficiallordx.json", {
     "version": "1.0.0", "name": "LORD X (UNOFFICIAL)", "visible": False,
     "songs": ["cycles-unofficial", "hellbent-unofficial", "fate-unofficial", "gotta-go-unofficial", "godspeed-unofficial"],
+    "background": "#000000", "titleAsset": "storymenu/titles/unofficialstory", "props": []})
+
+
+
+# ================================================================== batch 3 (patch am)
+def bg_defs(defs, skip=()):
+    """a BackgroundSprite list (Haxe) as (back, front) props: backdrop entries become moving copies,
+    layer 'top' and front go in front"""
+    back, front = [], []
+    for i, sp in enumerate(defs):
+        if not sp or sp.get("path") in skip:
+            continue
+        to = front if (sp.get("front") or sp.get("layer") == "top") else back
+        if sp.get("backdrop"):
+            sc = sp.get("scale") or [1, 1]
+            sx = sc[0] if isinstance(sc, list) else sc
+            sc_r = (sp.get("scroll") or [1, 1])[0]
+            vx = (sp["backdrop"][1] or [0, 0])[0] if len(sp["backdrop"]) > 1 else 0
+            x, y = sp.get("position", [0, 0])[:2]
+            to += backdrop(f"bd{len(back) + len(front)}", sp["path"], y, sx, sc_r, vx, sp.get("alpha", 1), x=x - 2000)
+            continue
+        p = make_prop(sp, 0)
+        if p:
+            to.append(p)
+    return back, front
+
+
+def lua_defs(text, var, folder, default_scale=2):
+    """a Lua stage's picture list ({name, path, x, y, scroll, scale, front}) as BackgroundSprite-like dicts"""
+    out = []
+    for e in hx_array(text, var):
+        s = e.get("scale", default_scale)
+        out.append({"name": e["name"], "path": folder + e["path"], "x": e.get("x", 0), "y": e.get("y", 0),
+                    "scaleX": e.get("scaleX", s), "scaleY": e.get("scaleY", s),
+                    "scrollX": e.get("scroll", 1), "scrollY": e.get("scroll", 1),
+                    "front": e.get("front", False), "alpha": e.get("alpha", 1)})
+    return out
+
+
+def common_events(t, n, v1, v2):
+    if n == "Alt Idle Animation":
+        return [("idleSuffix", v1, v2)]
+    if n == "attack":
+        return [("Play Animation", "attack", "dad")]
+    return None
+
+
+use_folder("EXE")
+# ---- Faker: stages/faker.hx (the sky, the backdrop clouds, the foreground and its glow)
+hx = stage_script("exe/stages/faker.hx")
+st, slots = positions("exe/stages/faker.json", None)
+b, f = bg_defs(hx_array(hx, "faker"))
+stage_file("fakerUnoff", "Faker (Unofficial)", st["defaultZoom"], b, f, slots)
+
+
+def faker_events(t, n, v1, v2):
+    if n == "transform":
+        return [("singSuffix", "dad", "-final"), (n, v1, v2)]
+    return common_events(t, n, v1, v2)
+
+
+convert_song({"key": "faker", "id": "faker-unofficial", "name": "Faker (Unofficial)", "stage": "fakerUnoff",
+              "rewrite": faker_events,
+              "chars": {"boy": convert_char("bf-faker", player=True), "dad": convert_char("faker"),
+                        "girl": convert_char("gf-faker")}})
+
+# ---- Black Sun: stages/exe.lua (cambiarsolxd lowers the sun: a second stage)
+lua = stage_script("exe/stages/exe.lua")
+st, slots = positions("exe/stages/exe.json", None)
+defs = lua_defs(lua, "exe", "black sun/")
+b, f = split_front(defs)
+stage_file("blackSunUnoff", "Black Sun (Unofficial)", 0.45, b, f, slots)
+b, f = split_front([dict(d, y=-1400) if d["name"] in ("6", "7") else d for d in defs])
+stage_file("blackSun2Unoff", "Black Sun (Unofficial, 2)", 0.45, b, f, slots)
+
+
+def black_sun_events(t, n, v1, v2):
+    if n == "cambiarsolxd":
+        return [("ChangeStage", "blackSun2Unoff", ""), (n, v1, v2)]
+    return common_events(t, n, v1, v2)
+
+
+convert_song({"key": "black-sun", "id": "black-sun-unofficial", "name": "Black Sun (Unofficial)", "stage": "blackSunUnoff",
+              "rewrite": black_sun_events, "kinds": {"Sustain Animation": ""},
+              "chars": {"boy": convert_char("bf-exe", player=True), "dad": convert_char("exe"),
+                        "girl": convert_char("gf-exe")}})
+
+# ---- Hedge and Manual Blast: stages/hog.hx (hogBG; Manual Blast's mbscorched switches to scorchedBG)
+use_folder("HOG")
+hx = stage_script("hog/stages/hog.hx")
+st, slots = positions("hog/stages/hog.json", None)
+b, f = bg_defs(hx_array(hx, "hogBG"))
+stage_file("hogUnoff", "Hedge (Unofficial)", st["defaultZoom"], b, f, slots)
+b, f = bg_defs(hx_array(hx, "scorchedBG"))
+stage_file("hogScorchedUnoff", "Manual Blast (Unofficial, scorched)", st["defaultZoom"], b, f, slots)
+HOG_KINDS = {"Fake Note": "unofffake", "Miss Note": "unoffoptional", "Glitch Note": "unoffglitch", "Red Ring": "unoffredring",
+             "Yellow Ring": "", "Glitch Anim": ""}
+for nk, pic in (("unoffglitch", "glitch-note"), ("unoffredring", "red-ring")):
+    d = os.path.join(OUT, "images", "notekinds", nk)
+    os.makedirs(d, exist_ok=True)
+    to_png(os.path.join(SM, "images", "noteSkins", pic + ".webp"), os.path.join(d, pic + ".png"))
+    shutil.copyfile(os.path.join(SM, "images", "noteSkins", pic + ".xml"), os.path.join(d, pic + ".xml"))
+    save(f"data/notestyles/{nk}.json", {"version": "1.0.0", "name": nk, "fallback": "funkin",
+                                        "assets": {"note": {"assetPath": f"notekinds/{nk}/{pic}", "scale": 0.7,
+                                                            "animated": nk == "unoffglitch",
+                                                            "data": {"left": {"prefix": "purple"}, "down": {"prefix": "blue"},
+                                                                     "up": {"prefix": "green"}, "right": {"prefix": "red"}}}}})
+
+
+def mb_events(t, n, v1, v2):
+    if n == "sexxxxxx" and v1 == "mbscorched":
+        return [("ChangeStage", "hogScorchedUnoff", ""), (n, v1, v2)]
+    return common_events(t, n, v1, v2)
+
+
+hog_chars = {"boy": convert_char("bfh", player=True), "dad": convert_char("hog"), "girl": convert_char("gfh")}
+convert_song({"key": "hedge", "id": "hedge-unofficial", "name": "Hedge (Unofficial)", "stage": "hogUnoff",
+              "rewrite": common_events, "kinds": HOG_KINDS, "chars": hog_chars})
+convert_song({"key": "manual-blast", "id": "manual-blast-unofficial", "name": "Manual Blast (Unofficial)",
+              "stage": "hogUnoff", "rewrite": mb_events, "kinds": HOG_KINDS, "chars": hog_chars})
+
+# ---- Hollow: stages/hollow.hx (False Sonic and the robot come in with its script)
+use_folder("DEVOID")
+hx = stage_script("devoid/stages/hollow.hx")
+st, slots = positions("devoid/stages/hollow.json", None)
+b, f = bg_defs(hx_array(hx, "bg"), skip=("hollow/FalseSonicBro", "hollow/falsebot"))
+stage_file("hollowUnoff", "Hollow (Unofficial)", st["defaultZoom"], b, f, slots, girl_hidden=True)
+convert_song({"key": "hollow", "id": "hollow-unofficial", "name": "Hollow (Unofficial)", "stage": "hollowUnoff",
+              "rewrite": common_events,
+              "chars": {"boy": "boy-unoff", "dad": convert_char("devoid"), "girl": ""}})
+
+save("data/levels/unofficialexe3.json", {
+    "version": "1.0.0", "name": "SONIC.EXE (UNOFFICIAL)", "visible": False,
+    "songs": ["faker-unofficial", "black-sun-unofficial", "hedge-unofficial", "manual-blast-unofficial", "hollow-unofficial"],
     "background": "#000000", "titleAsset": "storymenu/titles/unofficialstory", "props": []})
 print("characters", sorted(CHAR_DONE))

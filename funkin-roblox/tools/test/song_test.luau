@@ -483,6 +483,12 @@ local function step(seconds)
 		end
 		runService.RenderStepped:Fire(1 / 60)
 		-- GODMODE=1: the health never drops below half, so a long song can be looked at to its end
+		-- HIDEPROPS=1: the stage's pictures hidden, to see the characters alone
+		if process.env.HIDEPROPS and current and current.stage and current.stage.props then
+			for _, pr in current.stage.props do
+				pr.visible = false
+			end
+		end
 		if process.env.GODMODE and current and current.health then
 			current.health = math.max(current.health, 1)
 		end
@@ -758,6 +764,25 @@ local function chars()
 			local part = c.curPart
 			local fr = if part and part.animIndex then "#" .. tostring(part.animIndex) .. (if part.paused then "p" else "") else ""
 			table.insert(parts, slot .. "=" .. c.charId .. "(" .. kind .. (if anim ~= "" then ":" .. anim .. fr else "") .. ")")
+			if process.env.CHARPOS then
+				local pt = c.curPart
+				local g = pt and pt.gui
+				local nvis = 0
+				local firstPos = ""
+				for _, d in (pt and pt._labels) or {} do
+					if d.Visible then
+						nvis += 1
+						if firstPos == "" then
+							local P, S = d.Position, d.Size
+							firstPos = string.format("pos=%.3f,%.3f size=%.3f,%.3f", P.X.Scale, P.Y.Scale, S.X.Scale, S.Y.Scale)
+						end
+					end
+				end
+				nvis = nvis -- (keep)
+				table.insert(parts, firstPos)
+				table.insert(parts, string.format("[x=%s y=%s a=%s vis=%s tf=%s pieces=%d gvis=%s gpos=%s gsize=%s data=%s]", tostring(c.x), tostring(c.y), tostring(c.alpha), tostring(c.visible),
+					tostring(pt and pt.timelineFrame), nvis, tostring(g and g.Visible), tostring(g and g.Position), tostring(g and g.Size), tostring(pt and pt.data ~= nil)))
+			end
 		end
 	end
 	return " chars=" .. table.concat(parts, ",")

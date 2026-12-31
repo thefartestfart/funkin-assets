@@ -21,6 +21,12 @@ Usage (most people just double-click upload_to_roblox.bat):
     python upload_to_roblox.py --only audio
     python upload_to_roblox.py --dry-run
 
+Only the Vs Sonic.exe Unofficial content, to any account you pick (upload_unofficial_exe.bat):
+    python upload_to_roblox.py --match unoff --ask-account --progress upload_progress_unofficial.json
+        --luau AssetIds_unofficial.luau --rejected-out rejected_assets_unofficial.txt
+    Paste AssetIds_unofficial.luau into ReplicatedStorage > Funkin > AssetIdsUnofficial: its IDs are
+    used in place of AssetIds' for those files.
+
 A second account with its own IDs, kept apart from the main ones
 (upload_to_secret_account.bat does this):
     python upload_to_roblox.py --user 123 --progress upload_progress_secret.json
@@ -805,6 +811,23 @@ def write_luau(path: str, ids: dict[str, dict[str, str]], all_names: dict[str, l
 # --------------------------------------------------------------------------- main
 
 def ask_creator(args, progress: dict) -> dict:
+    if getattr(args, "ask_account", False) and not (args.group or args.user):
+        # any account: asked every run, with last time's one offered
+        saved = progress.get("creator")
+        last = ""
+        if isinstance(saved, dict) and saved:
+            last = ("g" if "groupId" in saved else "") + str(list(saved.values())[0])
+        while True:
+            hint = f" (press Enter for {last}, last time's)" if last else ""
+            raw = input(f"Which Roblox account? Its user ID (the number in its profile link), "
+                        f"or g123456 for a group{hint}: ").strip()
+            if not raw and last:
+                return saved
+            if re.fullmatch(r"\d+", raw):
+                return {"userId": raw}
+            if re.fullmatch(r"[gG]\d+", raw):
+                return {"groupId": raw[1:]}
+            print("That should be only digits, like 123456789.")
     if args.group:
         return {"groupId": str(args.group)}
     if args.user:
@@ -1000,6 +1023,9 @@ def main(argv=None) -> int:
     p.add_argument("--only", choices=["images", "audio", "cutscenes_hq"],
                    help="upload only one kind (cutscenes_hq: the high quality cutscene pictures, "
                         "which are only sent when asked for)")
+    p.add_argument("--match", help="only files whose name contains this (regex, any case), e.g. unoff")
+    p.add_argument("--ask-account", action="store_true",
+                   help="ask which account to upload to (last time's offered), instead of the main one")
     p.add_argument("--batch", type=int, default=BATCH_SIZE, help="files at once (default 50)")
     p.add_argument("--retry-failed", action="store_true",
                    help="also send again files Roblox's moderation rejected (off by default: "
@@ -1067,6 +1093,10 @@ def main(argv=None) -> int:
         fresh = True
 
     jobs, too_big = collect_jobs(folder, args.only)
+    if args.match:
+        pat = re.compile(args.match, re.I)
+        jobs = [j for j in jobs if pat.search(j.name)]
+        print(f"Only files matching '{args.match}': {len(jobs)} found.")
     if not jobs and not too_big:
         print(f"No images or sounds found in {folder}.")
         return 2

@@ -6,8 +6,8 @@ return {
 	assetPath = "unoff/lordx/characters/LordXFATEP1",
 	scale = 0.63,
 	flipX = false,
-	offsets = { 69.32515337423314, 277.1503067484663 },
-	cameraOffsets = { -189.32515337423314, -217.15030674846628 },
+	offsets = { 206.5499470957748, 498.3367732139539 },
+	cameraOffsets = { -326.54994709577477, -438.3367732139539 },
 	danceEvery = 2,
 	singTime = 10,
 	healthIcon = {
@@ -25,7 +25,7 @@ return {
 		{
 			name = "singLEFT",
 			prefix = "left",
-			offsets = { 115.87301587301587, -82.53968253968254 },
+			offsets = { 114.05612841274821, -80.38929191468254 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
@@ -41,7 +41,7 @@ return {
 		{
 			name = "singRIGHT",
 			prefix = "right",
-			offsets = { -130.15873015873015, -49.20634920634921 },
+			offsets = { -36.65665492667698, -35.90725776861082 },
 			frameRate = 24,
 			looped = false,
 			animType = "symbol",
