@@ -1807,12 +1807,6 @@ return {
 		flipX = false,
 		name = "green-exe-trans-gexe",
 	},
-	["green-girl-2-gexe"] = {
-		id = "gexegfg",
-		isPixel = false,
-		flipX = false,
-		name = "green-girl-2-gexe",
-	},
 	["greenfriend-2-gexe"] = {
 		id = "gexebfgnew",
 		isPixel = false,

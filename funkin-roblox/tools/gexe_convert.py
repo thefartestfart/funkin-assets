@@ -152,7 +152,7 @@ CHARS = {
     "greenfriend-2-gexe": ("greenfriend 2", "boyfriend", "sun"),
     "luis-gexe": ("luis", "boyfriend", "own"),
     "girldrums-gexe": ("girldrums", "girlfriend", "own"),
-    "green-girl-2-gexe": ("green girlfriend 2", "girlfriend", "sun"),
+    # "green-girl-2-gexe" (green girlfriend 2) is left out: the user asked for no Girl in the sun part
     "tailsgf-gexe": ("tailsgf", "girlfriend", "own"),
 }
 # Characters that need a white copy of their sheet for the colored silhouettes of
@@ -283,7 +283,9 @@ for song, (title, player, girl) in SONGS.items():
     for ev in all_events:
         name, p = ev["name"], ev["params"]
         if name == "Change Character":
-            cid = CHAR_IDS[p[1]]
+            cid = CHAR_IDS.get(p[1])
+            if cid is None:
+                continue
             slot = {0: "dad", 1: "boy", 2: "girl"}[p[0]]
             # (the port's own Change Character event: the new character is made with the song)
             events.append({"t": ev["time"], "e": "Change Character", "v": {"target": slot, "char": cid}})

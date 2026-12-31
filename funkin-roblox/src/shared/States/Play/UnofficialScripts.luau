@@ -4911,15 +4911,19 @@ function Scripts.feEvent(u: any, name: string, v1: string, v2: string)
 		end
 	elseif v1 == "flackback" then
 		s.fbc += 1
-		local pic = feHudPic(u, "feflash" .. s.fbc, 1280, 720, 1998100 + s.fbc)
-		pic.scaleX, pic.scaleY = 0.6, 0.6
-		pic:updateHitbox()
-		pic.x = -50
-		pic.y = (GAME_H - pic.height) / 2
-		u:tween("feFlashback" .. s.fbc, pic, { x = 0, alpha = 0.7 }, 1, feCubeOut)
-		play.clock:wait(1, function()
-			u:tween("feFlashback" .. s.fbc, pic, { alpha = 0, y = pic.y - 50 }, 1, cubeIn)
-		end)
+		local n = s.fbc
+		-- the third flashback (Girl's outline) is left out on purpose: Roblox took the picture down
+		if n ~= 3 and n <= 4 then
+			local pic = feHudPic(u, "feflash" .. n, 1280, 720, 1998100 + n)
+			pic.scaleX, pic.scaleY = 0.6, 0.6
+			pic:updateHitbox()
+			pic.x = -50
+			pic.y = (GAME_H - pic.height) / 2
+			u:tween("feFlashback" .. n, pic, { x = 0, alpha = 0.7 }, 1, feCubeOut)
+			play.clock:wait(1, function()
+				u:tween("feFlashback" .. n, pic, { alpha = 0, y = pic.y - 50 }, 1, cubeIn)
+			end)
+		end
 	elseif v1 == "endwatersection" then
 		if s.drownBox then
 			u:tween("feDrownBoy", s.drownBox, { x = 2000 }, 6, cubeIn)

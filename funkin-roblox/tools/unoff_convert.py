@@ -1161,7 +1161,7 @@ for _src, _name, _atl in (("final/intro/eyes", "feeyes", False), ("characters/bf
                           ("final/transition", "fetransition", False), ("characters/bffallingfe", "fefalling", False),
                           ("final/ringfinalescape", "fering", False), ("final/fade", "fefade", False),
                           ("final/flashbacks/1", "feflash1", False), ("final/flashbacks/2", "feflash2", False),
-                          ("final/flashbacks/3", "feflash3", False), ("final/flashbacks/4", "feflash4", False),
+                          ("final/flashbacks/4", "feflash4", False),
                           ("final/hb/Flag-final-escape", "fehbflag", True), ("final/hb/chain", "fehbchain", False)):
     script_pic(_src, _name, atlas=_atl)
 for _b in ("water", "electric", "fire"):
