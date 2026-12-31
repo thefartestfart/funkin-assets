@@ -1075,6 +1075,7 @@ def main(argv=None) -> int:
     p.add_argument("--api-base", default=os.environ.get("ROBLOX_ASSETS_API", DEFAULT_API_BASE),
                    help=argparse.SUPPRESS)
     args = p.parse_args(argv)
+    print("Uploader version: fix7b (re-sends Unofficial files the check finds broken or on another account)")
 
     folder = find_upload_folder(args.folder)
     if not folder:
@@ -1134,6 +1135,7 @@ def main(argv=None) -> int:
     known_files = load_known_files(creator)
     luau_now = all_luau_ids(luau_path)
     reused_luau = []
+    refused_luau = 0
     todo = []
     forced_done = progress.setdefault("forcedOnce", [])
     forced_now = []
@@ -1181,6 +1183,7 @@ def main(argv=None) -> int:
         # AssetIds_secret.luau, so an Unofficial ID that only the .luau knows is a test-account one,
         # and never one that --check found broken or made by another account)
         if lid and (lid in BAD_IDS or re.search("unoff", job.name, re.I)):
+            refused_luau += 1
             lid = None
         if lid and lid != str(rec.get("assetId") or "") and lid != str(known.get("assetId") or ""):
             files[job.key] = {"sha1": job.sha1, "status": "done", "assetId": lid, "fromLuau": True}
@@ -1207,6 +1210,9 @@ def main(argv=None) -> int:
               "music and vocal files, which already have IDs.")
     if skipped_listed:
         print(f"{skipped_listed} files on the skip list(s) are left out and never sent.")
+    if refused_luau:
+        print(f"{refused_luau} Unofficial or broken IDs in {os.path.basename(luau_path)} were NOT kept: "
+              "those files are sent again from this account.")
     if reused_luau:
         print(f"{len(reused_luau)} files already have an ID in {os.path.basename(luau_path)} from an earlier "
               "upload, so they are not sent again.")
