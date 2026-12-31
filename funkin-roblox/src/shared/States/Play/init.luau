@@ -976,6 +976,10 @@ function Play:applyScore(score: number, rating: string, healthChange: number, is
 	elseif rating == "miss" then
 		t.missed += 1
 	end
+	-- (a song script can scale what hits give back: Psych's healthGain, Black Sun's 0)
+	if healthChange > 0 and self.healthGain then
+		healthChange *= self.healthGain
+	end
 	self.health += healthChange
 	if isComboBreak then
 		-- (Psych Engine mods show no "000" when a combo breaks: their scripts set psychCombo)
@@ -1409,7 +1413,7 @@ function Play:processNotes(dt: number)
 		end
 		if h.hitNote and not h.missedNote and h.sustainLength > 0 then
 			if h.scoreable then
-				self.health += HEALTH_HOLD_BONUS_PER_SECOND * dt
+				self.health += HEALTH_HOLD_BONUS_PER_SECOND * dt * (self.healthGain or 1)
 				self.songScore += SCORE_HOLD_BONUS_PER_SECOND * dt
 				-- (a match counts how long each hold was held, for its fair score)
 				h.heldMs = (h.heldMs or 0) + dt * 1000

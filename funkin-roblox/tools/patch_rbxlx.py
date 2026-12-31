@@ -129,7 +129,7 @@ def main(place, files):
                 new += folder_open(indent, next_ref, part)
                 next_ref += 1
                 indent += "  "
-            if path[-1] in missing or not path[-1]:
+            if not path[-1]:
                 raise SystemExit("bad path " + rel)
             new += module_xml(indent, next_ref, path[-1], source)
             next_ref += 1

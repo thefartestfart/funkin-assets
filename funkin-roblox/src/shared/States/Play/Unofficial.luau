@@ -29,6 +29,7 @@ local Conductor = require(Funkin.Engine.Conductor)
 local Preferences = require(Funkin.Engine.Preferences)
 local ScreenFx = require(Funkin.Engine.ScreenFx)
 local Cutscene = require(Funkin.Engine.Cutscene)
+local SongScripts = require(script.Parent.UnofficialScripts)
 
 local Ease = Clock.Ease :: any
 
@@ -125,6 +126,36 @@ function Unofficial:reset()
 	self.middle = false
 	self.backdrops = {}
 	self.alphaHold = {}
+	-- the song's own script (UnofficialScripts.luau): its sprites over everything and its state
+	if self.script and self.script.reset and self.over then
+		self.script.reset(self)
+	end
+	if SongScripts.common.reset and self.over then
+		SongScripts.common.reset(self)
+	end
+	for _, sp in self.over or {} do
+		sp:destroy()
+	end
+	for _, sp in self.under or {} do
+		sp:destroy()
+	end
+	self.over = {}
+	self.under = {}
+	self.behind, self.behindBox = nil, nil
+	-- the scripts' BlackGraphicGame (and camGame.alpha) and their added red sheet, over the game
+	self.gameBlack = SongScripts.gameSheet(self, "UnoffGameBlack", Color3.new(0, 0, 0), 1999970)
+	self.redSheet = SongScripts.gameSheet(self, "UnoffRed", Color3.new(1, 0, 0), 1999969)
+	self.s = {}
+	self.vxOverride = nil
+	self.vxBy = nil
+	self.tintBase = nil
+	if self.play.hud then
+		self.play.hud.scoreOverride = nil
+	end
+	self.play.healthGain = nil
+	self.script = SongScripts[self.play.songId or ""]
+	self.scriptStarted = false
+	self.lastStep, self.lastBeat = nil, nil
 end
 
 function Unofficial:tween(name: string, box: any, props: { [string]: number }, secs: number, ease: any?)
@@ -175,6 +206,12 @@ function Unofficial:songEvent(e: any)
 	local play = self.play
 	local v = e.value or {}
 	local name, v1, v2 = tostring(v.name or ""), tostring(v.v1 or ""), tostring(v.v2 or "")
+	if self.scriptStarted then
+		SongScripts.common.event(self, name, v1, v2)
+		if self.script and self.script.event then
+			self.script.event(self, name, v1, v2)
+		end
+	end
 	if name == "section" then
 		self.focus = SLOTS[v1] or "dad"
 		self.middle = v2 == "middle"
@@ -235,6 +272,23 @@ end
 
 function Unofficial:update(dt: number, _songPos: number)
 	self:applyNoteKinds()
+	if not self.scriptStarted and self.play.hud and self.play.playerStrumline then
+		self.scriptStarted = true
+		if self.script and self.script.start then
+			self.script.start(self)
+		end
+	end
+	if self.scriptStarted then
+		SongScripts.common.update(self, dt)
+		if self.script and self.script.update then
+			self.script.update(self, dt)
+		end
+	end
+	for _, sp in self.over do
+		if sp.visible ~= false and sp.update then
+			sp:update(dt)
+		end
+	end
 	self.fx:update(dt)
 	self:updateVideos()
 	-- Yourself (stages/yourself.lua): until beat 191 the opponent is Boyfriend's reflection, playing
@@ -288,7 +342,10 @@ function Unofficial:update(dt: number, _songPos: number)
 			elseif tonumber(i) == 1 and info.x0 then
 				info.w = s.unoffX0 - info.x0
 			end
-			s.x += (tonumber(vx) :: number) * dt
+			-- (a script can change how fast the sky moves: Gotta Go's)
+			-- (or each layer its own speed: Godspeed's cinematic stops them and speeds them up again)
+			local own = self.vxBy and self.vxBy[string.match(name, "^(.-)__vx") or ""]
+			s.x += (own or self.vxOverride or tonumber(vx) :: number) * dt
 			if info.w and info.w > 0 and info.x0 and s.x < info.x0 - info.w then
 				s.x += info.w * (tonumber(n) :: number)
 			end
@@ -343,11 +400,52 @@ function Unofficial:cancelsMiss(n: any): boolean
 	return OPTIONAL[kind or ""] == true
 end
 
-function Unofficial:onTime(_beat: number, _step: number) end
+function Unofficial:onTime(beat: number, step: number)
+	beat, step = math.floor(beat), math.floor(step)
+	-- (a song script's onBeatHit / onStepHit, once each)
+	if not (self.script and self.scriptStarted) then
+		return
+	end
+	if self.script.step and step ~= self.lastStep then
+		self.lastStep = step
+		self.script.step(self, step)
+	end
+	if self.script.beat and beat ~= self.lastBeat then
+		self.lastBeat = beat
+		self.script.beat(self, beat)
+	end
+end
 function Unofficial:playerNoteHit(_n: any) end
+function Unofficial:opponentNoteHit(n: any)
+	if self.script and self.scriptStarted and self.script.opponentHit then
+		self.script.opponentHit(self, n)
+	end
+end
 function Unofficial:playerNoteMiss(_n: any) end
-function Unofficial:render(_camera: any) end
-function Unofficial:renderHud(_camera: any) end
+function Unofficial:render(camera: any)
+	for _, sp in self.under do
+		if sp.gui then
+			sp.gui.Visible = sp.alpha > 0
+		end
+		if sp.alpha > 0 then
+			sp:render(camera)
+		elseif sp.kind == "animate" and sp.setVisible then
+			sp:setVisible(false)
+		end
+	end
+	if self.script and self.scriptStarted and self.script.render then
+		self.script.render(self, camera)
+	end
+end
+function Unofficial:renderHud(_camera: any)
+	for _, sp in self.over do
+		if sp.visible ~= false then
+			sp:render(nil)
+		elseif sp.gui then
+			sp.gui.Visible = false
+		end
+	end
+end
 function Unofficial:setVisible(_on: boolean) end
 
 function Unofficial:destroy()

@@ -5,7 +5,7 @@ return {
 	cameraZoom = 0.6,
 	props = {
 		{
-			name = "p0",
+			name = "sky",
 			assetPath = "unoff/devoid/hollow/sky",
 			position = { -850, -300 },
 			scroll = { 0.35, 0.35 },
@@ -17,7 +17,7 @@ return {
 		{
 			name = "bd1__vx50__0of6",
 			assetPath = "unoff/devoid/hollow/cloud1",
-			position = { -2800, -300 },
+			position = { -2800.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -27,7 +27,7 @@ return {
 		{
 			name = "bd1__vx50__1of6",
 			assetPath = "unoff/devoid/hollow/cloud1",
-			position = { -1510, -300 },
+			position = { -1510.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -37,7 +37,7 @@ return {
 		{
 			name = "bd1__vx50__2of6",
 			assetPath = "unoff/devoid/hollow/cloud1",
-			position = { -220, -300 },
+			position = { -220.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -47,7 +47,7 @@ return {
 		{
 			name = "bd1__vx50__3of6",
 			assetPath = "unoff/devoid/hollow/cloud1",
-			position = { 1070, -300 },
+			position = { 1070.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -57,7 +57,7 @@ return {
 		{
 			name = "bd1__vx50__4of6",
 			assetPath = "unoff/devoid/hollow/cloud1",
-			position = { 2360, -300 },
+			position = { 2360.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -67,7 +67,7 @@ return {
 		{
 			name = "bd1__vx50__5of6",
 			assetPath = "unoff/devoid/hollow/cloud1",
-			position = { 3650, -300 },
+			position = { 3650.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -77,7 +77,7 @@ return {
 		{
 			name = "bd7__vx50__0of5",
 			assetPath = "unoff/devoid/hollow/cloud2",
-			position = { -2800, -300 },
+			position = { -2800.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -87,7 +87,7 @@ return {
 		{
 			name = "bd7__vx50__1of5",
 			assetPath = "unoff/devoid/hollow/cloud2",
-			position = { -1044, -300 },
+			position = { -1044.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -97,7 +97,7 @@ return {
 		{
 			name = "bd7__vx50__2of5",
 			assetPath = "unoff/devoid/hollow/cloud2",
-			position = { 712, -300 },
+			position = { 712.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -107,7 +107,7 @@ return {
 		{
 			name = "bd7__vx50__3of5",
 			assetPath = "unoff/devoid/hollow/cloud2",
-			position = { 2468, -300 },
+			position = { 2468.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -117,7 +117,7 @@ return {
 		{
 			name = "bd7__vx50__4of5",
 			assetPath = "unoff/devoid/hollow/cloud2",
-			position = { 4224, -300 },
+			position = { 4224.0, -300 },
 			scroll = { 0.35, 0.35 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -125,7 +125,7 @@ return {
 			zIndex = 21,
 		},
 		{
-			name = "p0",
+			name = "city",
 			assetPath = "unoff/devoid/hollow/city",
 			position = { -400, -100 },
 			scroll = { 0.7, 0.7 },
@@ -135,7 +135,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "floor",
 			assetPath = "unoff/devoid/hollow/floor",
 			position = { 0, 0 },
 			scroll = { 1, 1 },
@@ -145,7 +145,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "fg",
 			assetPath = "unoff/devoid/hollow/fg",
 			position = { 300, 300 },
 			scroll = { 1.2, 1.2 },

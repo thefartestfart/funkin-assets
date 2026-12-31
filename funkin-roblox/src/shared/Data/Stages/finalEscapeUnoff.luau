@@ -124,6 +124,7 @@ return {
 			scale = { 1, 1 },
 			animType = "sparrow",
 			animations = {},
+			color = "000000",
 		},
 	},
 	characters = {

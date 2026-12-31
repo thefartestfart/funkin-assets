@@ -5,7 +5,7 @@ return {
 	cameraZoom = 0.55,
 	props = {
 		{
-			name = "p0",
+			name = "sky",
 			assetPath = "unoff/hog/bg/normal/sky",
 			position = { -820, -1100 },
 			scroll = { 0.2, 0.2 },
@@ -17,7 +17,7 @@ return {
 		{
 			name = "bd1__vx25__0of4",
 			assetPath = "unoff/hog/bg/normal/clouds",
-			position = { -2820, -600 },
+			position = { -2820.0, -600 },
 			scroll = { 0.2, 0.2 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -27,7 +27,7 @@ return {
 		{
 			name = "bd1__vx25__1of4",
 			assetPath = "unoff/hog/bg/normal/clouds",
-			position = { 60, -600 },
+			position = { 60.0, -600 },
 			scroll = { 0.2, 0.2 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -37,7 +37,7 @@ return {
 		{
 			name = "bd1__vx25__2of4",
 			assetPath = "unoff/hog/bg/normal/clouds",
-			position = { 2940, -600 },
+			position = { 2940.0, -600 },
 			scroll = { 0.2, 0.2 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -47,7 +47,7 @@ return {
 		{
 			name = "bd1__vx25__3of4",
 			assetPath = "unoff/hog/bg/normal/clouds",
-			position = { 5820, -600 },
+			position = { 5820.0, -600 },
 			scroll = { 0.2, 0.2 },
 			scale = { 1, 1 },
 			animType = "sparrow",
@@ -55,7 +55,7 @@ return {
 			zIndex = 14,
 		},
 		{
-			name = "p0",
+			name = "bigcloud",
 			assetPath = "unoff/hog/bg/normal/bigcloud",
 			position = { -820, -600 },
 			scroll = { 0.2, 0.2 },
@@ -65,7 +65,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "mountains",
 			assetPath = "unoff/hog/bg/normal/mountains",
 			position = { -820, -320 },
 			scroll = { 0.4, 0.4 },
@@ -75,7 +75,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "hogwaterfall",
 			assetPath = "unoff/hog/bg/normal/hogwaterfall",
 			position = { -270, 70 },
 			scroll = { 0.4, 0.4 },
@@ -93,7 +93,7 @@ return {
 			startingAnimation = "leftwatermark",
 		},
 		{
-			name = "p0",
+			name = "mountain2",
 			assetPath = "unoff/hog/bg/normal/mountain2",
 			position = { -730, 90 },
 			scroll = { 0.4, 0.4 },
@@ -103,7 +103,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "hogwaterfall6",
 			assetPath = "unoff/hog/bg/normal/hogwaterfall",
 			position = { 600, 50 },
 			scroll = { 0.4, 0.4 },
@@ -139,7 +139,7 @@ return {
 			},
 		},
 		{
-			name = "p0",
+			name = "floor",
 			assetPath = "unoff/hog/bg/normal/floor",
 			position = { -900, -450 },
 			scroll = { 1, 1 },
@@ -185,7 +185,7 @@ return {
 			},
 		},
 		{
-			name = "p0",
+			name = "fg",
 			assetPath = "unoff/hog/bg/normal/fg",
 			position = { -1194.0, -1230.95 },
 			scroll = { 1.5, 1.5 },
@@ -204,7 +204,8 @@ return {
 			animType = "sparrow",
 			animations = {},
 			alpha = 0.5,
-			blend = "add",
+			blend = "addGlow",
+			color = "FF781E",
 		},
 	},
 	characters = {

@@ -141,6 +141,13 @@ local function makeProp(parent: Instance, lib: string, prop: any)
 	local scroll = prop.scroll or { 1, 1 }
 	s.scrollX, s.scrollY = scroll[1], scroll[2]
 	s.alpha = prop.alpha or 1
+	-- (a stage script's sprite.color, as "RRGGBB")
+	if type(prop.color) == "string" then
+		local ok, c = pcall(Color3.fromHex, prop.color)
+		if ok then
+			s.color = c
+		end
+	end
 	s.zIndex = prop.zIndex or 0
 	s.pixelated = prop.isPixel == true
 	s.flipX = prop.flipX == true

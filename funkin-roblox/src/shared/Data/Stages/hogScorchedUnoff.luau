@@ -5,7 +5,7 @@ return {
 	cameraZoom = 0.55,
 	props = {
 		{
-			name = "p0",
+			name = "sky",
 			assetPath = "unoff/hog/bg/evil/sky",
 			position = { -1368.0, -125.0 },
 			scroll = { 0.2, 0.2 },
@@ -15,7 +15,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "mountains",
 			assetPath = "unoff/hog/bg/evil/mountains",
 			position = { -1368, -446 },
 			scroll = { 0.4, 0.4 },
@@ -25,7 +25,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "hogwaterfall",
 			assetPath = "unoff/hog/bg/evil/hogwaterfall",
 			position = { -270, 70 },
 			scroll = { 0.4, 0.4 },
@@ -43,7 +43,7 @@ return {
 			startingAnimation = "leftwatermark",
 		},
 		{
-			name = "p0",
+			name = "mountain2",
 			assetPath = "unoff/hog/bg/evil/mountain2",
 			position = { -730, 90 },
 			scroll = { 0.4, 0.4 },
@@ -53,7 +53,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "hogwaterfall4",
 			assetPath = "unoff/hog/bg/evil/hogwaterfall",
 			position = { 600, 50 },
 			scroll = { 0.4, 0.4 },
@@ -89,7 +89,7 @@ return {
 			},
 		},
 		{
-			name = "p0",
+			name = "floor",
 			assetPath = "unoff/hog/bg/evil/floor",
 			position = { -1448, -1181 },
 			scroll = { 1, 1 },
@@ -99,7 +99,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "fg",
 			assetPath = "unoff/hog/bg/evil/fg",
 			position = { -1452.7500000000002, -723.7500000000001 },
 			scroll = { 1.5, 1.5 },

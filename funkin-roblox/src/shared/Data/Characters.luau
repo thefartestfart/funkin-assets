@@ -2149,4 +2149,10 @@ return {
 		flipX = false,
 		name = "scorched-unoff",
 	},
+	["lord-x-p3scream-unoff"] = {
+		id = "unofflordxp3",
+		isPixel = false,
+		flipX = false,
+		name = "lord-x-p3scream-unoff",
+	},
 }

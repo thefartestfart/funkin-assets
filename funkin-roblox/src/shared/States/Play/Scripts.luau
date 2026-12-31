@@ -576,6 +576,9 @@ end
 
 -- the opponent hit a note (onNoteHit for a note that isn't the player's)
 function Scripts:opponentNoteHit(n: any)
+	if self.unofficial then
+		self.unofficial:opponentNoteHit(n)
+	end
 	if self.blazin then
 		self.blazin:noteHit(n)
 	end

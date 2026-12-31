@@ -5,7 +5,7 @@ return {
 	cameraZoom = 0.6,
 	props = {
 		{
-			name = "p0",
+			name = "sky",
 			assetPath = "unoff/exe/faker/newBG/sky",
 			position = { -1180.0, -840.0 },
 			scroll = { 0.2, 0.2 },
@@ -15,7 +15,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "sun",
 			assetPath = "unoff/exe/faker/newBG/sun",
 			position = { -800, -450 },
 			scroll = { 0.2, 0.2 },
@@ -25,7 +25,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "sunshine",
 			assetPath = "unoff/exe/faker/newBG/sunshine",
 			position = { -800, -450 },
 			scroll = { 0.2, 0.2 },
@@ -35,7 +35,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "moon",
 			assetPath = "unoff/exe/faker/newBG/moon",
 			position = { -1008, -450 },
 			scroll = { 0.2, 0.2 },
@@ -75,7 +75,7 @@ return {
 			zIndex = 16,
 		},
 		{
-			name = "p0",
+			name = "mountainsback",
 			assetPath = "unoff/exe/faker/newBG/mountainsback",
 			position = { -1180.0, -696.4000000000001 },
 			scroll = { 0.5, 0.5 },
@@ -85,7 +85,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "mountaints",
 			assetPath = "unoff/exe/faker/newBG/mountaints",
 			position = { -901.6, -632.0 },
 			scroll = { 0.65, 0.65 },
@@ -95,7 +95,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "mountaints2",
 			assetPath = "unoff/exe/faker/newBG/mountaints2",
 			position = { -884.8000000000001, -440.8 },
 			scroll = { 0.8, 0.8 },
@@ -105,7 +105,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "water",
 			assetPath = "unoff/exe/faker/newBG/water",
 			position = { -980.0, 226.79999999999998 },
 			scroll = { 0.8, 0.8 },
@@ -115,7 +115,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "totems",
 			assetPath = "unoff/exe/faker/newBG/totems",
 			position = { -659.6, -825.2 },
 			scroll = { 0.9, 0.9 },
@@ -125,7 +125,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "floor",
 			assetPath = "unoff/exe/faker/newBG/floor",
 			position = { -176.0, 270.79999999999995 },
 			scroll = { 1, 1 },
@@ -135,7 +135,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "foreground",
 			assetPath = "unoff/exe/faker/newBG/foreground",
 			position = { -558.5000000000001, 273.59999999999997 },
 			scroll = { 1.3, 1.3 },
@@ -145,7 +145,7 @@ return {
 			animations = {},
 		},
 		{
-			name = "p0",
+			name = "glow",
 			assetPath = "unoff/exe/faker/newBG/glow",
 			position = { -1169.9999999999998, -347.45000000000005 },
 			scroll = { 1, 1 },
@@ -154,7 +154,8 @@ return {
 			animType = "sparrow",
 			animations = {},
 			alpha = 0.4,
-			blend = "add",
+			blend = "addGlow",
+			color = "A81000",
 		},
 	},
 	characters = {

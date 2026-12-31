@@ -42,6 +42,7 @@ return {
 		["lookalike-unoff"] = Color3.fromRGB(67, 106, 144),
 		["lord-x-m-unoff"] = Color3.fromRGB(86, 90, 103),
 		["lord-x-p3largo-unoff"] = Color3.fromRGB(43, 36, 72),
+		["lord-x-p3scream-unoff"] = Color3.fromRGB(86, 90, 103),
 		["lord-x-podrido-unoff"] = Color3.fromRGB(86, 90, 103),
 		["lord-x-v1-unoff"] = Color3.fromRGB(86, 90, 103),
 		["lordx-unoff"] = Color3.fromRGB(60, 60, 88),

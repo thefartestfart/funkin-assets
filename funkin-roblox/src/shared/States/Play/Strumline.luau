@@ -1104,11 +1104,20 @@ function Strumline:render(camera: any)
 		if doScale then
 			obj.scaleX, obj.scaleY = sx0 * kx, sy0 * ky
 		end
+		-- a lane's own alpha and angle (Psych's strum.alpha / strum.angle, which its notes copy)
+		local a0, ang0 = obj.alpha, obj.angle
+		if o and o.alpha then
+			obj.alpha = (a0 or 1) * o.alpha
+		end
+		if o and o.angle and scaleIt then
+			obj.angle = (ang0 or 0) + o.angle
+		end
 		obj.x += ox
 		obj.y += oy
 		draw()
 		obj.x -= ox
 		obj.y -= oy
+		obj.alpha, obj.angle = a0, ang0
 		if doScale then
 			obj.scaleX, obj.scaleY = sx0, sy0
 		end

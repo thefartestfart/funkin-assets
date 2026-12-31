@@ -392,6 +392,7 @@ function SonicExe:setupUnofficialHud(frameName: string)
 		frame.x = (GAME_W - info.w) / 2
 		frame.y = bg.y + bg.height / 2 - info.slot
 		self.unoffFrame = frame
+		self.barFrame = frame -- (fades with the bar: a script's hidden bar hides it too)
 		table.insert(self.hud, frame)
 	end
 	local boy, dad = self.stage:getCharacter("boy"), self.stage:getCharacter("dad")
@@ -430,6 +431,9 @@ function SonicExe:setupUnofficialHud(frameName: string)
 	hud.ratingCentre = Vector2.new(GAME_W / 2, ry)
 	hud.comboRow = { x = GAME_W / 2, y = ry + 74, spacing = 46 }
 	hud.scoreFormat = function(score: number): string
+		if hud.scoreOverride then
+			return hud.scoreOverride -- (a song script's words in its place: Gotta Go's lyrics)
+		end
 		local misses = play.tallies and play.tallies.missed or 0
 		return "Score: " .. withCommas(score) .. " | Misses: " .. tostring(misses)
 	end

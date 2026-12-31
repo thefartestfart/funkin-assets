@@ -103,6 +103,7 @@ return {
 			scale = { 2.5, 1.5 },
 			animType = "sparrow",
 			animations = {},
+			alpha = 0.5,
 		},
 	},
 	characters = {

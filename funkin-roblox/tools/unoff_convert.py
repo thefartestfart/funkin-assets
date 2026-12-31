@@ -37,6 +37,16 @@ IMG_ROOTS = [os.path.join(SM, "images"), os.path.join(GAME, "assets", "shared", 
 MODKEY = "story_mode"  # the folder the songs being converted come from (its resource name prefix)
 
 
+def script_pic(path, name, atlas=False, folder=None):
+    """a picture (or Sparrow sheet) a song's own script shows, from the current folder's images (or
+    another folder's), as images/unoff/script/<name> (UnofficialScripts.luau draws it)"""
+    src = os.path.join(GAME, "contents", folder, "images", path) if folder else os.path.join(SM, "images", path)
+    dst = os.path.join(OUT, "images", "unoff", "script", name)
+    to_png(src + ".webp", dst + ".png")
+    if atlas:
+        shutil.copyfile(src + ".xml", dst + ".xml")
+
+
 def use_folder(name):
     """convert songs of another folder of the game (contents/<name>)"""
     global SM, MODKEY
@@ -568,8 +578,17 @@ def make_prop(sp, z, prefix="p", flip=False, visible=None):
         prop["flipX"] = True
     if sp.get("antialiasing") is False:
         prop["isPixel"] = True
-    if sp.get("blend") in ("multiply", "add"):
-        prop["blend"] = sp["blend"]
+    if sp.get("blend") == "multiply":
+        prop["blend"] = "multiply"
+    elif sp.get("blend") == "add":
+        # Roblox can't add light: a white glow at the picture's brightness (build_assets' "addGlow"),
+        # tinted by the sprite's colour
+        prop["blend"] = "addGlow"
+    col = sp.get("color")
+    if isinstance(col, int):
+        prop["color"] = "%06X" % (col & 0xFFFFFF)
+    elif isinstance(col, str) and col.strip():
+        prop["color"] = col.strip().lstrip("#")[-6:]
     return prop
 
 
@@ -650,6 +669,10 @@ def convert_song(spec):
         psych_events = out
     psych_events += spec.get("extra_events", [])
     psych_events.sort(key=lambda e: e[0])
+    # Normal Lyrics names a line of the song's lyrics.json (its English words, ";" between them)
+    lp = res(f"{MODKEY}/data/{folder}/lyrics.json")
+    lines = (load(lp) or {}).get("en-US", {}) if lp else {}
+    psych_events = [(t, n, lines.get(a.strip(), a) if n == "Normal Lyrics" else a, b) for t, n, a, b in psych_events]
     bpm = chart["bpm"]
     step_ms = 60000 / bpm / 4
     spots = {"bf": [cs["BFx"], cs["BFy"]], "dad": [cs["DADx"], cs["DADy"]], "gf": [cs["GFx"], cs["GFy"]],
@@ -841,6 +864,10 @@ def too_slow_events(t, n, v1, v2):
 
 convert_char("bf", player=True)
 convert_char("gf")
+# the scripts' VG (a white vignette they tint; the game's own copy is in its program, this one is the same)
+script_pic("Park/vg", "vg", folder="CURSE")
+script_pic("slow/dialogue", "slowdialogue", atlas=True)
+script_pic("slow/lyricgod", "lyricgod", atlas=True)
 convert_song({"key": "too-slow", "id": "too-slow-unofficial", "name": "Too Slow (Unofficial)", "stage": "tooSlowUnoff",
               "rewrite": too_slow_events, "chars": {"boy": "boy-unoff", "dad": convert_char("sonic.exe"), "girl": "girl-unoff"}})
 
@@ -858,10 +885,9 @@ pslots["gf"][2]["scroll"] = [0.9, 0.9]
 stage_file("youCantRunPixelUnoff", "You Can't Run (Unofficial, pixel)", 1, g_back + p_back, g_front + p_front, pslots)
 c_back, c_front = split_front(crystal, visible=True)
 for p in c_back + c_front:
-    if p and p["name"] == "frontRocksCrystal":
-        pass
-    if p and p["name"] == "floorCrystal":
-        pass
+    # CrystalMode: the glow in front is half see-through
+    if p and p["name"] == "glow":
+        p["alpha"] = 0.5
 stage_file("youCantRunCrystalUnoff", "You Can't Run (Unofficial, crystal)", st["defaultZoom"], g_back + c_back,
            g_front + c_front, slots)
 
@@ -1042,15 +1068,21 @@ def lua_block(text, key):
     return hx_array("local blk = " + text[j:], "blk")
 
 
-def backdrop(name, path, y, sx, scroll, vx, alpha=1.0, front=False, x=-2000.0):
-    """an FlxBackdrop (a picture repeated sideways) moving at vx: copies side by side, named with their
-    speed (__vx) so Unofficial.luau moves them and wraps them round"""
-    rel, w, h = copy_image(path)
+def backdrop(name, path, y, sx, scroll, vx, alpha=1.0, front=False, x=-2000.0, spacing=0.0, sy=None,
+             anim=None, frame_w=None):
+    """an FlxBackdrop (a picture repeated sideways) moving at vx: copies side by side (spacing apart),
+    named with their speed (__vx) so Unofficial.luau moves them and wraps them round; anim: the Sparrow
+    prefix of an animated one (frame_w: its frames' width)"""
+    rel, w, h = copy_image(path, sparrow=anim is not None)
+    if frame_w:
+        w = frame_w
     out = []
-    n = max(2, math.ceil(6000 / max(w * sx, 1)) + 1)
+    step = w * sx + spacing
+    n = max(2, math.ceil(6000 / max(step, 1)) + 1)
     for i in range(n):
-        p = {"name": f"{name}__vx{int(vx)}__{i}of{n}", "assetPath": rel, "position": [x + i * w * sx, y],
-             "scroll": [scroll, scroll], "scale": [sx, sx], "animType": "sparrow", "animations": []}
+        p = {"name": f"{name}__vx{int(vx)}__{i}of{n}", "assetPath": rel, "position": [x + i * step, y],
+             "scroll": [scroll, scroll], "scale": [sx, sy if sy is not None else sx], "animType": "sparrow",
+             "animations": [{"name": "idle", "prefix": anim, "frameRate": 24, "looped": True}] if anim else []}
         if alpha != 1:
             p["alpha"] = alpha
         out.append(p)
@@ -1126,12 +1158,52 @@ FATE = {"1": ("fate1Unoff", [("dad", "lord x podrido"), ("bf", "bf085")]),
 
 
 def fate_events(t, n, v1, v2):
+    if n == "fateEvents" and v1 == "songEvents" and v2.strip() == "killing myself":
+        # (the screaming Lord X of the BSOD ending: one long animation, "jarona")
+        return [("Change Character", "dad", "lord x p3scream"), (n, v1, v2)]
     if n == "fateEvents" and v1 == "stageMode" and v2.strip() in FATE:
         sid, swaps = FATE[v2.strip()]
-        return [("ChangeStage", sid, "")] + [("Change Character", a, b) for a, b in swaps] + [(n, v1, v2)]
+        # (fate.lua's stageMode moves the camera's spots too: "Set customCamera Position")
+        cams = {"1": [("bf", "2190, 1350"), ("dad", "1470, 1350")],
+                "3": [("bf", "1620, 850"), ("dad", "870, 450"), ("middle", "1280, 740")]}.get(v2.strip(), [])
+        return ([("ChangeStage", sid, "")] + [("Change Character", a, b) for a, b in swaps]
+                + [("Set customCamera Position", a, b) for a, b in cams] + [(n, v1, v2)])
     return None
 
 
+# Fate's script pictures (stages/fate.lua, fate.hx, data/fate/getoutofmyhead.lua)
+for _src, _name, _atl in [("characters/bf void", "bfvoid", True), ("characters/mordida", "mordida", True),
+                          ("fate/illegalinstruction", "fateillegal", False), ("fate/spacebar", "spacebar", True),
+                          ("fate/overlay", "fateoverlay", False), ("fate/fog", "fatefog", False),
+                          ("fate/eas", "fateeas", False), ("fate/bluescreen", "bluescreen", False),
+                          ("daSTAT", "dastat", True), ("fate/lets-begin/lets_pixel", "letspixel", False),
+                          ("fate/lets-begin/lets_normal", "letsnormal", False),
+                          ("fate/lets-begin/begin_pixel", "beginpixel", False),
+                          ("fate/lets-begin/begin_normal", "beginnormal", False)]:
+    script_pic(_src, _name, atlas=_atl)
+
+
+def script_atlas(path, name, anims):
+    """an Animate atlas a script shows, drawn as a Sparrow sheet into images/unoff/script/<name>"""
+    rel, _a, _x, _y = atlas_sparrow(path, anims)
+    if not rel:
+        print("script atlas failed", path)
+        return
+    dst = os.path.join(OUT, "images", "unoff", "script", name)
+    shutil.move(os.path.join(OUT, "images", rel + ".png"), dst + ".png")
+    shutil.move(os.path.join(OUT, "images", rel + ".xml"), dst + ".xml")
+
+
+# the dodge's sounds: the whip (the mod's), and a metronome tick (Psych's own, not in the mod's files: a
+# short click made here)
+_snd = os.path.join(OUT, "sounds", "unoff")
+os.makedirs(_snd, exist_ok=True)
+shutil.copyfile(os.path.join(SM, "sounds", "fatewhip.ogg"), os.path.join(_snd, "fatewhip.ogg"))
+import subprocess  # noqa: E402
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                "sine=frequency=1800:duration=0.04", "-af", "afade=t=out:st=0:d=0.04,volume=0.8",
+                "-c:a", "libvorbis", os.path.join(_snd, "metronome_tick.ogg")], check=True)
+copy_atlas("fate/fate")  # (the rings of the exes, an Animate atlas: images/unoff/lordx/fate/fate)
 convert_song({"key": "fate", "id": "fate-unofficial", "name": "Fate (Unofficial)", "stage": "fateUnoff",
               "rewrite": fate_events,
               "chars": {"boy": "boy-unoff", "dad": convert_char("lord x v1"), "girl": convert_char("lord x m")}})
@@ -1142,6 +1214,8 @@ st, slots = positions("lord_x/stages/gottago.json", None)
 ring = make_prop({"name": "ring", "path": "gottago/ring", "position": [-1100, -310], "scale": [0.65, 0.65, False]}, 0)
 stage_file("gottaGoUnoff", "Gotta Go (Unofficial)", st["defaultZoom"],
            backdrop("bg", "gottago/bg", -600, 0.9, 0.6, -1500) + [ring], [], slots, girl_hidden=True)
+script_pic("gottago/gottagolyrics", "gottagolyrics", atlas=True)
+script_pic("gottago/illegalinstruction", "illegalinstruction")
 convert_song({"key": "gotta-go", "id": "gotta-go-unofficial", "name": "Gotta Go (Unofficial)", "stage": "gottaGoUnoff",
               "extra_events": [(0, "charAlpha", "bf", "0")],
               "chars": {"boy": "boy-unoff", "dad": convert_char("RedGlove"), "girl": ""}})
@@ -1153,14 +1227,52 @@ st, slots = positions("exe/stages/god.json", None)
 sky = make_prop({"name": "sky", "path": "god/son", "x": -2950, "y": -1200, "scaleX": 3.5, "scaleY": 3.5,
                  "scrollX": 0.05, "scrollY": 0.05}, 0)
 grad = make_prop({"name": "grad", "path": "god/grad", "x": -1500, "y": -500, "scaleX": 5500, "scaleY": 2}, 0)
-back = [sky] + backdrop("mount00", "god/mount1", -300, 2, 0.2, -2000) + backdrop("mount0", "god/mount1", -100, 1.5, 0.5, -3000) \
-    + backdrop("mount1", "god/mount1", -300, 1.5, 0.6, -4000) + backdrop("mount2", "god/mount2", 200, 1, 0.8, -5000) + [grad] \
+# (the fires: FIRE 2 backdrops 5 spacing apart, 1.5 x 3 big unless given; they rise when godEvents fireappear)
+def god_fire(n, vx, y, scroll, sc=None):
+    sx, sy = (sc, sc) if sc else (1.5, 3)
+    return backdrop(f"fire{n}", "god/FIRE 2", y, sx, scroll, vx, x=0, spacing=-5, sy=sy, anim="fire", frame_w=631)
+
+
+back = [sky] + backdrop("mount00", "god/mount1", -300, 2, 0.2, -2000) + god_fire(1, -2000, -1300 + 1200, 0.3, 5) \
+    + backdrop("mount0", "god/mount1", -100, 1.5, 0.5, -3000) + backdrop("mount1", "god/mount1", -300, 1.5, 0.6, -4000) \
+    + god_fire(2, -5000, -300 + 1200, 0.8) + backdrop("mount2", "god/mount2", 200, 1, 0.8, -5000) + [grad] \
+    + god_fire(3, -6000, 0 + 1200, 1) \
+    + backdrop("totema", "god/totems/totem1-2", -1000, 1.25, 0.9, -6000, x=-10000, spacing=12000) \
+    + backdrop("totem2a", "god/totems/totem2-2", -1000, 1.25, 0.9, -6000, x=-2000, spacing=12000) \
+    + backdrop("trees1", "god/1", 200, 1.3, 1, -6000, x=5000, spacing=12000) \
     + backdrop("floor1", "god/floor", 100, 0.9, 1, -6000)
-front = backdrop("floor2", "god/floor", 180, 1.1, 1.2, -7500) + backdrop("floor3", "god/floor", 260, 1.3, 1.4, -9000)
+# Knuckles flying beside Boyfriend (characters/k, under him)
+knux = make_prop({"name": "metal", "path": "characters/k", "x": 2130, "y": 350,
+                  "animation": [{"name": "idle", "prefix": "S\u00edmbolo 100", "fps": 24, "loop": True}]}, 0)
+back = back + ([knux] if knux else [])
+front = backdrop("totem", "god/totems/totem1-2", -3500, 3.5, 1, -8000, x=0, spacing=10000) \
+    + backdrop("totem2", "god/totems/totem2-2", -3500, 3.5, 1, -8000, x=20000, spacing=10000) \
+    + backdrop("trees2", "god/1", 280, 1.5, 1.2, -7500, x=10000, spacing=12000) \
+    + backdrop("floor2", "god/floor", 180, 1.1, 1.2, -7500) + god_fire(4, -7500, 340 + 1200, 1.2) \
+    + backdrop("trees3", "god/1", 360, 1.7, 1.4, -9000, x=15000, spacing=12000) \
+    + backdrop("floor3", "god/floor", 260, 1.3, 1.4, -9000)
 stage_file("godspeedUnoff", "Godspeed (Unofficial)", st["defaultZoom"], back, front, slots, girl_hidden=True)
 # (stages/god.lua starts the "good speed" video over everything as the song is made)
-convert_song({"key": "godspeed", "id": "godspeed-unofficial", "name": "Godspeed (Unofficial)", "stage": "godspeedUnoff",
-              "extra_events": [(0, "Video Player", "good speed, camOther, 0", "false, true, false, true")],
+# godEvents exeSpeak: a line of data/godspeed/exeSpeak.txt each time, none twice until all are used
+# (the mod picks at random; here they're shuffled once, the same way every time)
+_lines = [ln.strip().replace("$", "\n") for ln in open(res("exe/data/godspeed/exeSpeak.txt"), encoding="utf-8-sig").read().splitlines() if ln.strip()]
+_order = sorted(range(len(_lines)), key=lambda i: (i * 7919) % 101)
+_said = [0]
+
+
+def god_events(t, n, v1, v2):
+    if n == "Video Player":
+        return []
+    if n == "godEvents" and v1 in ("exeSpeak", "exeSpeakShort"):
+        line = _lines[_order[_said[0] % len(_lines)]]
+        _said[0] += 1
+        return [(n, v1, line)]
+    return None
+
+
+convert_song({"key": "godspeed", "id": "godspeed-unofficial", "name": "Godspeed (Unofficial)", "stage": "godspeedUnoff", "rewrite": god_events,
+              # (the chart's "Video Player" at the start does nothing in the mod: its folder has no such
+              # event, and god.lua only loads the video; godEvents "cinematica" plays it, without sound)
               "chars": {"boy": convert_char("bfgf", player=True), "dad": convert_char("GOD"), "girl": ""}})
 
 save("data/levels/unofficiallordx.json", {
@@ -1187,6 +1299,11 @@ def bg_defs(defs, skip=()):
             x, y = sp.get("position", [0, 0])[:2]
             to += backdrop(f"bd{len(back) + len(front)}", sp["path"], y, sx, sc_r, vx, sp.get("alpha", 1), x=x - 2000)
             continue
+        if not sp.get("name") and not sp.get("tag"):
+            # (named by its picture, so a song script can find it: Faker's moon and sunshine)
+            base = os.path.basename(sp["path"])
+            names = {q.get("name") for q in back + front if q}
+            sp = dict(sp, name=base if base not in names else f"{base}{i}")
         p = make_prop(sp, 0)
         if p:
             to.append(p)
@@ -1248,6 +1365,7 @@ def black_sun_events(t, n, v1, v2):
     return common_events(t, n, v1, v2)
 
 
+script_pic("black sun/tentacles", "tentacles", atlas=True)
 convert_song({"key": "black-sun", "id": "black-sun-unofficial", "name": "Black Sun (Unofficial)", "stage": "blackSunUnoff",
               "rewrite": black_sun_events, "kinds": {"Sustain Animation": ""},
               "chars": {"boy": convert_char("bf-exe", player=True), "dad": convert_char("exe"),
@@ -1293,6 +1411,11 @@ hx = stage_script("devoid/stages/hollow.hx")
 st, slots = positions("devoid/stages/hollow.json", None)
 b, f = bg_defs(hx_array(hx, "bg"), skip=("hollow/FalseSonicBro", "hollow/falsebot"))
 stage_file("hollowUnoff", "Hollow (Unofficial)", st["defaultZoom"], b, f, slots, girl_hidden=True)
+for _i in range(1, 5):
+    script_pic(f"hollow/renders/Intro-{_i}", f"hollowintro{_i}")
+# the badniks, the robot and False Sonic (Animate atlases the script draws)
+for _a in ("hollow/badnick", "hollow/falsebot", "hollow/FalseSonicBro"):
+    copy_atlas(_a)
 convert_song({"key": "hollow", "id": "hollow-unofficial", "name": "Hollow (Unofficial)", "stage": "hollowUnoff",
               "rewrite": common_events,
               "chars": {"boy": "boy-unoff", "dad": convert_char("devoid"), "girl": ""}})
