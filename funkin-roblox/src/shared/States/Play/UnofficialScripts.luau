@@ -394,6 +394,53 @@ Scripts["too-slow-unofficial"] = {
 		for a in string.gmatch(v2 or "", "[^,]+") do
 			table.insert(args, (string.gsub(a, "^%s*(.-)%s*$", "%1")))
 		end
+		if v1 == "flashBack" then
+			-- tooslow.hx: the flashback's pictures fade in over 2 seconds while the stage's own (but Tails'
+			-- eyes) fade out; "fade" brings the stage back over 4. The two are separate stages here (the
+			-- ChangeStage just before), so both are drawn together until the fade is over.
+			local st = play.stage
+			local back = v2 == "fade"
+			local newId = if back then "tooSlowUnoff" else "tooSlowFlashbackUnoff"
+			local oldId = if back then "tooSlowFlashbackUnoff" else "tooSlowUnoff"
+			if st.id ~= newId then
+				st:swapStage(newId)
+			end
+			local newProps, oldProps = st.propSets[newId], st.propSets[oldId]
+			if not (newProps and oldProps) then
+				return
+			end
+			local dur = if back then 4 else 2
+			local both = {}
+			for _, p in newProps do
+				table.insert(both, p)
+				if p.propName ~= "ojos_tails" then
+					p.alpha = 0
+					u:tween("fbIn " .. tostring(p.propName), p, { alpha = 1 }, dur)
+				end
+			end
+			for _, p in oldProps do
+				if p.propName ~= "ojos_tails" then
+					table.insert(both, p)
+					p.alpha = 1
+					u:tween("fbOut " .. tostring(p.propName), p, { alpha = 0 }, dur)
+				end
+			end
+			st.props = both
+			s.fbToken = (s.fbToken or 0) + 1
+			local token = s.fbToken
+			play.clock:wait(dur, function()
+				if s.fbToken ~= token or st.props ~= both then
+					return
+				end
+				st.props = newProps
+				for _, p in oldProps do
+					if p.gui then
+						p.gui.Visible = false
+					end
+				end
+			end)
+			return
+		end
 		if v1 == "tweenObject" then
 			Scripts.common.fade(u, args[1] or "", tonumber(args[2]) or 0, tonumber(args[3]) or 0)
 		elseif v1 == "darkBG" then

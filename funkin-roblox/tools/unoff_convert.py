@@ -641,6 +641,8 @@ def make_prop(sp, z, prefix="p", flip=False, visible=None):
     alpha = sp.get("alpha", 1)
     if visible is False or (visible is None and sp.get("visible") is False):
         alpha = 0
+    elif visible is True:
+        alpha = 1  # (a picture a script fades in, built as it looks once shown)
     if alpha != 1:
         prop["alpha"] = alpha
     if flip or sp.get("flipX") is True:

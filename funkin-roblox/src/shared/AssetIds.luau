@@ -19071,6 +19071,7 @@ return {
 		["unoff_characters_atlasxeno_2"] = "rbxassetid://0",
 		["unoff_characters_atlasxeno_20"] = "rbxassetid://0",
 		["unoff_characters_atlasxeno_21"] = "rbxassetid://0",
+		["unoff_characters_atlasxeno_22"] = "rbxassetid://0",
 		["unoff_characters_atlasxeno_3"] = "rbxassetid://0",
 		["unoff_characters_atlasxeno_4"] = "rbxassetid://0",
 		["unoff_characters_atlasxeno_5"] = "rbxassetid://0",

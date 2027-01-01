@@ -21,7 +21,6 @@ return {
 				},
 			},
 			startingAnimation = "idle",
-			alpha = 0,
 		},
 		{
 			name = "mount",
@@ -32,7 +31,6 @@ return {
 			scale = { 0.9999872399999999, 0.9999872399999999 },
 			animType = "sparrow",
 			animations = {},
-			alpha = 0,
 		},
 		{
 			name = "plant",
@@ -43,7 +41,6 @@ return {
 			scale = { 0.89994583, 0.89994583 },
 			animType = "sparrow",
 			animations = {},
-			alpha = 0,
 		},
 		{
 			name = "floor",
@@ -54,7 +51,6 @@ return {
 			scale = { 1.4, 1.4 },
 			animType = "sparrow",
 			animations = {},
-			alpha = 0,
 		},
 		{
 			name = "picoDead",
@@ -65,7 +61,6 @@ return {
 			scale = { 0.6, 0.6 },
 			animType = "sparrow",
 			animations = {},
-			alpha = 0,
 		},
 		{
 			name = "ojos_tails",

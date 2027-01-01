@@ -39,6 +39,7 @@ After uploading each file to Roblox, put its ID in AssetIds.luau, like
 """
 
 import glob
+import hashlib
 import json
 import copy
 import math
@@ -52,7 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from names import clean, clean_path, clean_text, drop_words  # noqa: E402  (renames erect, bf, gf, swear words...)
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageChops
     # a sheet scaled back to full size can pass Pillow's default 179 million pixel guard
     Image.MAX_IMAGE_PIXELS = 400_000_000
 except ImportError:
@@ -60,7 +61,12 @@ except ImportError:
 
 MAX_PAGE = 1024  # Roblox's biggest image size
 PADDING = 2      # empty pixels between frames so they don't bleed into each other
-SLANT_BAKE = {"images/characters/skyManifest"}  # atlases whose slanted pieces are baked (see build_animate)
+SLANT_BAKE = {"images/characters/skyManifest"}
+# atlases whose masked layers are cut by their mask at build time (Roblox can't clip one picture by
+# another). The cut pieces go on pages of their own after the old ones, so pages already uploaded stay
+# the same. Xenophanes' laugh (You Can't Run) draws his mouth's red inside through a mask.
+CLIP_BAKE = {"images/unoff/characters/atlasxeno"}
+CLIP_BAKE_ON = {"on": False}  # atlases whose slanted pieces are baked (see build_animate)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
@@ -533,10 +539,19 @@ def flatten_timeline(tl, index, symbols, matrix, alpha, rgb, out, warnings, tint
             pass  # the mask's own shape is drawn as a plain fill (see MASK_AS_FILL)
         elif lt in ("Clp", "Clipper", "Fld", "Folder"):
             continue
+        clip_mask = None
         if "Clpb" in layer:
             if MASK_AS_FILL["on"]:
                 continue
-            warnings.add("masked layers are drawn without their mask")
+            mlayer = next((l for l in tl.get("L", []) if l.get("LN") == layer["Clpb"]), None)
+            if CLIP_BAKE_ON["on"] and mlayer is not None:
+                mcopy = {k: v for k, v in mlayer.items() if k != "LT"}
+                clip_mask = []
+                flatten_timeline({"L": [mcopy]}, index, symbols, matrix, 1.0, (1.0, 1.0, 1.0), clip_mask, warnings)
+                clip_mask = tuple((n, tuple(round(v, 4) for v in m)) for n, m, *_ in clip_mask)
+            else:
+                warnings.add("masked layers are drawn without their mask")
+        start_len = len(out)
         for fr in layer.get("FR", []):
             if not (fr["I"] <= index < fr["I"] + fr["DU"]):
                 continue
@@ -582,10 +597,84 @@ def flatten_timeline(tl, index, symbols, matrix, alpha, rgb, out, warnings, tint
                         warnings.add("filters (blur, glow) are ignored")
                     flatten_timeline(sym.get("TL", {}), child, symbols, mat_mul(matrix, si.get("MX", [1, 0, 0, 1, 0, 0])),
                                      a2, rgb2, out, warnings, tint_layers, layer_tinted)
+        if clip_mask is not None:
+            for j in range(start_len, len(out)):
+                out[j] = tuple(out[j][:5]) + (clip_mask,)
+
+
+def bake_clips(out, sprites):
+    """Replaces each run of masked pieces (tagged with their mask by flatten_timeline) by one picture:
+    the pieces drawn and cut to the mask's shape, placed in atlas space."""
+    res = []
+    i = 0
+    while i < len(out):
+        e = out[i]
+        if len(e) < 6:
+            res.append(e)
+            i += 1
+            continue
+        mask = e[5]
+        j = i
+        while j < len(out) and len(out[j]) >= 6 and out[j][5] == mask:
+            j += 1
+        group = out[i:j]
+        i = j
+
+        def corners(n, m):
+            w, h = sprites[n].size
+            for px, py in ((0, 0), (w, 0), (0, h), (w, h)):
+                yield m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5]
+        pts = [p for n, m in mask if n in sprites for p in corners(n, m)]
+        if not pts:
+            continue  # an empty mask shows nothing
+        x0, y0 = math.floor(min(p[0] for p in pts)), math.floor(min(p[1] for p in pts))
+        x1, y1 = math.ceil(max(p[0] for p in pts)), math.ceil(max(p[1] for p in pts))
+        size = (max(1, x1 - x0), max(1, y1 - y0))
+
+        def draw(n, m, canvas):
+            det = m[0] * m[3] - m[1] * m[2]
+            if abs(det) < 1e-9:
+                return None
+            ia, ib, ic, id_ = m[3] / det, -m[2] / det, -m[1] / det, m[0] / det
+            tx, ty = m[4] - x0, m[5] - y0
+            return sprites[n].transform(canvas.size, Image.Transform.AFFINE,
+                                        (ia, ib, -(ia * tx + ib * ty), ic, id_, -(ic * tx + id_ * ty)),
+                                        resample=Image.Resampling.BICUBIC)
+        canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+        for n, m, alpha, rgb, *_ in group:
+            if n not in sprites or alpha <= 0:
+                continue
+            layer = draw(n, m, canvas)
+            if layer is None:
+                continue
+            if alpha < 1 or rgb != (1.0, 1.0, 1.0):
+                r, g, b, a = layer.split()
+                r = r.point(lambda v, k=rgb[0]: int(v * k))
+                g = g.point(lambda v, k=rgb[1]: int(v * k))
+                b = b.point(lambda v, k=rgb[2]: int(v * k))
+                a = a.point(lambda v, k=alpha: int(v * k))
+                layer = Image.merge("RGBA", (r, g, b, a))
+            canvas.alpha_composite(layer)
+        mcanvas = Image.new("L", size, 0)
+        for n, m in mask:
+            if n in sprites:
+                layer = draw(n, m, canvas)
+                if layer is not None:
+                    mcanvas = ImageChops.lighter(mcanvas, layer.getchannel("A"))
+        canvas.putalpha(ImageChops.multiply(canvas.getchannel("A"), mcanvas))
+        bb = canvas.getbbox()
+        if not bb:
+            continue
+        canvas = canvas.crop(bb)
+        name = "clip#" + hashlib.sha1(canvas.tobytes() + repr(canvas.size).encode()).hexdigest()[:12]
+        sprites.setdefault(name, canvas)
+        res.append((name, [1, 0, 0, 1, x0 + bb[0], y0 + bb[1]], 1.0, (1.0, 1.0, 1.0), False))
+    out[:] = res
 
 
 def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None, anim_path=None, tint_layers=None):
     MASK_AS_FILL["on"] = rel in MASK_AS_FILL_ATLASES
+    CLIP_BAKE_ON["on"] = rel in CLIP_BAKE
     """element_scales: {symbol: (scale, offset)} does FunkinSprite.scaleElement(getFirstElement(symbol), scale, offset)
     at build time (the results screen's flash symbols are drawn tiny in the FLA and scaled up by script).
     anim_path: the Animation.json to use, when it isn't where rel says (a stage library's images folder).
@@ -668,6 +757,8 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
         for i in range(glen):
             out = []
             flatten_timeline(gtl, i, symbols, [1, 0, 0, 1, 0, 0], 1.0, (1.0, 1.0, 1.0), out, warnings, tint_layers)
+            if CLIP_BAKE_ON["on"]:
+                bake_clips(out, sprites)
             raw_frames.append(out)
         # whole bounds over every frame (what flixel-animate uses for the sprite's box)
         bx0 = by0 = math.inf
@@ -678,6 +769,8 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
             for i in range(glen):
                 mo = []
                 flatten_timeline(gtl, i, bounds_symbols, [1, 0, 0, 1, 0, 0], 1.0, (1.0, 1.0, 1.0), mo, set(), tint_layers)
+                if CLIP_BAKE_ON["on"]:
+                    bake_clips(mo, sprites)
                 measured.append(mo)
         for out in measured:
             for name, m, *_ in out:
@@ -774,7 +867,7 @@ def build_animate(build, rel, ids_needed, symbol_anims=None, element_scales=None
                 crops.append(img.crop((x0, y0, x1, y1)))
         sprite_tiles[name] = tiles
 
-    first_slant = next((sprite_tiles[n][0][0] for n in sprite_tiles if "#slant" in n), len(crops))
+    first_slant = next((sprite_tiles[n][0][0] for n in sprite_tiles if "#slant" in n or n.startswith("clip#")), len(crops))
     places, page_count = shelf_pack([c.size for c in crops[:first_slant]], MAX_PAGE)
     if first_slant < len(crops):
         more, more_count = shelf_pack([c.size for c in crops[first_slant:]], MAX_PAGE)

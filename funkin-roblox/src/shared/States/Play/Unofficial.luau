@@ -643,8 +643,18 @@ function Unofficial:update(dt: number, _songPos: number)
 	cam.targetOffsetY = self.offset.y + self.lean.y
 end
 
+-- videos a song's own script starts (not a chart event), fetched with the song like the chart's
+-- (unfetched, the live game had nothing to show when Final Escape's intro began)
+local SCRIPT_VIDEOS = {
+	["final-escape-unofficial"] = { "fake intro", "you know" },
+	["godspeed-unofficial"] = { "good speed" },
+}
+
 function Unofficial:prefetch()
 	self:applyNoteKinds()
+	for _, name in SCRIPT_VIDEOS[self.play.songId or ""] or {} do
+		Cutscene.prefetch("unoff " .. name)
+	end
 	for _, e in (self.play.chart and self.play.chart.events) or {} do
 		local v = type(e.value) == "table" and e.value or {}
 		if e.kind == "UnoffEvent" and (v.name == "Video Player" or v.name == "videoLoop") then
