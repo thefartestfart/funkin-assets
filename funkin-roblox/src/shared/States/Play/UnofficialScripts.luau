@@ -1355,6 +1355,10 @@ Scripts["hellbent-unofficial"] = {
 				trans:play("idle-alt", true)
 				trans.offsetX, trans.offsetY = 20, 0
 			end
+			-- (the blackout's four-beat fade ends on this very beat: stop it first, or its last frame can
+			-- land after this one and leave every arrow and note at alpha 0 for the rest of the song,
+			-- which is what the user saw in the sun part)
+			u:tween("hbFade", s.fade, { strums = 1 }, 0)
 			s.fade.strums = 1
 			for i = 0, 3 do
 				local o = strumShift(u, 4 + i)
@@ -1370,13 +1374,15 @@ Scripts["hellbent-unofficial"] = {
 			play.hudAlpha = 1
 			u.gameBlack.alpha = 1
 			u:tween("gameBlack", u.gameBlack, { alpha = 0 }, fourBeats)
-			u:tween("hbFade", s.fade, { icons = 1 }, fourBeats)
+			s.fade.strums = 1
+			u:tween("hbFade", s.fade, { icons = 1, strums = 1 }, fourBeats)
 			s.blackout = false
 			s.float = 0
 			-- the opponent's arrows come back to the HUD, off the screen to the left (x -500)
 			laneShift(opp, { -500, -500, -500, -500 })
 		elseif v1 == "noteposs" then
 			-- every arrow slides to where it belongs
+			s.fade.strums = 1
 			opp.hidden = false
 			laneTween(u, ply, nil, function(i)
 				return 2 - 0.065 * i
@@ -3452,8 +3458,11 @@ Scripts["yourself-unofficial"] = {
 			o.y = l.y - lineY
 			o.alpha = l.a
 		end
-		play.opponentStrumline.modScaleX = if s.oppScale ~= 1 then s.oppScale else nil
-		play.opponentStrumline.modScaleY = if s.oppScale ~= 1 then s.oppScale else nil
+		-- (the phone's arrow buttons keep the opponent's arrows small in the corner: their size stays)
+		if not play.arrowControls then
+			play.opponentStrumline.modScaleX = if s.oppScale ~= 1 then s.oppScale else nil
+			play.opponentStrumline.modScaleY = if s.oppScale ~= 1 then s.oppScale else nil
+		end
 		-- the opponent's notes show from step 800
 		if Conductor2.currentStep >= 800 then
 			play.opponentStrumline.notesAlpha = nil
@@ -3796,7 +3805,9 @@ Scripts["yourself-unofficial"] = {
 		local opp = play.opponentStrumline
 		if opp then
 			opp.notesAlpha = nil
-			opp.modScaleX, opp.modScaleY = nil, nil
+			if not play.arrowControls then
+				opp.modScaleX, opp.modScaleY = nil, nil
+			end
 		end
 		if u.s.zoomRate then
 			play.cameraZoomRate = u.s.zoomRate
@@ -4127,7 +4138,8 @@ end
 local function feHealthBar(u: any)
 	local play = u.play
 	local s = u.s
-	local down = Preferences.downscroll
+	-- (the phone's arrow buttons put the health bar at the top, as downscroll does: this one follows it)
+	local down = Preferences.downscroll or play.arrowControls == true
 	local hb = {}
 	hb.color = overSprite(u, Sprite.solid(play.hudLayer, Color3.fromRGB(0x24, 0xCD, 0xF1), 660, 20, "FEHbColor"), 789)
 	hb.color.x, hb.color.y = 320, if down then 80 else GAME_H - 80
@@ -4273,7 +4285,7 @@ Scripts["final-escape-unofficial"] = {
 			r.scaleX, r.scaleY = 0.7, 0.7
 			r:updateHitbox()
 		end
-		s.finale = feHudPic(u, "fefinale", GAME_W, GAME_H, 1998300)
+		s.finale = feHudPic(u, "fefinalebox", GAME_W, GAME_H, 1998300)
 		s.finale:setGraphicSize(GAME_W * 1.2, GAME_H * 1.2)
 		s.finale:updateHitbox()
 		s.finale:screenCenter()
@@ -5066,6 +5078,12 @@ function Scripts.feEvent(u: any, name: string, v1: string, v2: string)
 		play.hudAlpha = s.hudSaved or 1
 		feShow(u, "floor5", true)
 	elseif v1 == "waterxd" then
+		-- the UP and DOWN signs go for good here (upSign.destroy(); downSign.destroy()): without this the
+		-- DOWN sign showed in the drowning part
+		u:tween("feUp", s.up, {}, 0)
+		u:tween("feDown", s.down, {}, 0)
+		s.up.alpha, s.down.alpha = 0, 0
+		s.up.visible, s.down.visible = false, false
 		if Conductor.instance.songPosition >= 133923.077 then
 			return
 		end

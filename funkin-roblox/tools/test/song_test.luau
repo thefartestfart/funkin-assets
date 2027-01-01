@@ -785,6 +785,17 @@ if process.env.PREFS then
 		Prefs[k] = if v == "true" then true elseif v == "false" then false else tonumber(v) or v
 	end
 end
+-- MOBILE=1: the phone's arrow buttons (Options > Mobile Controls: arrows), as on a touch screen
+if process.env.MOBILE then
+	local MC = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("MobileControls"))
+	local Prefs = mockRequire(funkin:FindFirstChild("Engine"):FindFirstChild("Preferences"))
+	Prefs.mobileControls = "arrows"
+	local sg = newInstance("ScreenGui", "MobileTest")
+	sg.Parent = playerGui
+	local fr = newInstance("Frame", "Screen")
+	fr.Parent = sg
+	MC.init(fr, true)
+end
 do
 	local fpMod = mockRequire(States:FindFirstChild("Freeplay"))
 	local orig = fpMod.new

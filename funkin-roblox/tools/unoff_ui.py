@@ -80,7 +80,10 @@ def main(game, out):
 
     for n in ("sick", "good", "bad", "shit", "ready", "set", "go") + tuple(f"num{i}" for i in range(10)):
         sub = "countdown" if n in ("ready", "set", "go") else "hud"
-        Image.open(os.path.join(shared, n + ".webp")).convert("RGBA").save(os.path.join(dest, sub, n + ".png"))
+        # the mod's "shit" picture spells the word out; Unofficial songs never show a meh (it counts as
+        # a bad), so the slot gets the bad picture instead (user: no swear words on screen)
+        src = "bad" if n == "shit" else n
+        Image.open(os.path.join(shared, src + ".webp")).convert("RGBA").save(os.path.join(dest, sub, n + ".png"))
 
     # Psych lines a note's corner up with its receptor's; the port centres notes on their lane
     # (lane + 50 across, landing 28.6 below the line), so the receptors go there (as sph_notes.py does)

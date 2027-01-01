@@ -218,6 +218,12 @@ local function newStandIn(parent: Instance, slot: string, charId: string, data: 
 	stroke.Thickness = 2
 	stroke.Parent = label
 	label.Parent = box
+	-- in the published game a character whose pictures have no ID yet (not uploaded, or refused) shows
+	-- nothing rather than a coloured box with its name; Studio keeps the box, to spot it
+	if not game:GetService("RunService"):IsStudio() then
+		box.BackgroundTransparency = 1
+		label.Visible = false
+	end
 	self.box, self.label = box, label
 	return self
 end

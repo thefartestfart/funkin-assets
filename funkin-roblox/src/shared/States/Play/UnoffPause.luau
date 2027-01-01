@@ -24,6 +24,8 @@ local ITEMS = {
 	{ pic = "pause_continue", w = 65, action = "resume" },
 	{ pic = "pause_restart", w = 55, action = "restart" },
 	{ pic = "pause_options", w = 55, action = "options" },
+	-- (the user asked for Botplay in every custom pause menu: the menu's own letters, "BOTPLAY ON" while on)
+	{ pic = "pause_botplay", w = 55, action = "botplay", onPic = "pause_botplay_on", onW = 72 },
 	{ pic = "pause_exit", w = 30, action = "exit" },
 }
 local ITEM_H = 11
@@ -106,6 +108,9 @@ function UnoffPause.new(parent: Instance, clock: any, info: any)
 	self.items = {}
 	for i, it in ITEMS do
 		self.items[i] = { sprite = pic(root, it.pic, it.w, ITEM_H, 5004), action = it.action, w = it.w }
+		if it.onPic then
+			self.items[i].onSprite = pic(root, it.onPic, it.onW, ITEM_H, 5004)
+		end
 	end
 	local mini = miniFor(info and info.songId, info and info.opponent)
 	if mini and not Assets.getImage(PIC .. mini) then
@@ -128,7 +133,10 @@ function UnoffPause.new(parent: Instance, clock: any, info: any)
 	return self
 end
 
-function UnoffPause:setMode(_mode: string) end
+function UnoffPause:setMode(_mode: string)
+	-- (Play calls this after Botplay is turned on or off; the chosen entry stays where it is)
+	self:changeSelection(0, true)
+end
 
 function UnoffPause:changeSelection(change: number, silent: boolean?)
 	local prev = self.currentEntry
@@ -139,6 +147,9 @@ function UnoffPause:changeSelection(change: number, silent: boolean?)
 	end
 	for i, e in self.items do
 		e.sprite.alpha = if i == self.currentEntry then 1 else 0.55
+		if e.onSprite then
+			e.onSprite.alpha = e.sprite.alpha
+		end
 	end
 end
 
@@ -203,9 +214,20 @@ function UnoffPause:render()
 	local mid = x0 + (14 + (PANEL_W - 14) / 2) * K
 	self.sign.x, self.sign.y = mid - 53 * K / 2, 22 * K
 	self.sign:render(cam)
+	local botOn = self.info and self.info.botplay == true
 	for i, e in self.items do
-		e.sprite.x, e.sprite.y = x0 + ITEM_X * K, itemY(i)
-		e.sprite:render(cam)
+		local spr = e.sprite
+		if e.onSprite then
+			-- the other picture is moved off the screen, so only one of the two shows
+			local hide = if botOn then e.sprite else e.onSprite
+			hide.x, hide.y = -2000, -2000
+			hide:render(cam)
+			if botOn then
+				spr = e.onSprite
+			end
+		end
+		spr.x, spr.y = x0 + ITEM_X * K, itemY(i)
+		spr:render(cam)
 	end
 	local y = itemY(self.currentEntry)
 	self.underline.x, self.underline.y = x0 + (ITEM_X - 36) * K, y + (ITEM_H + 3) * K
@@ -221,6 +243,9 @@ function UnoffPause:destroy()
 	self.clock:cancelTweensOf(self.slide)
 	for _, e in self.items do
 		e.sprite:destroy()
+		if e.onSprite then
+			e.onSprite:destroy()
+		end
 	end
 	self.panel:destroy()
 	self.sign:destroy()

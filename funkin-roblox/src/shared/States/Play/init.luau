@@ -364,6 +364,9 @@ function Play:applyArrowControls()
 	-- (no song script moves these: the buttons are where the arrows are)
 	p.pinnedX, p.pinnedY = p.x, p.y
 	o.pinnedX, o.pinnedY = o.x, o.y
+	-- nor a song's per-lane shifts (the Lord X songs spread the arrows with a gap, which on top of the
+	-- buttons' own layout pushed the right arrow off the screen)
+	p.lockLanes, o.lockLanes = true, true
 end
 
 -- Options > Middlescroll: your arrows in the middle of the screen. The opponent's arrows either

@@ -107,8 +107,11 @@ function SphPause:setMode(_mode: string)
 		{ label = "Continue", action = "resume" },
 		{ label = "Restart", action = "restart" },
 		{ label = "Options", action = "options" },
+		-- (the user asked for Botplay in every custom pause menu)
+		{ label = if self.info and self.info.botplay then "Botplay: On" else "Botplay: Off", action = "botplay" },
 		{ label = "Exit", action = "exit" },
 	}
+	local keep = self.currentEntry
 	for i, item in list do
 		local t = BitmapText.label("supeb")
 		t.Name = "SphPauseItem" .. i
@@ -123,7 +126,7 @@ function SphPause:setMode(_mode: string)
 		t.Parent = self.root
 		table.insert(self.entries, { label = t, action = item.action, y = ITEM_Y + (i - 1) * ITEM_GAP })
 	end
-	self.currentEntry = 1
+	self.currentEntry = if keep and keep <= #self.entries then keep else 1
 	self:changeSelection(0, true)
 end
 

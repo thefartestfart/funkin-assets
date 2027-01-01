@@ -755,6 +755,10 @@ def convert_song(spec):
     # sits on its plain 1.0 zoom.) Songs whose camerasettings.json says OverrideZoom keep the chart's
     # zooms as they come.
     own_zoom = not cs.get("OverrideZoom", False)
+    # "AutoZoomBump": false (Gotta Go, Expulsion, Hijacked Transmission, Flash): the camera keeps its own
+    # OGZoom/MiddleZoom and the chart's Tween Camera Zoom events don't move it. Gotta Go's video sits at
+    # about 0.55 at song 0:10 (after the plain 0.65 at 0:09.6) and at 0:18 (inside the 0.9 tween)
+    zoom_events_off = cs.get("AutoZoomBump", True) is False
     og_zoom, mid_zoom = float(cs.get("OGZoom", 0.7)), float(cs.get("MiddleZoom", cs.get("OGZoom", 0.7)))
     zoom_points = []  # (t, kind, zoom, duration in steps, ease): tween / release / middle
 
@@ -891,6 +895,8 @@ def convert_song(spec):
                 og_zoom = val
                 if not mid:
                     target = (val, 0, "")
+            elif kind in ("tween", "plain") and zoom_events_off:
+                skipped_mid += 1
             elif kind == "tween":
                 # doTweenZoom on camGame (and defaultCamZoom follows it): Too Slow's video is at 0.45 at
                 # 1:10 (song 0:28), the 0:20.9 tween's value, with no plain zoom since the start's 0.6
@@ -905,7 +911,7 @@ def convert_song(spec):
                     events.append({"t": zt, "e": "ZoomCamera", "v": {"zoom": z, "duration": d, "ease": e, "mode": "direct"}})
                 cur = z
         if skipped_mid:
-            print(f"   {skipped_mid} tweened zoom events left out (the camera doesn't follow them)")
+            print(f"   {skipped_mid} zoom events left out (AutoZoomBump off: the camera doesn't follow them)")
     notes.sort(key=lambda e: (e["t"], e["d"]))
     events.sort(key=lambda e: e["t"])
 
@@ -1249,7 +1255,7 @@ for _src, _name, _atl in (("final/intro/eyes", "feeyes", False), ("characters/bf
                           ("final/down", "fedown", False), ("characters/bfdrowningfe", "fedrowning", True),
                           ("characters/xenorisaoscuridadaguaxdxdpng", "felaughxeno", True),
                           ("characters/bfsuperbg", "feaura", True), ("final/superpals", "fesuperpals", False),
-                          ("final/bfsuper", "febfsuper", False), ("final/finale", "fefinale", False),
+                          ("final/bfsuper", "febfsuper", False), ("final/finale", "fefinalebox", False),
                           ("final/obstaclesfinal", "feobstacles", True), ("final/warning", "fewarning", False),
                           ("final/transition", "fetransition", False), ("characters/bffallingfe", "fefalling", False),
                           ("final/ringfinalescape", "fering", False), ("final/fade", "fefade", False),
@@ -1748,6 +1754,42 @@ if os.path.isdir(PAUSE_SRC):
             to_png(os.path.join(PAUSE_SRC, "pause", "mini-sonics", _f),
                    os.path.join(_pd, "pausemini_" + _n.replace("-", "_") + ".png"))
     shutil.copyfile(os.path.join(PAUSE_SRC, "music", "pause.ogg"), os.path.join(OUT, "sounds", "unoff", "unoffpausemusic.ogg"))
+    # BOTPLAY for the menu (the user asked for Botplay in every custom pause menu, 2026-12-31): the mod has no
+    # such word, so it's spelled in the menu's own 7 x 11 letters, cut from its words (O, T, P, A, N) and, for
+    # the letters it never uses (B, L, Y), drawn in the same two colors and shadow; "BOTPLAY ON" while it's on
+    _w = {k: Image.open(os.path.join(_pd, "pause_" + k + ".png")).convert("RGBA") for k in ("options", "restart")}
+    def _cut(word, i):
+        return _w[word].crop((i * 8, 0, i * 8 + 7, 11))
+    _A, _B = (248, 253, 249, 255), (179, 178, 222, 255)
+    def _draw(rows):
+        im = Image.new("RGBA", (7, 11), (0, 0, 0, 0))
+        for y, r in enumerate(rows):
+            for x, ch in enumerate(r):
+                if ch in "AB":
+                    im.putpixel((x, y), _A if ch == "A" else _B)
+        return im
+    _glyph = {
+        "O": _cut("options", 0), "P": _cut("options", 1), "T": _cut("options", 2), "N": _cut("options", 5),
+        "A": _cut("restart", 4),
+        "B": _draw(["AAAAAB.", "AAAAAAB", "AABBAAB", "AAB.AAB", "AAAAAB.", "AAAAAB.", "AABBAAB", "AAB.AAB",
+                    "AAAAAAB", "AAAAAB.", "BBBBBB."]),
+        "L": _draw(["AAB....", "AAB....", "AAB....", "AAB....", "AAB....", "AAB....", "AAB....", "AAB....",
+                    "AAAAAAB", "AAAAAAB", "BBBBBBB"]),
+        "Y": _draw(["AAB.AAB", "AAB.AAB", "AAB.AAB", "AABBAAB", "AAAAAAB", ".AAAAB.", "..AAB..", "..AAB..",
+                    "..AAB..", "..AAB..", "..BBB.."]),
+    }
+    for _name, _text in (("pause_botplay", "BOTPLAY"), ("pause_botplay_on", "BOTPLAY ON")):
+        _xs, _x = [], 0
+        for _c in _text:
+            if _c == " ":
+                _x += 1
+                continue
+            _xs.append((_x, _glyph[_c]))
+            _x += 8
+        _im = Image.new("RGBA", (_x - 1, 11), (0, 0, 0, 0))
+        for _x0, _g in _xs:
+            _im.alpha_composite(_g, (_x0, 0))
+        _im.save(os.path.join(_pd, _name + ".png"))
 
 # ---- You Can't Run's Sonic-style pixel HUD (data/you-cant-run/sonichud.lua, beats 132 to 200): its
 # pixelUI pictures packed in one sheet (a sparrow xml), so the score, time, misses and health figures

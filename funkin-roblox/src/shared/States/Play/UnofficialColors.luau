@@ -39,7 +39,6 @@ return {
 		["eggman-unoff"] = Color3.fromRGB(153, 101, 0),
 		["exe-unoff"] = Color3.fromRGB(49, 24, 168),
 		["faker-unoff"] = Color3.fromRGB(36, 37, 146),
-		["girl-exe-unoff"] = Color3.fromRGB(165, 0, 77),
 		["girl-faker-unoff"] = Color3.fromRGB(165, 0, 77),
 		["girl-parada-unoff"] = Color3.fromRGB(165, 0, 77),
 		["girl-pixel-yrc-unoff"] = Color3.fromRGB(165, 0, 77),

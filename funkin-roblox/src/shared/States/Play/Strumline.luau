@@ -526,7 +526,7 @@ function Strumline:laneCenterX(d: number): number
 	elseif (self.modScaleX or 1) ~= 1 then
 		x += d * NOTE_SPACING * ((self.modScaleX or 1) - 1)
 	end
-	local o = self.laneOffsets and self.laneOffsets[d]
+	local o = not self.lockLanes and self.laneOffsets and self.laneOffsets[d]
 	if o then
 		x += o.x
 	end
@@ -1084,7 +1084,8 @@ end
 function Strumline:render(camera: any)
 	-- laneOffsets (a song script's per-lane shift, e.g. Fiddle Riddle's scrambled receptors):
 	-- the receptor, its notes, holds and hold covers move with it; splashes stay put
-	local offs = self.laneOffsets
+	-- (lockLanes: the phone's arrow buttons, whose places no song moves)
+	local offs = if self.lockLanes then nil else self.laneOffsets
 	-- modScaleX / modScaleY (a song script's strumlineScale, e.g. Overhead's Pico mix): receptors and
 	-- notes grow or shrink around their middles, and the lanes spread with the width
 	local msx, msy = self.modScaleX or 1, self.modScaleY or 1
