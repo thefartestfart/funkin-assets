@@ -4286,6 +4286,7 @@ Scripts["final-escape-unofficial"] = {
 			r:updateHitbox()
 		end
 		s.finale = feHudPic(u, "fefinalebox", GAME_W, GAME_H, 1998300)
+		s.finale.visible = false
 		s.finale:setGraphicSize(GAME_W * 1.2, GAME_H * 1.2)
 		s.finale:updateHitbox()
 		s.finale:screenCenter()
@@ -5448,7 +5449,8 @@ function Scripts.feEvent(u: any, name: string, v1: string, v2: string)
 			feGone(u, "second" .. i)
 		end
 	elseif v1 == "ending" then
-		s.finale.alpha = 1
+		-- (the finale picture is out: Roblox suspended the account over its blood; the user's call)
+		s.finale.alpha = 0
 		local sx, sy = s.finale.scaleX, s.finale.scaleY
 		u:tween("feFinale", s.finale, { scaleX = sx / 1.2, scaleY = sy / 1.2 }, c * 12, feCubeOut)
 		feFlash(u, c * 8)
