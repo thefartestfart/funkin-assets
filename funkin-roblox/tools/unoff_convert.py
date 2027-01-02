@@ -818,7 +818,10 @@ def convert_song(spec):
         elif ename == "Set Property" and v1 == "cameraSpeed":
             camera_changes.append((t, "speed", v1, v2))
         elif ename == "Set customCamera Zoom":
-            pass
+            # (fix10c: Fate's stage script sets MiddleZoom 0.3 in the covers room and 0.55 on the field;
+            # the video's dodge part sits at the wide 0.3)
+            if spec.get("custom_zoom"):
+                camera_changes.append((t, "zoomset", v1, v2))
         else:
             events.append({"t": t, "e": "UnoffEvent", "v": {"name": ename, "v1": v1, "v2": v2}})
 
@@ -829,31 +832,42 @@ def convert_song(spec):
     ci = 0
     camera_changes.sort(key=lambda e: e[0])
     last_focus = None
-    instant = True
+    # Psych's cameraSpeed starts at 1: the camera glides to each singer (fix10c: Hollow's video, which
+    # has no cameraSpeed events, is caught mid-glide at 1:27 and 1:32). It only snaps inside the
+    # cameraSpeed 10000-ish windows, and at the song's start.
+    instant = False
     for sec in chart["notes"]:
         if sec.get("changeBPM") and sec.get("bpm") and sec["bpm"] != cur_bpm:
             cur_bpm = sec["bpm"]
             time_changes.append({"t": t, "bpm": cur_bpm})
         sec_end = t + (sec.get("sectionBeats") or 4) * 60000 / cur_bpm
         # camera changes inside this section move the camera when they happen
-        points = [t]
-        while ci < len(camera_changes) and camera_changes[ci][0] < sec_end - 1:
-            ct, kind, a, b = camera_changes[ci]
-            if kind == "cameracenter":
-                middle = a.strip().lower() == "true"
-            elif kind == "Set customCamera Position":
-                spots[a.strip().lower()] = nums(b)[:2]
-            elif kind == "speed":
-                instant = float(b or 1) > 1000
-            points.append(max(ct, t))
-            ci += 1
         who = "gf" if sec.get("gfSection") else ("bf" if sec.get("mustHitSection") else "dad")
-        spot = spots["middle"] if middle else spots[who]
-        zoom_points.append((t, "middle", middle, 0, ""))
-        for pt in sorted(set(points)):
+        # (fix10c: each change takes effect when it happens, not from the start of its section: Fate's
+        # cameracenter at 1:06.9 had moved the camera and zoomed out during the bite, 0.9 s early)
+        groups = {t: []}
+        while ci < len(camera_changes) and camera_changes[ci][0] < sec_end - 1:
+            pt = max(camera_changes[ci][0], t)
+            if pt - t < 1:
+                pt = t
+            groups.setdefault(pt, []).append(camera_changes[ci])
+            ci += 1
+        for pt in sorted(groups):
+            for ct, kind, a, b in groups[pt]:
+                if kind == "cameracenter":
+                    middle = a.strip().lower() == "true"
+                elif kind == "Set customCamera Position":
+                    spots[a.strip().lower()] = nums(b)[:2]
+                elif kind == "speed":
+                    instant = float(b or 1) > 1000
+                elif kind == "zoomset":
+                    zoom_points.append((pt, "set" + a.strip().lower(), float(nums(b)[0]), 0, ""))
+            spot = spots["middle"] if middle else spots[who]
+            zoom_points.append((pt, "middle", middle, 0, ""))
             if (spot, middle) != last_focus or pt == 0:
                 events.append({"t": pt, "e": "FocusCamera",
-                               "v": {"char": -1, "x": spot[0], "y": spot[1], "ease": "INSTANT" if instant else "CLASSIC"}})
+                               "v": {"char": -1, "x": spot[0], "y": spot[1],
+                                     "ease": "INSTANT" if instant or pt <= 0 else "CLASSIC"}})
                 last_focus = (spot, middle)
         events.append({"t": t, "e": "UnoffEvent", "v": {"name": "section", "v1": who, "v2": "middle" if middle else ""}})
         for n in sec["sectionNotes"]:
@@ -889,13 +903,26 @@ def convert_song(spec):
     if own_zoom:
         # the camera's zoom through the song (see own_zoom above)
         mid, cur, skipped_mid = None, None, 0
+        # (fix10c: a tweened zoom holds the camera until the next plain one, and a middle-camera switch
+        # in between doesn't move it: Fate's video at 3:48 sits on the 0.65 swoop zoom inside the middle
+        # part, and at 3:57 on the 1.12 one after it)
+        held = False
         back = 1000 / step_ms  # Psych's camZooming eases to defaultCamZoom in about a second
-        for zt, kind, val, dur, ease in sorted(zoom_points, key=lambda z: (z[0], z[1] != "middle")):
+        for zt, kind, val, dur, ease in sorted(zoom_points, key=lambda z: (z[0], 0 if z[1].startswith("set") else (1 if z[1] == "middle" else 2))):
             target = None
             if kind == "middle":
                 if val != mid:
                     mid = val
-                    target = (mid_zoom if mid else og_zoom, 0 if cur is None else back, "expoOut")
+                    if not (held and spec.get("zoom_hold")):
+                        target = (mid_zoom if mid else og_zoom, 0 if cur is None else back, "expoOut")
+            elif kind == "setmiddlezoom":
+                mid_zoom = val
+                if mid and not (held and spec.get("zoom_hold")):
+                    target = (val, back, "expoOut")
+            elif kind == "setogzoom":
+                og_zoom = val
+                if mid is False:
+                    target = (val, back, "expoOut")
             elif kind == "og":
                 og_zoom = val
                 if not mid:
@@ -906,8 +933,10 @@ def convert_song(spec):
                 # doTweenZoom on camGame (and defaultCamZoom follows it): Too Slow's video is at 0.45 at
                 # 1:10 (song 0:28), the 0:20.9 tween's value, with no plain zoom since the start's 0.6
                 target = (val, dur, ease)
+                held = True
             elif kind == "plain":
                 target = (val, back, "expoOut")
+                held = False
             if target:
                 z, d, e = target
                 if d <= 0.01:
@@ -917,6 +946,8 @@ def convert_song(spec):
                 cur = z
         if skipped_mid:
             print(f"   {skipped_mid} zoom events left out (AutoZoomBump off: the camera doesn't follow them)")
+    if spec.get("post"):
+        events = spec["post"](events)
     notes.sort(key=lambda e: (e["t"], e["d"]))
     events.sort(key=lambda e: e["t"])
 
@@ -1334,6 +1365,8 @@ script_pic("eye/spotlight", "yourspotlight")
 convert_char("sillybg")
 convert_char("mirror lookbg")
 convert_song({"key": "yourself", "id": "yourself-unofficial", "name": "Yourself (Unofficial)", "stage": "yourselfUnoff",
+              # (fix10: its events.json's Alt Idle Animation at 0:59 went through as an event nothing read)
+              "rewrite": lambda t, n, v1, v2: [("idleSuffix", v1, v2)] if n == "Alt Idle Animation" else None,
               "chars": {"boy": "boy-unoff", "dad": convert_char("mirror look2"), "girl": convert_char("dark gf")}})
 icon_of("minilook")
 
@@ -1480,8 +1513,10 @@ def fate_events(t, n, v1, v2):
         # (fate.lua's stageMode moves the camera's spots too: "Set customCamera Position")
         cams = {"1": [("bf", "2190, 1350"), ("dad", "1470, 1350")],
                 "3": [("bf", "1620, 850"), ("dad", "870, 450"), ("middle", "1280, 740")]}.get(v2.strip(), [])
+        zooms = {"1": [("MiddleZoom", "0.3")], "3": [("MiddleZoom", "0.55")]}.get(v2.strip(), [])
         return ([("ChangeStage", sid, "")] + [("Change Character", a, b) for a, b in swaps]
-                + [("Set customCamera Position", a, b) for a, b in cams] + [(n, v1, v2)])
+                + [("Set customCamera Position", a, b) for a, b in cams]
+                + [("Set customCamera Zoom", a, b) for a, b in zooms] + [(n, v1, v2)])
     return None
 
 
@@ -1519,7 +1554,7 @@ subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
                 "-c:a", "libvorbis", os.path.join(_snd, "metronome_tick.ogg")], check=True)
 copy_atlas("fate/fate")  # (the rings of the exes, an Animate atlas: images/unoff/lordx/fate/fate)
 convert_song({"key": "fate", "id": "fate-unofficial", "name": "Fate (Unofficial)", "stage": "fateUnoff",
-              "rewrite": fate_events,
+              "rewrite": fate_events, "zoom_hold": True, "custom_zoom": True,
               "chars": {"boy": "boy-unoff", "dad": convert_char("lord x v1"), "girl": convert_char("lord x m")}})
 
 # ---- Gotta Go: stages/gottago.hx (the moving sky and the giant ring; the player's character is hidden,
@@ -1731,6 +1766,30 @@ convert_song({"key": "hedge", "id": "hedge-unofficial", "name": "Hedge (Unoffici
 convert_song({"key": "manual-blast", "id": "manual-blast-unofficial", "name": "Manual Blast (Unofficial)",
               "stage": "hogUnoff", "rewrite": mb_events, "kinds": HOG_KINDS, "chars": hog_chars})
 
+def hollow_camera(events):
+    """fix10c, from the Hollow video (video time = song time): from 1:10.4 until the dive at 1:26.4 the
+    camera sits still on the middle spot at MiddleZoom (0.4, then the plain 0.5 at 1:18.9) while both
+    sing; when the dive ends at 1:27.5 it eases back to OGZoom 0.6 and glides to each singer (Psych's
+    camera follow, seen mid-pan at 1:27 and 1:32), so this song's focus moves aren't instant."""
+    out = []
+    for e in events:
+        t, k, v = e["t"], e["e"], e.get("v")
+        if k == "FocusCamera":
+            v["ease"] = "INSTANT" if t <= 0 else "CLASSIC"
+            if abs(t - 70400) < 2:
+                v["x"], v["y"] = 1970, 1050
+            elif 70400 < t < 86000:
+                continue
+        if k == "UnoffEvent" and v.get("name") == "section" and 70390 < t < 86390:
+            v["v2"] = "middle"
+        if k == "ZoomCamera" and abs(t - 70400) < 2:
+            v["zoom"] = 0.4
+        out.append(e)
+    out.append({"t": 87466.6666666667, "e": "ZoomCamera",
+                "v": {"zoom": 0.6, "duration": 15, "ease": "expoOut", "mode": "direct"}})
+    return out
+
+
 # ---- Hollow: stages/hollow.hx (False Sonic and the robot come in with its script)
 use_folder("DEVOID")
 hx = stage_script("devoid/stages/hollow.hx")
@@ -1743,7 +1802,7 @@ for _i in range(1, 5):
 for _a in ("hollow/badnick", "hollow/falsebot", "hollow/FalseSonicBro"):
     copy_atlas(_a)
 convert_song({"key": "hollow", "id": "hollow-unofficial", "name": "Hollow (Unofficial)", "stage": "hollowUnoff",
-              "rewrite": common_events,
+              "rewrite": common_events, "post": hollow_camera,
               "chars": {"boy": "boy-unoff", "dad": convert_char("devoid"), "girl": ""}})
 
 save("data/levels/unofficialexe3.json", {

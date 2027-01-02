@@ -68,6 +68,9 @@ local SONGS = {
 local SLOTS = { bf = "boy", boyfriend = "boy", dad = "dad", gf = "girl", girlfriend = "girl" }
 local JUMP_KINDS = { [""] = "sonic", sonic = "sonic", tails = "tails", knuckles = "knuckles", eggman = "eggman" }
 
+-- the songs whose bloomFlash is custom_events/bloomFlash.lua (brightness doubled), not their own shaders.lua
+local STRONG_BLOOM = { ["final-escape-unofficial"] = true, ["yourself-unofficial"] = true }
+
 local Unofficial = {}
 Unofficial.__index = Unofficial
 
@@ -189,6 +192,9 @@ function Unofficial:reset()
 	-- the scripts' BlackGraphicGame (and camGame.alpha) and their added red sheet, over the game
 	self.gameBlack = SongScripts.gameSheet(self, "UnoffGameBlack", Color3.new(0, 0, 0), 1999970)
 	self.redSheet = SongScripts.gameSheet(self, "UnoffRed", Color3.new(1, 0, 0), 1999969)
+	-- the shaders' brightness (bloomFlash, brightnessFlash) drawn as a white or black sheet over the game
+	self.shineWhite = SongScripts.gameSheet(self, "UnoffShineWhite", Color3.new(1, 1, 1), 1999968)
+	self.shineDark = SongScripts.gameSheet(self, "UnoffShineDark", Color3.new(0, 0, 0), 1999967)
 	self.s = {}
 	self.vxOverride = nil
 	self.vxBy = nil
@@ -298,6 +304,34 @@ function Unofficial:songEvent(e: any)
 		if c then
 			c.idleSuffix = v2
 		end
+	elseif name == "bloomFlash" or name == "brightnessFlash" then
+		-- (fix10: these went through unread.) The shaders add the value to every colour: bloomFlash's
+		-- brightness (the story songs' custom_events/bloomFlash.lua doubles it and raises the contrast),
+		-- brightnessFlash's DropShadowShader brightness in 255ths. Here a white sheet for light, a black
+		-- one for dark, tweened the same way.
+		if Preferences.flashingLights == false or not self.shineWhite then
+			return
+		end
+		local a, how = nums(v1), words(v2)
+		local scale = if name == "brightnessFlash"
+			then 1 / 255
+			elseif STRONG_BLOOM[self.play.songId or ""] then 1
+			else 0.45 -- a bloom only lifts the bright parts, so a flat white sheet stays well under it
+		local from, to = (a[1] or 0) * scale, (a[2] or 0) * scale
+		local white, dark = self.shineWhite, self.shineDark
+		local function apply(v: number)
+			white.alpha = math.clamp(v, 0, 1)
+			dark.alpha = math.clamp(-v, 0, 1)
+		end
+		apply(from)
+		if self.tweens.shine then
+			self.tweens.shine:cancel()
+		end
+		local secs = tonumber(how[1]) or 0
+		local ease = Ease[how[2] or "linear"]
+		self.tweens.shine = self.play.clock:tween(math.max(secs, 0), 0, 1, ease, function(k)
+			apply(from + (to - from) * k)
+		end)
 	elseif name == "FlashCamera" or name == "Flash" then
 		if Preferences.flashingLights ~= false then
 			local w = words(v1)

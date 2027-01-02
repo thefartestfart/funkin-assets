@@ -2177,7 +2177,7 @@ Scripts["fate-unofficial"] = {
 				}, 0.6, smootherStepOut)
 			elseif what == "in his world" then
 				-- (the fog's wavy shader and its added-light blend aren't drawn: it fades in as it is)
-				u:tween("fog", s.fog, { alpha = 0.5 }, 2)
+				u:tween("fog", s.fog, { alpha = 0.8 }, 2) -- (about where the added-light fog reads on the video at 3:48)
 			elseif what == "killing myself" then
 				local dad = play.stage:getCharacter("dad")
 				if dad then
