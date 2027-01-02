@@ -3916,6 +3916,9 @@ Scripts["gotta-go-unofficial"] = {
 		u.s.illegal = overSprite(u, ill, 1999001)
 		u.s.black = black(u, 1998000)
 		u.s.saved = nil
+		-- the black vignette over the HUD, at half (three quarters after the black part, full at the end)
+		u.s.vg = vignette(u, Color3.new(0, 0, 0), 1997900)
+		u.s.vg.alpha = 0.5
 	end,
 
 	event = function(u: any, name: string, v1: string, _v2: string)
@@ -3938,12 +3941,15 @@ Scripts["gotta-go-unofficial"] = {
 		elseif v1 == "blackshit" then
 			s.illegal.visible = false
 			s.black.visible = true
+			s.vg.alpha = 0.75
 		elseif v1 == "resumeshit" then
 			s.black.visible = false
 			u.vxOverride = -2500
 		elseif v1 == "lyricslol" then
 			s.lyrics.visible = true
 			s.lyrics:play("idle", true)
+		elseif v1 == "glitchness" then
+			u:tween("gottaVg", s.vg, { alpha = 1 }, 10, nil)
 		elseif v1 == "end" then
 			s.black.visible = true
 		elseif v1 == "l1" then

@@ -760,7 +760,10 @@ def convert_song(spec):
     # "AutoZoomBump": false (Gotta Go, Expulsion, Hijacked Transmission, Flash): the camera keeps its own
     # OGZoom/MiddleZoom and the chart's Tween Camera Zoom events don't move it. Gotta Go's video sits at
     # about 0.55 at song 0:10 (after the plain 0.65 at 0:09.6) and at 0:18 (inside the 0.9 tween)
-    zoom_events_off = cs.get("AutoZoomBump", True) is False
+    # (fix10: wrong. The whole-song check against the Gotta Go video shows the camera following every
+    # Tween Camera Zoom: 0:40 and 1:01 sit at the 0.8 to 0.9 zooms, 2:23 inside the 0.85 tween, 0:20
+    # and 2:02 back on 0.55. AutoZoomBump is only the beat bump, so the zoom events stay in.)
+    zoom_events_off = False
     og_zoom, mid_zoom = float(cs.get("OGZoom", 0.7)), float(cs.get("MiddleZoom", cs.get("OGZoom", 0.7)))
     zoom_points = []  # (t, kind, zoom, duration in steps, ease): tween / release / middle
 
@@ -1454,10 +1457,15 @@ st, slots = positions("lord_x/stages/fate.json", None)
 stage_file("fateUnoff", "Fate (Unofficial)", st["defaultZoom"], [], [], slots, girl_hidden=True)
 bg1 = [dict(d, alpha=(0.2 if d["name"] == "nieblia" else 1)) for d in lua_block(lua, "BG1") if d["name"] != "redOverlay"]
 b, f = split_front(bg1)
-stage_file("fate1Unoff", "Fate (Unofficial, 1)", st["defaultZoom"], b, f, slots)
+# fate.lua's stageMode moves the characters it has just changed: 1: dad y + 60, Boy (-210, +60 + 65);
+# 2: fresh ones back on their spots; 3: Boy (-500, -620), dad (-500, -840). (fix10: left out before, so
+# Boy stood about 150 to the right of the video's Boy at 1:23 and 1:51)
+_, s1 = positions("lord_x/stages/fate.json", None, {"bf": [-210, 125], "dad": [0, 60]})
+_, s3 = positions("lord_x/stages/fate.json", None, {"bf": [-500, -620], "dad": [-500, -840]})
+stage_file("fate1Unoff", "Fate (Unofficial, 1)", st["defaultZoom"], b, f, s1)
 stage_file("fate2Unoff", "Fate (Unofficial, 2)", st["defaultZoom"], [], [], slots, girl_hidden=True)
 b, f = split_front([dict(d, alpha=1) for d in lua_block(lua, "BG2")])
-stage_file("fate3Unoff", "Fate (Unofficial, 3)", st["defaultZoom"], b, f, slots, girl_hidden=True)
+stage_file("fate3Unoff", "Fate (Unofficial, 3)", st["defaultZoom"], b, f, s3, girl_hidden=True)
 FATE = {"1": ("fate1Unoff", [("dad", "lord x podrido"), ("bf", "bf085")]),
         "2": ("fate2Unoff", [("bf", "bfo")]),
         "3": ("fate3Unoff", [("dad", "lord x p3largo"), ("bf", "bf-perspective-right")])}

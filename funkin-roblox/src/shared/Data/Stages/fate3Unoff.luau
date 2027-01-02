@@ -36,12 +36,12 @@ return {
 	characters = {
 		boy = {
 			zIndex = 300,
-			position = { 2200, 950 },
+			position = { 1700, 330 },
 			cameraOffsets = { 0, 0 },
 		},
 		dad = {
 			zIndex = 200,
-			position = { 1080, 900 },
+			position = { 580, 60 },
 			cameraOffsets = { 0, 0 },
 		},
 		girl = {
