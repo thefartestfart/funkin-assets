@@ -183,6 +183,7 @@ function Unofficial:reset()
 		sp:destroy()
 	end
 	self.over = {}
+	self.ttStatic = nil
 	self.under = {}
 	self.behind, self.behindBox = nil, nil
 	-- the scripts' BlackGraphicGame (and camGame.alpha) and their added red sheet, over the game
@@ -323,7 +324,25 @@ function Unofficial:songEvent(e: any)
 			end
 			self.lxStaticEnd = Conductor.instance.songPosition + 150
 		end
-	elseif name == "TooSlowStatic" or name == "TripleTStatic" then
+	elseif name == "TripleTStatic" then
+		-- custom_events/TripleTStatic.lua: tt/Phase3Static, 4 times bigger on the HUD at 0.6, played once
+		-- (24 fps, sped up with the song's bpm) and hidden when it ends; only with flashing lights on
+		if Preferences.flashingLights == false then
+			return
+		end
+		local s = self:ttStaticSprite()
+		if not s then
+			return
+		end
+		local anim = s.animations and s.animations.static
+		local c = Conductor.instance
+		local first = c.timeChanges and c.timeChanges[1]
+		if anim and first and first.bpm and first.bpm > 0 then
+			anim.fps = math.max(1, math.floor(24 * (c:getBpm() / first.bpm)))
+		end
+		s.visible = true
+		s:play("static", true)
+	elseif name == "TooSlowStatic" then
 		if self.exe and self.exe.triggerStatic then
 			self.exe:triggerStatic()
 		end
@@ -650,8 +669,36 @@ local SCRIPT_VIDEOS = {
 	["godspeed-unofficial"] = { "good speed" },
 }
 
+function Unofficial:ttStaticSprite(): any
+	local s = self.ttStatic
+	if s then
+		return s
+	end
+	local Sprite = require(Funkin.Engine.Sprite)
+	s = Sprite.atlas(self.play.overlayLayer, "unoff/script/ttstatic", "UnoffTTStatic")
+	if not s then
+		return nil
+	end
+	s:addByPrefix("static", "Phase3Static instance 1", 24, false)
+	s.scaleX, s.scaleY = 4, 4
+	s.scrollX, s.scrollY = 0, 0
+	s.x, s.y = 0, 0
+	s.alpha = 0.6
+	s.zIndex = 1998000
+	s.visible = false
+	s.onFinish = function()
+		s.visible = false
+	end
+	table.insert(self.over, s)
+	self.ttStatic = s
+	return s
+end
+
 function Unofficial:prefetch()
 	self:applyNoteKinds()
+	if self.play.songId == "triple-trouble-unofficial" then
+		self:ttStaticSprite() -- (made up front, so the static at 0:00 shows on time)
+	end
 	for _, name in SCRIPT_VIDEOS[self.play.songId or ""] or {} do
 		Cutscene.prefetch("unoff " .. name)
 	end

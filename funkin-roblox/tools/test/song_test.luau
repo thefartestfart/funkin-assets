@@ -322,6 +322,9 @@ playerGui.Parent = players.LocalPlayer
 local playerScripts = newInstance("PlayerScripts", "PlayerScripts")
 playerScripts.Parent = players.LocalPlayer
 local runService = { RenderStepped = Signal(), Heartbeat = Signal(), Stepped = Signal() }
+function runService:IsStudio()
+	return false -- (the live game: stand-ins for missing pictures stay hidden)
+end
 local replicatedStorage = newInstance("ReplicatedStorage", "ReplicatedStorage")
 local soundService = newInstance("SoundService", "SoundService")
 local services = {

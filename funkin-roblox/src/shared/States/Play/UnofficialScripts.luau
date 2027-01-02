@@ -4511,6 +4511,16 @@ Scripts["final-escape-unofficial"] = {
 				end
 			end
 		elseif bg == "second" or bg == "super" then
+			-- (the move after the change to boy-fe2, made here too in case the change came in a way the
+			-- waiting move missed: Boy then stood 400 to the left of his legs)
+			if bg == "second" and boy and boy.charId == "boy-fe2-unoff" and not boy.feMoved2 then
+				boy.feMoved2 = true
+				if s.pendingMove then
+					s.pendingMove["boy-fe2-unoff"] = nil
+				end
+				local x, y = feGet(boy, "boy")
+				feSet(boy, "boy", x + 400, y - 100)
+			end
 			for i = 6, 8 do
 				float("second" .. i, i, 2, 0, 0)
 			end
@@ -4969,6 +4979,10 @@ function Scripts.feEvent(u: any, name: string, v1: string, v2: string)
 			dad.alpha = 1
 		end
 		after("boy-fe2-unoff", function(b)
+			if b.feMoved2 then
+				return
+			end
+			b.feMoved2 = true
 			local x, y = feGet(b, "boy")
 			feSet(b, "boy", x + 400, y - 100)
 		end)
@@ -5020,6 +5034,13 @@ function Scripts.feEvent(u: any, name: string, v1: string, v2: string)
 		end
 		feMoveProps(u, "intro1", 0, -400)
 		feShow(u, "xenoring", true)
+		-- (Psych takes bf-fe2 back as it was, still 400 right and 100 up of its spot; this game puts a
+		-- character back on its spot, so the move is made again, or Boy stands left of his legs)
+		after("boy-fe2-unoff", function(b)
+			b.feMoved2 = true
+			local x, y = feGet(b, "boy")
+			feSet(b, "boy", x + 400, y - 100)
+		end)
 		for _, l in { s.legs2, s.legs2back } do
 			if l then
 				l.alpha = 1

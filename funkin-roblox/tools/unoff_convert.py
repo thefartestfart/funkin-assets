@@ -1142,6 +1142,8 @@ tt_stage("tripleTroubleKnuxFbUnoff", "Triple Trouble (Unofficial, Knuckles flash
 tt_stage("tripleTroubleEggFbUnoff", "Triple Trouble (Unofficial, Eggman flashback)", tt_defs(tt_egg),
          chars={"dad": set_position("eggman", 315, 815), "bf": set_position("bf", 1045, 777)})
 script_pic("overlay/fog", "ttfog")
+# custom_events/TripleTStatic.lua: its own static (tt/Phase3Static, 4 times bigger on the HUD, 0.6 seen)
+script_pic("tt/Phase3Static", "ttstatic", atlas=True)
 TT_FLASHBACK = {"tails": "tripleTroubleTailsFbUnoff", "knux": "tripleTroubleKnuxFbUnoff", "egg": "tripleTroubleEggFbUnoff"}
 TT_STATE = {"bg": "tails", "fb": False}
 TT_PHASES = {"xeno": ("tripleTroubleXenoUnoff", "BEAST", "bf-perspective", ""),
@@ -1301,6 +1303,10 @@ def fe_events(t, n, v1, v2):
              "superbf": {"bf": "250, 120", "dad": "0, 0", "middle": "100, 0"}}.get(v1, {})
     for who, xy in spots.items():
         out.append(("Set customCamera Position", who, xy))
+    if v1 == "startfifthsection":
+        # (cam.MiddleZoom = 1: the running part is seen at 1, not at the 1.5 of the zoom into the dark;
+        # the video shows the UP and DOWN signs and the whole Boy at 1:51)
+        out.append(("SetOGZoom", "1", ""))
     return out
 
 
